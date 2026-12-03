@@ -107,7 +107,7 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
             Log do aplicativo <span>(opcional)</span>
             <textarea name="log" rows="5" aria-describedby="feedback-log-help"></textarea>
           </label>
-          <p class="feedback-help" id="feedback-log-help">Cole um trecho do log que ajude a reproduzir o problema. Revise o conteúdo e remova dados pessoais ou credenciais. O log vai para a equipe como arquivo de texto. Limite de 512 mil caracteres e 1 MiB.</p>
+          <p class="feedback-help" id="feedback-log-help">Cole o log e remova dados pessoais ou credenciais. O log vai para a equipe como arquivo de texto. O envio aceita até 4 MiB de dados.</p>
           <p class="feedback-help" id="feedback-feature-publication" hidden>A descrição do pedido será publicada no quadro público do Feedbackland. Remova dados pessoais antes de enviar. A versão, o sistema e o log vão apenas para a equipe.</p>
         </section>
 
@@ -132,7 +132,7 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
 
 <script>
   import { getReleaseCatalog } from '../lib/release-catalog';
-  import { maxFeedbackLogBytes, maxFeedbackLogCharacters } from '../lib/feedback';
+  import { feedbackBodyTooLarge, maxFeedbackBodyBytes } from '../lib/feedback';
 
   const form = document.querySelector<HTMLFormElement>('#feedback-form')!;
   const panels = [...form.querySelectorAll<HTMLElement>('[data-feedback-step]')];
@@ -240,16 +240,19 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
     for (const field of fields) {
       if (field.matches(':disabled')) continue;
       const tooShort = field.minLength > 0 && field.required && field.value.trim().length < field.minLength;
-      const oversizedLog = field.name === 'log'
-        && (field.value.length > maxFeedbackLogCharacters || new TextEncoder().encode(field.value).length > maxFeedbackLogBytes);
-      field.setCustomValidity(oversizedLog
-        ? 'Cole um trecho menor do log.'
-        : tooShort ? `Digite pelo menos ${field.minLength} caracteres.` : '');
+      field.setCustomValidity(tooShort ? `Digite pelo menos ${field.minLength} caracteres.` : '');
       if (!field.reportValidity()) return;
     }
 
     if (step < panels.length - 1) {
       showStep(step + 1);
+      return;
+    }
+
+    const body = JSON.stringify(Object.fromEntries(new FormData(form)));
+    if (new TextEncoder().encode(body).length > maxFeedbackBodyBytes) {
+      status.dataset.state = 'error';
+      status.textContent = feedbackBodyTooLarge;
       return;
     }
 
@@ -262,7 +265,7 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
       const response = await fetch(form.action, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(Object.fromEntries(new FormData(form))),
+        body,
       });
       const result = await response.json();
       if (!response.ok || result?.ok !== true) {

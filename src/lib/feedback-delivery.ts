@@ -2,7 +2,7 @@ import { Buffer } from 'node:buffer';
 import type { APIContext } from 'astro';
 import { WEBHOOK_DISCORD } from 'astro:env/server';
 import { z } from 'astro/zod';
-import { feedbackCategories, feedbackCategoryIds, feedbacklandBoardUrl, feedbacklandOrgId, maxFeedbackLogBytes, maxFeedbackLogCharacters } from './feedback';
+import { feedbackBodyTooLarge, feedbackCategories, feedbackCategoryIds, feedbacklandBoardUrl, feedbacklandOrgId, maxFeedbackBodyBytes } from './feedback';
 
 const maxScreenshotBytes = 2 * 1024 * 1024;
 const maxScreenshotEncoded = Math.ceil(maxScreenshotBytes / 3) * 4;
@@ -16,7 +16,7 @@ const feedbackSchema = z.object({
   steps: z.string().trim().max(600).optional(),
   expected: z.string().trim().max(400).optional(),
   website: z.string().max(200).optional(),
-  log: z.string().max(maxFeedbackLogCharacters).optional(),
+  log: z.string().optional(),
 });
 
 const diagnosticSchema = feedbackSchema.extend({
@@ -30,7 +30,7 @@ const diagnosticSchema = feedbackSchema.extend({
   screenshot: z.string().min(1).max(maxScreenshotEncoded).nullish(),
 });
 
-const maxBodyBytes = 3 * 1024 * 1024 + 64 * 1024;
+const maxDiagnosticBodyBytes = 3 * 1024 * 1024 + 64 * 1024;
 const windowMs = 60_000;
 const limits = new Map<string, { count: number; expiresAt: number }>();
 let nextCleanup = 0;
@@ -55,8 +55,8 @@ function canSubmit(address: string) {
   return true;
 }
 
-async function readBody(request: Request): Promise<string | null> {
-  if (Number(request.headers.get('content-length')) > maxBodyBytes) return null;
+async function readBody(request: Request, maxBytes: number): Promise<string | null> {
+  if (Number(request.headers.get('content-length')) > maxBytes) return null;
   const reader = request.body?.getReader();
   if (!reader) return '';
 
@@ -69,7 +69,7 @@ async function readBody(request: Request): Promise<string | null> {
       const { done, value } = await reader.read();
       if (done) return text + decoder.decode();
       size += value.byteLength;
-      if (size > maxBodyBytes) {
+      if (size > maxBytes) {
         void reader.cancel().catch(() => {});
         return null;
       }
@@ -125,8 +125,10 @@ export async function deliverFeedback({ request, clientAddress }: APIContext, di
 
   let input: unknown;
   try {
-    const text = await readBody(request);
-    if (text === null) return error('O feedback excede o tamanho permitido.', 413);
+    const text = await readBody(request, diagnostic ? maxDiagnosticBodyBytes : maxFeedbackBodyBytes);
+    if (text === null) {
+      return error(diagnostic ? 'O diagnóstico excede o tamanho permitido.' : feedbackBodyTooLarge, 413);
+    }
     input = JSON.parse(text);
   } catch {
     return error('Formato de envio inválido.', 400);
@@ -146,7 +148,6 @@ export async function deliverFeedback({ request, clientAddress }: APIContext, di
     const file = new File([log], diagnostic ? 'diagnostico-streamer-space.txt' : 'streamer-space.log.txt', {
       type: 'text/plain;charset=utf-8',
     });
-    if (file.size > maxFeedbackLogBytes) return error('O log deve ter até 1 MiB. Cole um trecho menor.', 413);
     files.push(file);
   }
   if (report?.screenshot) {
