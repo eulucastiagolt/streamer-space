@@ -25,11 +25,18 @@ const action = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/api/feedback`;
       <div class="feedback-fields">
         <label>
           Versão do aplicativo <span>(opcional)</span>
-          <input name="version" type="text" maxlength="40" placeholder="Ex. 0.65.0" />
+          <select name="version" disabled>
+            <option value="">Consultando versões…</option>
+          </select>
         </label>
         <label>
-          Sistema <span>(opcional)</span>
-          <input name="system" type="text" maxlength="80" placeholder="Ex. Windows 11" />
+          Sistema operacional <span>(opcional)</span>
+          <select name="system">
+            <option value="">Selecione o sistema</option>
+            <option>Windows</option>
+            <option>Linux</option>
+            <option>Outro</option>
+          </select>
         </label>
       </div>
       <label>
@@ -49,11 +56,41 @@ const action = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/api/feedback`;
 </section>
 
 <script>
+  import { getLatestRelease, getReleaseTags, versionFromTag } from '../lib/releases';
+
   const form = document.querySelector<HTMLFormElement>('#feedback-form')!;
   const button = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  const version = form.querySelector<HTMLSelectElement>('select[name="version"]')!;
   const status = document.getElementById('feedback-status')!;
   const sendError = 'Não foi possível enviar o feedback. Tente novamente em instantes.';
-  button.disabled = false;
+
+  async function populateVersions() {
+    const [list, latest] = await Promise.allSettled([getReleaseTags(), getLatestRelease()]);
+    const tags = list.status === 'fulfilled' ? list.value : [];
+    const latestTag = latest.status === 'fulfilled' ? latest.value?.tag_name : undefined;
+    if (latestTag && versionFromTag(latestTag)) {
+      const index = tags.indexOf(latestTag);
+      if (index >= 0) tags.splice(index, 1);
+      tags.unshift(latestTag);
+    }
+
+    if (!tags.length) {
+      version.options[0].textContent = list.status === 'fulfilled'
+        ? 'Nenhuma versão publicada'
+        : 'Versões indisponíveis';
+      return;
+    }
+
+    version.replaceChildren(
+      ...tags.map((tag, index) => new Option(tag, tag, index === 0, index === 0)),
+      new Option('Não sei a versão', ''),
+    );
+    version.disabled = false;
+  }
+
+  void populateVersions().finally(() => {
+    button.disabled = false;
+  });
 
   form.addEventListener('submit', async event => {
     event.preventDefault();

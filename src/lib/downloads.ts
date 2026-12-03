@@ -1,3 +1,5 @@
+import { getLatestRelease, repository, versionFromTag } from './releases';
+
 export const packages = {
   windows: { label: 'Instalador', extension: '.exe', suffix: '_x64-setup.exe' },
   portable: { label: 'Versão portátil', extension: '.zip', suffix: '_x64-portable.zip' },
@@ -8,26 +10,13 @@ export const packages = {
 
 export type Package = keyof typeof packages;
 
-const repository = 'eulucastiagolt/streamer-space';
-const releaseEndpoint = `https://api.github.com/repos/${repository}/releases/latest`;
 const downloadBase = `https://github.com/${repository}/releases/download/`;
 
-type Release = {
-  tag_name: string;
-  assets: { name: string; browser_download_url: string; state: string }[];
-};
-
 export async function getLatestDownloads() {
-  const response = await fetch(releaseEndpoint, {
-    cache: 'no-cache',
-    signal: AbortSignal.timeout(10000),
-  });
+  const release = await getLatestRelease();
+  if (!release) return null;
 
-  if (response.status === 404) return null;
-  if (!response.ok) throw new Error('Falha ao consultar a release.');
-
-  const release: Release = await response.json();
-  const version = release.tag_name.match(/^v(\d+\.\d+\.\d+)$/)?.[1];
+  const version = versionFromTag(release.tag_name);
   if (!version || !Array.isArray(release.assets)) throw new Error('Release inválida.');
 
   const urls: Partial<Record<Package, string>> = {};

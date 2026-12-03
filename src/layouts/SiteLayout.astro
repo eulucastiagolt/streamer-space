@@ -35,11 +35,15 @@ const navigation = [
     <header class="site-header">
       <div class="shell header-inner">
         <a class="brand" href={documentation ? home : '#topo'}><img src={logo} width="33" height="33" alt="" />Streamer Space</a>
-        <nav aria-label="Navegação principal">
+        <button class="menu-toggle" type="button" aria-label="Menu principal" aria-expanded="false" aria-controls="site-navigation" hidden>
+          <Icon name="menu" />
+          <Icon name="close" />
+        </button>
+        <nav id="site-navigation" aria-label="Navegação principal">
           {navigation.map(({ label, href }) => <a href={href}>{label}</a>)}
           <a href={docs} aria-current={documentation ? 'page' : undefined}>API de Eventos</a>
+          <a class="header-download" href={`${landing}#download`}><Icon name="download" size={17} /> Download</a>
         </nav>
-        <a class="header-download" href={`${landing}#download`}><Icon name="download" size={17} /> Download</a>
       </div>
     </header>
     <main id="conteudo">
@@ -59,3 +63,34 @@ const navigation = [
     </footer>
   </body>
 </html>
+
+<script>
+  const toggle = document.querySelector<HTMLButtonElement>('.menu-toggle')!;
+  const navigation = document.getElementById('site-navigation')!;
+
+  function setMenuOpen(open: boolean) {
+    toggle.setAttribute('aria-expanded', String(open));
+  }
+
+  toggle.addEventListener('click', () => {
+    setMenuOpen(toggle.getAttribute('aria-expanded') !== 'true');
+  });
+
+  navigation.addEventListener('click', event => {
+    if (event.target instanceof Element && event.target.closest('a')) setMenuOpen(false);
+  });
+
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || toggle.getAttribute('aria-expanded') !== 'true' || !toggle.getClientRects().length) return;
+    setMenuOpen(false);
+    toggle.focus();
+  });
+
+  document.addEventListener('click', event => {
+    if (event.target instanceof Node && !toggle.contains(event.target) && !navigation.contains(event.target)) {
+      setMenuOpen(false);
+    }
+  });
+
+  toggle.hidden = false;
+</script>
