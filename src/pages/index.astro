@@ -1,12 +1,13 @@
 ---
 import Dashboard from '../components/Dashboard.astro';
 import Downloads from '../components/Downloads.astro';
-import Feedback from '../components/Feedback.astro';
 import GettingStarted from '../components/GettingStarted.astro';
 import Icon from '../components/Icon.astro';
 import Interactions from '../components/Interactions.astro';
 import Studio from '../components/Studio.astro';
 import SiteLayout from '../layouts/SiteLayout.astro';
+
+const feedback = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/feedback/`;
 
 const features = [
   { icon: 'pulse', title: 'Painel em tempo real', description: 'Veja o chat, os presentes, as curtidas e o pico de espectadores da sessão.' },
@@ -44,7 +45,7 @@ const questions = [
           <a class="text-button" href="#recursos">Explorar recursos</a>
         </div>
         <p class="hero-platforms"><Icon name="monitor" size={17} /> Windows e Linux x64 · macOS (experimental)</p>
-        <p class="hero-beta"><span>Beta</span> Bugs podem ocorrer. <a href="#feedback">Enviar feedback</a></p>
+        <p class="hero-beta"><span>Beta</span> Bugs podem ocorrer. <a href={feedback}>Enviar feedback</a></p>
       </div>
       <Dashboard />
     </div>
@@ -83,5 +84,16 @@ const questions = [
     </div>
   </section>
 
-  <Feedback />
+  <section class="shell section-band feedback-callout" id="feedback" aria-labelledby="feedback-title">
+    <div>
+      <h2 id="feedback-title">Conte como foi usar o Streamer Space</h2>
+      <p>Compartilhe uma sugestão, relate um problema ou diga o que funcionou bem.</p>
+    </div>
+    <a class="primary-button" href={feedback}><Icon name="chat" size={19} /> Enviar feedback</a>
+  </section>
 </SiteLayout>
+
+<style>
+  .feedback-callout { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; padding-block: clamp(2rem, 5vw, 3.5rem); }
+  .feedback-callout p { margin-top: .5rem; color: var(--muted); }
+</style>

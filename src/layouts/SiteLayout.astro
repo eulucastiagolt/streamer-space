@@ -12,7 +12,9 @@ const { title, description, documentation = false } = Astro.props;
 const home = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
 const logo = `${home}streamer-space.png`;
 const docs = `${home}documentacao/api-de-eventos/`;
-const landing = documentation ? home : '';
+const feedback = `${home}feedback/`;
+const onHome = Astro.url.pathname === home;
+const landing = onHome ? '' : home;
 const navigation = [
   { label: 'Recursos', href: `${landing}#recursos` },
   { label: 'Overlays', href: `${landing}#estudio` },
@@ -34,7 +36,7 @@ const navigation = [
     <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
     <header class="site-header">
       <div class="shell header-inner">
-        <a class="brand" href={documentation ? home : '#topo'}><img src={logo} width="33" height="33" alt="" />Streamer Space</a>
+        <a class="brand" href={onHome ? '#topo' : home}><img src={logo} width="33" height="33" alt="" />Streamer Space</a>
         <button class="menu-toggle" type="button" aria-label="Menu principal" aria-expanded="false" aria-controls="site-navigation" hidden>
           <Icon name="menu" />
           <Icon name="close" />
@@ -51,13 +53,13 @@ const navigation = [
     </main>
     <footer class="site-footer">
       <div class="shell footer-inner">
-        <a class="brand" href={documentation ? home : '#topo'}><img src={logo} width="28" height="28" alt="" />Streamer Space</a>
+        <a class="brand" href={onHome ? '#topo' : home}><img src={logo} width="28" height="28" alt="" />Streamer Space</a>
         <nav aria-label="Navegação do rodapé">
           <a href={`${landing}#automacoes`}>Automações</a>
           <a href={`${landing}#integracoes`}>Integrações</a>
           <a href={docs}>Documentação da API</a>
           <a href={`${landing}#download`}>Download</a>
-          <a href={`${landing}#feedback`}>Feedback</a>
+          <a href={feedback} aria-current={Astro.url.pathname === feedback ? 'page' : undefined}>Feedback</a>
         </nav>
       </div>
     </footer>

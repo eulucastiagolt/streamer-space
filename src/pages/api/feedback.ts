@@ -1,16 +1,18 @@
 import type { APIRoute } from 'astro';
 import { WEBHOOK_DISCORD } from 'astro:env/server';
 import { z } from 'astro/zod';
+import { feedbackCategories, feedbackCategoryIds } from '../../lib/feedback';
 
 export const prerender = false;
 
-const categories = { bug: 'Bug', suggestion: 'Sugestão' } as const;
 const feedbackSchema = z.object({
-  category: z.enum(['bug', 'suggestion']),
+  category: z.enum(feedbackCategoryIds),
   subject: z.string().trim().min(3).max(100),
   message: z.string().trim().min(10).max(1000),
   version: z.string().trim().max(40).optional(),
   system: z.string().trim().max(80).optional(),
+  steps: z.string().trim().max(600).optional(),
+  expected: z.string().trim().max(400).optional(),
   website: z.string().max(200).optional(),
 });
 
@@ -88,18 +90,20 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   const result = feedbackSchema.safeParse(input);
   if (!result.success) return error('Confira o assunto, a mensagem e o tipo de feedback.', 400);
 
-  const { category, subject, message, version, system, website } = result.data;
+  const { category, subject, message, version, system, steps, expected, website } = result.data;
   if (website) return Response.json({ ok: true });
 
   if (!WEBHOOK_DISCORD) return error('O envio de feedback está temporariamente indisponível.', 503);
 
-  const fields = [
-    { name: 'Tipo', value: categories[category], inline: true },
+  const fields: { name: string; value: string; inline?: boolean }[] = [
+    { name: 'Tipo', value: feedbackCategories[category].discord, inline: true },
     { name: 'Assunto', value: subject },
     { name: 'Mensagem', value: message },
   ];
   if (version) fields.push({ name: 'Versão do app', value: version, inline: true });
   if (system) fields.push({ name: 'Sistema', value: system, inline: true });
+  if (category === 'bug' && steps) fields.push({ name: 'Passos para reproduzir', value: steps });
+  if (category === 'bug' && expected) fields.push({ name: 'Resultado esperado', value: expected });
 
   const response = await fetch(WEBHOOK_DISCORD, {
     method: 'POST',

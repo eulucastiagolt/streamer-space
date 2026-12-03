@@ -1,58 +1,113 @@
 ---
 import Icon from './Icon.astro';
+import { feedbackCategories, feedbackCategoryIds } from '../lib/feedback';
 
-const action = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/api/feedback`;
+const home = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
+const action = `${home}api/feedback`;
+const steps = ['Tipo', 'Relato', 'Contexto'];
 ---
-<section class="feedback-section section-band" id="feedback" aria-labelledby="feedback-title">
-  <div class="shell feedback-inner">
-    <div class="section-intro">
-      <h2 id="feedback-title">Feedback sobre o beta</h2>
-      <p>Envie bugs e sugestões à equipe do Streamer Space pelo Discord. Se encontrou um bug, conte o que fez e o que esperava que acontecesse.</p>
-    </div>
+<section class="feedback-page" aria-labelledby="feedback-title">
+  <div class="shell feedback-layout">
+    <header class="feedback-intro">
+      <div class="section-icon"><Icon name="chat" size={24} /></div>
+      <h1 id="feedback-title">Feedback do <em>Streamer Space</em></h1>
+      <p>Conte como foi usar o aplicativo. Sua mensagem chega à equipe pelo Discord.</p>
+    </header>
 
-    <form class="feedback-form" id="feedback-form" method="post" action={action} aria-label="Enviar feedback">
-      <label>
-        Tipo de feedback
-        <select name="category" required>
-          <option value="bug">Relatar um bug</option>
-          <option value="suggestion">Enviar uma sugestão</option>
-        </select>
-      </label>
-      <label>
-        Assunto
-        <input name="subject" type="text" minlength="3" maxlength="100" required />
-      </label>
-      <div class="feedback-fields">
-        <label>
-          Versão do aplicativo <span>(opcional)</span>
-          <select name="version" disabled>
-            <option value="">Consultando versões…</option>
-          </select>
-        </label>
-        <label>
-          Sistema operacional <span>(opcional)</span>
-          <select name="system">
-            <option value="">Selecione o sistema</option>
-            <option>Windows</option>
-            <option>Linux</option>
-            <option>macOS</option>
-            <option>Outro</option>
-          </select>
-        </label>
-      </div>
-      <label>
-        Mensagem
-        <textarea name="message" rows="5" minlength="10" maxlength="1000" required></textarea>
-      </label>
-      <div hidden>
-        <label>Site <input name="website" type="text" tabindex="-1" autocomplete="off" /></label>
-      </div>
-      <div class="feedback-submit">
-        <button class="primary-button" type="submit" disabled><Icon name="chat" size={19} /> Enviar feedback</button>
-        <p id="feedback-status" role="status"></p>
-      </div>
-      <noscript>Ative o JavaScript para enviar o feedback.</noscript>
-    </form>
+    <div class="feedback-card">
+      <section id="feedback-welcome" aria-labelledby="feedback-welcome-title">
+        <h2 id="feedback-welcome-title">O que você achou?</h2>
+        <p>Compartilhe uma experiência, sugira uma melhoria ou relate um bug.</p>
+        <button class="primary-button" type="button" id="feedback-start" hidden>Começar <span aria-hidden="true">→</span></button>
+        <noscript><p>Ative o JavaScript para preencher e enviar o feedback.</p></noscript>
+      </section>
+
+      <form id="feedback-form" method="post" action={action} aria-label="Enviar feedback" novalidate hidden>
+        <div class="feedback-progress">
+          <p id="feedback-progress-label">Etapa 1 de {steps.length}</p>
+          <progress max={steps.length} value="1" aria-label="Progresso do formulário"></progress>
+          <ol>
+            {steps.map((step, index) => <li aria-current={index === 0 ? 'step' : undefined}>{step}</li>)}
+          </ol>
+        </div>
+
+        <section data-feedback-step aria-labelledby="feedback-type-title">
+          <h2 id="feedback-type-title" tabindex="-1">O que você quer compartilhar?</h2>
+          <div class="feedback-options" role="group" aria-labelledby="feedback-type-title">
+            {feedbackCategoryIds.map(category => (
+              <label class="feedback-option">
+                <input type="radio" name="category" value={category} required />
+                <span class="feedback-option-icon" aria-hidden="true">{feedbackCategories[category].icon}</span>
+                <span>{feedbackCategories[category].label}</span>
+              </label>
+            ))}
+          </div>
+        </section>
+
+        <section data-feedback-step aria-labelledby="feedback-story-title" hidden>
+          <h2 id="feedback-story-title" tabindex="-1">Conte pra gente</h2>
+          <label class="feedback-field">
+            Assunto
+            <input name="subject" type="text" minlength="3" maxlength="100" required />
+          </label>
+          <label class="feedback-field">
+            Mensagem
+            <textarea name="message" rows="5" minlength="10" maxlength="1000" aria-describedby="feedback-message-help" required></textarea>
+          </label>
+          <p class="feedback-help" id="feedback-message-help">Descreva sua experiência com o máximo de contexto que puder.</p>
+        </section>
+
+        <section data-feedback-step aria-labelledby="feedback-context-title" hidden>
+          <h2 id="feedback-context-title" tabindex="-1">Adicione contexto</h2>
+          <p>Preencha os detalhes que souber para ajudar a equipe a entender seu relato.</p>
+          <div class="feedback-fields">
+            <label class="feedback-field">
+              Versão do aplicativo <span>(opcional)</span>
+              <select name="version" aria-describedby="feedback-versions-status">
+                <option value="">Não sei a versão</option>
+              </select>
+            </label>
+            <label class="feedback-field">
+              Sistema operacional <span>(opcional)</span>
+              <select name="system">
+                <option value="">Selecione o sistema</option>
+                <option>Windows</option>
+                <option>Linux</option>
+                <option>macOS</option>
+                <option>Outro</option>
+              </select>
+            </label>
+          </div>
+          <p class="feedback-help" id="feedback-versions-status" role="status" hidden></p>
+          <fieldset class="feedback-bug-details" id="feedback-bug-details" disabled hidden>
+            <legend>Detalhes do bug</legend>
+            <label class="feedback-field">
+              Passos para reproduzir <span>(opcional)</span>
+              <textarea name="steps" rows="3" maxlength="600"></textarea>
+            </label>
+            <label class="feedback-field">
+              Resultado esperado <span>(opcional)</span>
+              <textarea name="expected" rows="2" maxlength="400"></textarea>
+            </label>
+          </fieldset>
+        </section>
+
+        <div hidden>
+          <label>Site <input name="website" type="text" tabindex="-1" autocomplete="off" /></label>
+        </div>
+        <p id="feedback-status" class="feedback-status" role="status"></p>
+        <div class="feedback-actions">
+          <button class="feedback-back" type="button" id="feedback-back"><span aria-hidden="true">←</span> Voltar</button>
+          <button class="primary-button" type="submit" id="feedback-next">Continuar</button>
+        </div>
+      </form>
+
+      <section id="feedback-success" aria-labelledby="feedback-success-title" hidden>
+        <h2 id="feedback-success-title" tabindex="-1">Feedback enviado</h2>
+        <p>Obrigado por contar como foi usar o Streamer Space.</p>
+        <button class="primary-button" type="button" id="feedback-reset">Enviar outro feedback</button>
+      </section>
+    </div>
   </div>
 </section>
 
@@ -60,37 +115,111 @@ const action = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/api/feedback`;
   import { getReleaseCatalog } from '../lib/release-catalog';
 
   const form = document.querySelector<HTMLFormElement>('#feedback-form')!;
-  const button = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
-  const version = form.querySelector<HTMLSelectElement>('select[name="version"]')!;
+  const panels = [...form.querySelectorAll<HTMLElement>('[data-feedback-step]')];
+  const welcome = document.getElementById('feedback-welcome')!;
+  const start = document.querySelector<HTMLButtonElement>('#feedback-start')!;
+  const next = document.querySelector<HTMLButtonElement>('#feedback-next')!;
+  const back = document.querySelector<HTMLButtonElement>('#feedback-back')!;
+  const success = document.getElementById('feedback-success')!;
+  const reset = document.getElementById('feedback-reset')!;
+  const progress = form.querySelector('progress')!;
+  const progressLabel = document.getElementById('feedback-progress-label')!;
+  const stepLabels = form.querySelectorAll('.feedback-progress li');
   const status = document.getElementById('feedback-status')!;
+  const version = form.querySelector<HTMLSelectElement>('select[name="version"]')!;
+  const versionStatus = document.getElementById('feedback-versions-status')!;
+  const bugDetails = form.querySelector<HTMLFieldSetElement>('#feedback-bug-details')!;
+  const messageHelp = document.getElementById('feedback-message-help')!;
   const sendError = 'Não foi possível enviar o feedback. Tente novamente em instantes.';
+  let step = 0;
+
+  function showStep(index: number) {
+    step = index;
+    panels.forEach((panel, i) => {
+      panel.hidden = i !== index;
+      if (i === index) stepLabels[i].setAttribute('aria-current', 'step');
+      else stepLabels[i].removeAttribute('aria-current');
+    });
+    progress.value = index + 1;
+    progressLabel.textContent = `Etapa ${index + 1} de ${panels.length}`;
+    next.textContent = index === panels.length - 1 ? 'Enviar feedback' : 'Continuar';
+    status.textContent = '';
+    panels[index].querySelector('h2')!.focus();
+  }
+
+  function syncCategory() {
+    const isBug = form.querySelector<HTMLInputElement>('[name="category"]:checked')?.value === 'bug';
+    bugDetails.hidden = !isBug;
+    bugDetails.disabled = !isBug;
+    messageHelp.textContent = isBug
+      ? 'Descreva o que aconteceu e em que parte do aplicativo você estava.'
+      : 'Descreva sua experiência com o máximo de contexto que puder.';
+  }
+
+  function begin() {
+    welcome.hidden = true;
+    success.hidden = true;
+    form.hidden = false;
+    syncCategory();
+    showStep(0);
+  }
+
+  start.hidden = false;
+  start.addEventListener('click', begin);
+  reset.addEventListener('click', begin);
+
+  form.addEventListener('change', event => {
+    if (event.target instanceof HTMLInputElement && event.target.name === 'category') syncCategory();
+  });
+
+  form.addEventListener('input', event => {
+    const field = event.target;
+    if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) field.setCustomValidity('');
+  });
+
+  back.addEventListener('click', () => {
+    if (step > 0) {
+      showStep(step - 1);
+      return;
+    }
+    form.hidden = true;
+    welcome.hidden = false;
+    start.focus();
+  });
 
   async function populateVersions() {
     const catalog = await getReleaseCatalog().catch(() => undefined);
-    const tags = catalog?.tags;
-    if (!tags?.length) {
-      version.options[0].textContent = tags ? 'Nenhuma versão publicada' : 'Versões indisponíveis';
+    if (!catalog?.tags.length) {
+      versionStatus.textContent = catalog ? 'Nenhuma versão publicada.' : 'A lista de versões está temporariamente indisponível.';
+      versionStatus.hidden = false;
       return;
     }
-
-    version.replaceChildren(
-      ...tags.map((tag, index) => new Option(tag, tag, index === 0, index === 0)),
-      new Option('Não sei a versão', ''),
-    );
-    version.disabled = false;
+    version.append(...catalog.tags.map(tag => new Option(tag, tag)));
   }
 
-  void populateVersions().finally(() => {
-    button.disabled = false;
-  });
+  void populateVersions();
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    if (button.disabled) return;
+    if (next.disabled) return;
 
-    button.disabled = true;
+    const fields = panels[step].querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea');
+    for (const field of fields) {
+      if (field.matches(':disabled')) continue;
+      const tooShort = field.minLength > 0 && field.required && field.value.trim().length < field.minLength;
+      field.setCustomValidity(tooShort ? `Digite pelo menos ${field.minLength} caracteres.` : '');
+      if (!field.reportValidity()) return;
+    }
+
+    if (step < panels.length - 1) {
+      showStep(step + 1);
+      return;
+    }
+
+    next.disabled = true;
+    back.disabled = true;
+    status.removeAttribute('data-state');
     status.textContent = 'Enviando…';
-    delete status.dataset.state;
 
     try {
       const response = await fetch(form.action, {
@@ -99,7 +228,6 @@ const action = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/api/feedback`;
         body: JSON.stringify(Object.fromEntries(new FormData(form))),
       });
       const result = await response.json();
-
       if (!response.ok || result?.ok !== true) {
         status.dataset.state = 'error';
         status.textContent = typeof result?.message === 'string' ? result.message : sendError;
@@ -107,49 +235,71 @@ const action = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/api/feedback`;
       }
 
       form.reset();
-      status.dataset.state = 'success';
-      status.textContent = 'Feedback enviado. Obrigado!';
+      form.hidden = true;
+      success.hidden = false;
+      success.querySelector('h2')!.focus();
     } catch {
       status.dataset.state = 'error';
       status.textContent = sendError;
     } finally {
-      button.disabled = false;
+      next.disabled = false;
+      back.disabled = false;
     }
   });
 </script>
 
 <style>
-  .feedback-section { padding-block: clamp(2.5rem, 5vw, 4.5rem); border-bottom: 0; background: var(--surface); }
-  .feedback-inner { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 1.5rem clamp(1.75rem, 5vw, 4.5rem); align-items: start; }
-  .feedback-form { display: grid; gap: 1rem; }
-  .feedback-form label { display: block; font-weight: 650; }
-  .feedback-form label span { color: var(--muted); font-size: .875rem; font-weight: 400; }
-  .feedback-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
-  .feedback-form input, .feedback-form select, .feedback-form textarea {
-    display: block;
-    width: 100%;
-    margin-top: .35rem;
-    padding: .6rem .75rem;
-    border: 1px solid #5c5865;
-    border-radius: 8px;
-    color: var(--text);
-    background: var(--background);
-    font: inherit;
-    font-weight: 400;
-  }
-  .feedback-form textarea { resize: vertical; }
-  .feedback-submit { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1rem; }
-  .feedback-submit button { border: 0; cursor: pointer; }
-  .feedback-submit button:disabled { cursor: wait; opacity: .65; }
-  #feedback-status { color: var(--muted); }
-  #feedback-status[data-state="success"] { color: var(--green); }
-  #feedback-status[data-state="error"] { color: #ffadad; }
+  .feedback-page { background: radial-gradient(ellipse at 15% 15%, #292036 0, transparent 48%), var(--background); }
+  .feedback-layout { display: grid; grid-template-columns: minmax(0, .75fr) minmax(0, 1.25fr); align-items: start; gap: clamp(2rem, 6vw, 5rem); width: min(1060px, 100% - clamp(2rem, 8vw, 7rem)); min-height: 70vh; padding-block: clamp(2.25rem, 7vw, 6rem); }
+  .feedback-intro { padding-top: .5rem; }
+  .feedback-intro .section-icon { margin: 0 0 1.25rem; }
+  .feedback-intro h1 { font-size: clamp(2.65rem, 5.2vw, 4.75rem); line-height: 1; }
+  .feedback-intro em { display: block; color: var(--accent-hover); font-style: normal; }
+  .feedback-intro p { max-width: 31ch; margin-top: 1.1rem; color: var(--muted); font-size: 1.0625rem; }
+  .feedback-card { padding: clamp(1.25rem, 4vw, 2.5rem); border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 14px; background: var(--surface); }
+  .feedback-card h2 { font-size: clamp(1.5rem, 3.5vw, 2.25rem); line-height: 1.15; }
+  .feedback-card h2 + p { margin-top: .75rem; color: var(--muted); }
+  #feedback-start, #feedback-reset { margin-top: 1.5rem; }
+  .feedback-card button { cursor: pointer; }
+  .feedback-card .primary-button { border: 0; }
+  .feedback-card button:disabled { cursor: wait; opacity: .7; }
+  .feedback-progress { margin-bottom: 1.75rem; }
+  .feedback-progress p { color: var(--muted); font-size: .875rem; font-weight: 650; }
+  .feedback-progress progress { display: block; width: 100%; height: .45rem; margin: .5rem 0 .6rem; border: 0; border-radius: 16px; overflow: hidden; accent-color: var(--accent); background: var(--line); }
+  .feedback-progress progress::-webkit-progress-bar { background: var(--line); }
+  .feedback-progress progress::-webkit-progress-value { background: var(--accent); border-radius: 16px; }
+  .feedback-progress progress::-moz-progress-bar { background: var(--accent); border-radius: 16px; }
+  .feedback-progress ol { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: .875rem; }
+  .feedback-progress li:nth-child(2) { text-align: center; }
+  .feedback-progress li:last-child { text-align: right; }
+  .feedback-progress li[aria-current="step"] { color: var(--accent-hover); font-weight: 700; }
+  .feedback-options { display: grid; gap: .5rem; margin-top: 1.15rem; }
+  .feedback-option { display: grid; grid-template-columns: auto 1.5rem 1fr; align-items: center; gap: .65rem; min-height: 3rem; padding: .55rem .75rem; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); cursor: pointer; }
+  .feedback-option:hover, .feedback-option:has(:checked) { border-color: var(--accent-hover); }
+  .feedback-option:has(:checked) { background: #30241f; }
+  .feedback-option:has(:focus-visible) { outline: 2px solid var(--accent-hover); outline-offset: 2px; }
+  .feedback-option input { margin: 0; accent-color: var(--accent); }
+  .feedback-option-icon { color: var(--violet); text-align: center; font-size: 1.15rem; line-height: 1; }
+  .feedback-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; }
+  .feedback-field { display: block; margin-top: 1rem; font-weight: 650; }
+  .feedback-field span, .feedback-help { color: var(--muted); font-size: .875rem; font-weight: 400; }
+  .feedback-help { margin-top: .5rem; }
+  .feedback-field :is(input, select, textarea) { display: block; width: 100%; min-height: 2.75rem; margin-top: .35rem; padding: .6rem .75rem; border: 1px solid #696574; border-radius: 8px; color: var(--text); background: var(--background); font: inherit; font-weight: 400; }
+  .feedback-field textarea { resize: vertical; }
+  .feedback-bug-details { min-width: 0; margin: 1.25rem 0 0; padding: 0; border: 0; }
+  .feedback-bug-details legend { padding: 0; color: var(--accent-hover); font-weight: 650; }
+  .feedback-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin-top: 1.5rem; }
+  .feedback-back { display: inline-flex; align-items: center; gap: .55rem; min-height: 2.75rem; padding: .5rem .65rem; border: 0; border-radius: 8px; color: var(--text); background: transparent; font-weight: 650; }
+  .feedback-back:hover { background: var(--panel); }
+  .feedback-status:not(:empty) { margin-top: 1rem; color: var(--muted); }
+  .feedback-status[data-state="error"]:not(:empty) { color: #ffadad; }
 
-  @media (max-width: 780px) {
-    .feedback-inner { grid-template-columns: minmax(0, 1fr); }
+  @media (max-width: 760px) {
+    .feedback-layout { grid-template-columns: minmax(0, 1fr); }
+    .feedback-intro em { display: inline; }
   }
 
-  @media (max-width: 460px) {
+  @media (max-width: 515px) {
     .feedback-fields { grid-template-columns: minmax(0, 1fr); }
   }
 </style>
