@@ -5,7 +5,7 @@ import { packages } from '../lib/downloads';
 const platforms = [
   { label: 'Windows', architecture: 'x64', icon: 'windows', formats: ['windows', 'portable'] },
   { label: 'Linux', architecture: 'x64', icon: 'terminal', formats: ['appimage', 'deb', 'rpm'] },
-  { label: 'macOS', architecture: 'Apple Silicon', icon: 'monitor', formats: ['macos'] },
+  { label: 'macOS', architecture: 'Apple Silicon e Intel', icon: 'monitor', formats: ['macosDmg', 'macos', 'macosIntelDmg', 'macosIntel'] },
 ] as const;
 ---
 <section id="download" class="download-section" aria-labelledby="download-title">
@@ -29,9 +29,9 @@ const platforms = [
             <div class="platform-heading">
               <div class="platform-icon"><Icon name={icon} /></div>
               <h3>{label} <span>{architecture}</span></h3>
-              <span class="recommended" data-recommended={formats[0]} data-platform={label} hidden>Para seu dispositivo</span>
+              <span class="recommended" data-recommended={formats.join(' ')} data-platform={label} hidden>Para seu dispositivo</span>
             </div>
-            {formats[0] === 'macos' && (
+            {label === 'macOS' && (
               <p class="platform-note">
                 <strong>Versão experimental.</strong> A equipe não tem um Mac para testar o aplicativo e depende dos relatos de quem usa macOS. <a href="#feedback">Conte como funcionou no seu Mac.</a>
               </p>
@@ -72,7 +72,7 @@ const platforms = [
 
     try {
       const release = await getLatestDownloads();
-      const recommended = await recommendedPackage(navigator);
+      const recommended = release && await recommendedPackage(navigator, release.urls);
 
       for (const link of links) {
         const format = link.dataset.package as Package;
@@ -96,7 +96,7 @@ const platforms = [
 
       const directUrl = recommended && release.urls[recommended];
       if (directUrl) {
-        const badge = panel.querySelector<HTMLElement>(`[data-recommended="${recommended}"]`)!;
+        const badge = panel.querySelector<HTMLElement>(`[data-recommended~="${recommended}"]`)!;
         hero.href = directUrl;
         heroLabel.textContent = `Baixar para ${badge.dataset.platform}`;
         badge.hidden = false;

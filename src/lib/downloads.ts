@@ -6,7 +6,10 @@ export const packages = {
   appimage: { label: 'AppImage', extension: '.AppImage', suffix: '_amd64.AppImage' },
   deb: { label: 'Debian / Ubuntu', extension: '.deb', suffix: '_amd64.deb' },
   rpm: { label: 'Fedora / openSUSE', extension: '.rpm', suffix: '-1.x86_64.rpm' },
-  macos: { label: 'Aplicativo para Mac', extension: '.zip', suffix: '_arm64-macos.zip' },
+  macosDmg: { label: 'Apple Silicon · Imagem de disco', extension: '.dmg', suffix: '_arm64-macos.dmg' },
+  macos: { label: 'Apple Silicon · Aplicativo', extension: '.zip', suffix: '_arm64-macos.zip' },
+  macosIntelDmg: { label: 'Intel · Imagem de disco', extension: '.dmg', suffix: '_x64-macos.dmg' },
+  macosIntel: { label: 'Intel · Aplicativo', extension: '.zip', suffix: '_x64-macos.zip' },
 } as const;
 
 export type Package = keyof typeof packages;
@@ -44,7 +47,7 @@ type ClientHints = {
   getHighEntropyValues?: (hints: string[]) => Promise<{ architecture?: string; bitness?: string }>;
 };
 
-export async function recommendedPackage(browser: Navigator): Promise<Package | undefined> {
+export async function recommendedPackage(browser: Navigator, urls: Partial<Record<Package, string>>): Promise<Package | undefined> {
   const hints = (browser as Navigator & { userAgentData?: ClientHints }).userAgentData;
   const agent = browser.userAgent;
 
@@ -58,10 +61,12 @@ export async function recommendedPackage(browser: Navigator): Promise<Package | 
 
   const hardware = await hints?.getHighEntropyValues?.(['architecture', 'bitness']).catch(() => undefined);
   if (mac) {
+    if (hardware?.bitness && hardware.bitness !== '64') return;
     const silicon = hardware?.architecture
       ? hardware.architecture === 'arm' || hardware.architecture === 'arm64'
       : /aarch64|arm64/i.test(`${platform} ${agent}`);
-    if (silicon && (!hardware?.bitness || hardware.bitness === '64')) return 'macos';
+    if (silicon) return urls.macosDmg ? 'macosDmg' : 'macos';
+    if (hardware?.architecture === 'x86') return urls.macosIntelDmg ? 'macosIntelDmg' : 'macosIntel';
     return;
   }
 
