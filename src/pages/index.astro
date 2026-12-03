@@ -25,13 +25,13 @@ const questions = [
   { question: 'O Chat TTS precisa de uma chave de API?', answer: 'O Chat TTS usa processamento local e inclui a voz brasileira Cadu. Na primeira leitura, o modelo pode levar alguns segundos para carregar.' },
   { question: 'Onde ficam os pontos dos espectadores?', answer: 'Os saldos e as transações ficam em um banco SQLite na pasta de dados do aplicativo. Feche o Streamer Space antes de copiar esse banco para outro computador.' },
   { question: 'Qual pacote devo baixar no Linux?', answer: 'O AppImage é a opção recomendada para a maioria das distribuições em x64. No Debian e no Ubuntu, você também pode usar o .deb. No Fedora e no openSUSE, use o .rpm.' },
-  { question: 'Qual Mac é compatível?', answer: 'O pacote para macOS é destinado a Macs com Apple Silicon (ARM64). Quando o ZIP estiver disponível na seção de downloads, extraia o arquivo e mova o Streamer Space para a pasta Aplicativos.' },
+  { question: 'Qual pacote devo baixar no Mac?', answer: 'No menu Apple, abra Sobre Este Mac para identificar o processador. Baixe o pacote correspondente a Apple Silicon ou Intel, ou escolha o pacote universal quando estiver disponível. Abra o DMG ou extraia o ZIP e mova o Streamer Space para a pasta Aplicativos.' },
   { question: 'Qual é a diferença entre o instalador e a versão portátil?', answer: 'O instalador configura o aplicativo no Windows. Para usar a versão portátil, extraia o ZIP em uma pasta própria e abra streamer-space-desktop.exe. Os dados da versão portátil ficam na pasta data ao lado do executável.' },
 ] as const;
 ---
 <SiteLayout
   title="Streamer Space — Seu painel para lives no TikTok"
-  description="Gerencie sua live no TikTok, crie overlays para OBS e consulte os downloads do Streamer Space para Windows, Linux e macOS com Apple Silicon."
+  description="Gerencie sua live no TikTok, crie overlays para OBS e consulte os downloads do Streamer Space para Windows, Linux e macOS."
 >
   <section class="hero" aria-labelledby="hero-title">
     <div class="shell hero-inner">
@@ -43,7 +43,7 @@ const questions = [
           <a href="#download" class="primary-button" data-hero-download><Icon name="download" size={19} /><span>Baixar aplicativo</span></a>
           <a class="text-button" href="#recursos">Explorar recursos</a>
         </div>
-        <p class="hero-platforms"><Icon name="monitor" size={17} /> Windows e Linux x64 · macOS Apple Silicon (experimental)</p>
+        <p class="hero-platforms"><Icon name="monitor" size={17} /> Windows e Linux x64 · macOS (experimental)</p>
         <p class="hero-beta"><span>Beta</span> Bugs podem ocorrer. <a href="#feedback">Enviar feedback</a></p>
       </div>
       <Dashboard />

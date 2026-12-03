@@ -5,7 +5,7 @@ import { packages } from '../lib/downloads';
 const platforms = [
   { label: 'Windows', architecture: 'x64', icon: 'windows', formats: ['windows', 'portable'] },
   { label: 'Linux', architecture: 'x64', icon: 'terminal', formats: ['appimage', 'deb', 'rpm'] },
-  { label: 'macOS', architecture: 'Apple Silicon e Intel', icon: 'monitor', formats: ['macosDmg', 'macos', 'macosIntelDmg', 'macosIntel'] },
+  { label: 'macOS', architecture: 'Apple Silicon e Intel', icon: 'monitor', formats: ['macosDmg', 'macos', 'macosIntelDmg', 'macosIntel', 'macosUniversalDmg', 'macosUniversal'] },
 ] as const;
 ---
 <section id="download" class="download-section" aria-labelledby="download-title">
@@ -25,11 +25,11 @@ const platforms = [
 
       <div class="platforms">
         {platforms.map(({ label, architecture, icon, formats }) => (
-          <article class="platform">
+          <article class="platform" id={label === 'macOS' ? 'download-macos' : undefined} tabindex={label === 'macOS' ? -1 : undefined}>
             <div class="platform-heading">
               <div class="platform-icon"><Icon name={icon} /></div>
               <h3>{label} <span>{architecture}</span></h3>
-              <span class="recommended" data-recommended={formats.join(' ')} data-platform={label} hidden>Para seu dispositivo</span>
+              <span class="recommended" data-platform={label} hidden>Para seu dispositivo</span>
             </div>
             {label === 'macOS' && (
               <p class="platform-note">
@@ -56,7 +56,7 @@ const platforms = [
 </section>
 
 <script>
-  import { getLatestDownloads, recommendedPackage, type Package } from '../lib/downloads';
+  import { getLatestDownloads, recommendedDownload, type Package } from '../lib/downloads';
 
   const panel = document.getElementById('release-downloads')!;
   const status = document.getElementById('release-status')!;
@@ -72,7 +72,7 @@ const platforms = [
 
     try {
       const release = await getLatestDownloads();
-      const recommended = release && await recommendedPackage(navigator, release.urls);
+      const recommended = release && await recommendedDownload(navigator, release.urls);
 
       for (const link of links) {
         const format = link.dataset.package as Package;
@@ -94,12 +94,18 @@ const platforms = [
 
       status.textContent = `Versão mais recente · v${release.version}`;
 
-      const directUrl = recommended && release.urls[recommended];
-      if (directUrl) {
-        const badge = panel.querySelector<HTMLElement>(`[data-recommended~="${recommended}"]`)!;
-        hero.href = directUrl;
-        heroLabel.textContent = `Baixar para ${badge.dataset.platform}`;
-        badge.hidden = false;
+      if (recommended) {
+        const { platform, format } = recommended;
+        const directUrl = format && release.urls[format];
+        const badge = panel.querySelector<HTMLElement>(`[data-platform="${platform}"]`)!;
+        if (directUrl) {
+          hero.href = directUrl;
+          heroLabel.textContent = `Baixar para ${platform}`;
+          badge.hidden = false;
+        } else if (platform === 'macOS') {
+          hero.href = '#download-macos';
+          heroLabel.textContent = 'Ver opções para macOS';
+        }
       }
     } catch {
       status.textContent = 'Não foi possível consultar a última versão. Tente novamente.';
