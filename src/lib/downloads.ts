@@ -6,6 +6,7 @@ export const packages = {
   appimage: { label: 'AppImage', extension: '.AppImage', suffix: '_amd64.AppImage' },
   deb: { label: 'Debian / Ubuntu', extension: '.deb', suffix: '_amd64.deb' },
   rpm: { label: 'Fedora / openSUSE', extension: '.rpm', suffix: '-1.x86_64.rpm' },
+  macos: { label: 'Aplicativo para Mac', extension: '.zip', suffix: '_arm64-macos.zip' },
 } as const;
 
 export type Package = keyof typeof packages;
@@ -23,11 +24,15 @@ export async function getLatestDownloads() {
 
   for (const key of Object.keys(packages) as Package[]) {
     const separator = key === 'rpm' ? '-' : '_';
-    const name = `Streamer-Space${separator}${version}${packages[key].suffix}`;
-    const url = `${downloadBase}${release.tag_name}/${name}`;
-    const asset = release.assets.find(asset => asset.name === name && asset.state === 'uploaded');
+    const ending = `${separator}${version}${packages[key].suffix}`;
+    const names = [`Streamer-Space${ending}`];
+    if (key === 'macos') names.push(`Streamer Space${ending}`, `Streamer.Space${ending}`);
 
-    if (asset?.browser_download_url === url) urls[key] = url;
+    const asset = release.assets.find(({ name, state, browser_download_url }) =>
+      names.includes(name) && state === 'uploaded' &&
+      browser_download_url === `${downloadBase}${release.tag_name}/${encodeURIComponent(name)}`,
+    );
+    if (asset) urls[key] = asset.browser_download_url;
   }
 
   return { version, urls };
@@ -46,11 +51,20 @@ export async function recommendedPackage(browser: Navigator): Promise<Package | 
   if (hints?.mobile || /Android|iPhone|iPad|iPod|CrOS|Mobile/i.test(agent)) return;
 
   const platform = hints?.platform || browser.platform;
+  const mac = /Mac/i.test(platform) || /Macintosh/i.test(agent);
   const windows = /Windows|Win32|Win64/i.test(platform) || /Windows NT/i.test(agent);
   const linux = /Linux/i.test(platform) || /Linux/i.test(agent);
-  if (!windows && !linux) return;
+  if (!mac && !windows && !linux) return;
 
   const hardware = await hints?.getHighEntropyValues?.(['architecture', 'bitness']).catch(() => undefined);
+  if (mac) {
+    const silicon = hardware?.architecture
+      ? hardware.architecture === 'arm' || hardware.architecture === 'arm64'
+      : /aarch64|arm64/i.test(`${platform} ${agent}`);
+    if (silicon && (!hardware?.bitness || hardware.bitness === '64')) return 'macos';
+    return;
+  }
+
   if (hardware?.architecture && hardware.architecture !== 'x86') return;
   if (hardware?.bitness && hardware.bitness !== '64') return;
   if (/aarch64|armv\d|arm64|i[3-6]86|WOW64/i.test(`${platform} ${agent}`)) return;
