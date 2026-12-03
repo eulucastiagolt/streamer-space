@@ -43,7 +43,7 @@ const platforms = [
                     {packages[format].label}
                     <span>{packages[format].extension}</span>
                   </span>
-                  <a class="package-link" data-package={format} aria-label={`Baixar ${label} — ${packages[format].label}`} hidden><Icon name="download" size={16} /> Baixar</a>
+                  <a class="package-link" data-package={format} aria-label={`Baixar ${label} — ${packages[format].label} (${packages[format].extension})`} hidden><Icon name="download" size={16} /> Baixar</a>
                   <span class="unavailable" data-unavailable={format}>—</span>
                 </li>
               ))}

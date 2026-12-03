@@ -6,12 +6,12 @@ export const packages = {
   appimage: { label: 'AppImage', extension: '.AppImage', suffix: '_amd64.AppImage' },
   deb: { label: 'Debian / Ubuntu', extension: '.deb', suffix: '_amd64.deb' },
   rpm: { label: 'Fedora / openSUSE', extension: '.rpm', suffix: '-1.x86_64.rpm' },
-  macosDmg: { label: 'Apple Silicon · Imagem de disco', extension: '.dmg', architecture: 'arm64|aarch64' },
-  macos: { label: 'Apple Silicon · Aplicativo', extension: '.zip', architecture: 'arm64|aarch64' },
-  macosIntelDmg: { label: 'Intel · Imagem de disco', extension: '.dmg', architecture: 'x64|x86[_-]64|amd64' },
-  macosIntel: { label: 'Intel · Aplicativo', extension: '.zip', architecture: 'x64|x86[_-]64|amd64' },
-  macosUniversalDmg: { label: 'Universal · Imagem de disco', extension: '.dmg', architecture: 'universal2?' },
-  macosUniversal: { label: 'Universal · Aplicativo', extension: '.zip', architecture: 'universal2?' },
+  macosDmg: { label: 'Apple Silicon', extension: '.dmg', architecture: 'arm64|aarch64' },
+  macos: { label: 'Apple Silicon', extension: '.zip', architecture: 'arm64|aarch64' },
+  macosIntelDmg: { label: 'Intel', extension: '.dmg', architecture: 'x64|x86[_-]64|amd64' },
+  macosIntel: { label: 'Intel', extension: '.zip', architecture: 'x64|x86[_-]64|amd64' },
+  macosUniversalDmg: { label: 'Universal', extension: '.dmg', architecture: 'universal2?' },
+  macosUniversal: { label: 'Universal', extension: '.zip', architecture: 'universal2?' },
 } as const;
 
 export type Package = keyof typeof packages;
