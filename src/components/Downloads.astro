@@ -38,7 +38,7 @@ const platforms = [
             )}
             <ul>
               {formats.map((format) => (
-                <li>
+                <li data-published-package={label === 'macOS' ? '' : undefined} hidden={label === 'macOS'}>
                   <span class="format">
                     {packages[format].label}
                     <span>{packages[format].extension}</span>
@@ -77,11 +77,13 @@ const platforms = [
       for (const link of links) {
         const format = link.dataset.package as Package;
         const url = release?.urls[format];
+        const publishedRow = link.closest<HTMLElement>('[data-published-package]');
         const unavailable = panel.querySelector<HTMLElement>(`[data-unavailable="${format}"]`)!;
 
         if (url) link.href = url;
         else link.removeAttribute('href');
         link.hidden = !url;
+        if (publishedRow) publishedRow.hidden = !url;
         unavailable.hidden = Boolean(url);
         unavailable.textContent = 'Indisponível';
       }
