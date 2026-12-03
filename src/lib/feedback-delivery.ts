@@ -1,0 +1,208 @@
+import { Buffer } from 'node:buffer';
+import type { APIContext } from 'astro';
+import { WEBHOOK_DISCORD } from 'astro:env/server';
+import { z } from 'astro/zod';
+import { feedbackCategories, feedbackCategoryIds, feedbacklandBoardUrl, feedbacklandOrgId, maxFeedbackLogBytes, maxFeedbackLogCharacters } from './feedback';
+
+const maxScreenshotBytes = 2 * 1024 * 1024;
+const maxScreenshotEncoded = Math.ceil(maxScreenshotBytes / 3) * 4;
+
+const feedbackSchema = z.object({
+  category: z.enum(feedbackCategoryIds),
+  subject: z.string().trim().max(100).optional(),
+  message: z.string().trim().min(10).max(1000),
+  version: z.string().trim().max(40).optional(),
+  system: z.string().trim().max(80).optional(),
+  steps: z.string().trim().max(600).optional(),
+  expected: z.string().trim().max(400).optional(),
+  website: z.string().max(200).optional(),
+  log: z.string().max(maxFeedbackLogCharacters).optional(),
+});
+
+const diagnosticSchema = feedbackSchema.extend({
+  category: z.literal('bug'),
+  subject: z.string().trim().min(3).max(100),
+  version: z.string().trim().min(1).max(40),
+  system: z.string().trim().min(1).max(80),
+  area: z.string().trim().min(1).max(80),
+  log: z.string().max(16 * 1024).refine(log => Boolean(log.trim())),
+  details: z.string().trim().max(600).optional(),
+  screenshot: z.string().min(1).max(maxScreenshotEncoded).nullish(),
+});
+
+const maxBodyBytes = 3 * 1024 * 1024 + 64 * 1024;
+const windowMs = 60_000;
+const limits = new Map<string, { count: number; expiresAt: number }>();
+let nextCleanup = 0;
+
+function canSubmit(address: string) {
+  const now = Date.now();
+  if (now >= nextCleanup) {
+    for (const [key, limit] of limits) {
+      if (limit.expiresAt <= now) limits.delete(key);
+    }
+    nextCleanup = now + windowMs;
+  }
+
+  const current = limits.get(address);
+  if (!current || current.expiresAt <= now) {
+    limits.set(address, { count: 1, expiresAt: now + windowMs });
+    return true;
+  }
+
+  if (current.count >= 5) return false;
+  current.count += 1;
+  return true;
+}
+
+async function readBody(request: Request): Promise<string | null> {
+  if (Number(request.headers.get('content-length')) > maxBodyBytes) return null;
+  const reader = request.body?.getReader();
+  if (!reader) return '';
+
+  const decoder = new TextDecoder();
+  let size = 0;
+  let text = '';
+
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return text + decoder.decode();
+      size += value.byteLength;
+      if (size > maxBodyBytes) {
+        void reader.cancel().catch(() => {});
+        return null;
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+function error(message: string, status: number) {
+  return Response.json({ message }, { status });
+}
+
+async function publishFeatureRequest(message: string) {
+  const description = message
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replace(/\r?\n/g, '<br>');
+
+  const response = await fetch(`${feedbacklandBoardUrl}/api/feedback/create`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ orgId: feedbacklandOrgId, description }),
+    redirect: 'error',
+    signal: AbortSignal.timeout(8000),
+  }).catch(() => undefined);
+  if (!response?.ok) return false;
+  const post = await response.json().catch(() => null);
+  return typeof post?.id === 'string' && post.id.length > 0;
+}
+
+function screenshotFile(encoded: string) {
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded) || encoded.length % 4) return null;
+  const bytes = Uint8Array.from(Buffer.from(encoded, 'base64'));
+  if (bytes.length > maxScreenshotBytes) return null;
+  const png = [137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => bytes[index] === byte);
+  const jpg = bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255
+    && bytes.at(-2) === 255 && bytes.at(-1) === 217;
+  if (png) return new File([bytes], 'captura.png', { type: 'image/png' });
+  if (jpg) return new File([bytes], 'captura.jpg', { type: 'image/jpeg' });
+  return null;
+}
+
+export async function deliverFeedback({ request, clientAddress }: APIContext, diagnostic = false) {
+  const site = request.headers.get('sec-fetch-site');
+  if (site === 'cross-site' || site === 'same-site') return error('Origem inválida.', 403);
+  if (request.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/json') {
+    return error('Formato de envio inválido.', 415);
+  }
+  if (!canSubmit(clientAddress)) return error('Muitos envios em pouco tempo. Aguarde um minuto e tente novamente.', 429);
+
+  let input: unknown;
+  try {
+    const text = await readBody(request);
+    if (text === null) return error('O feedback excede o tamanho permitido.', 413);
+    input = JSON.parse(text);
+  } catch {
+    return error('Formato de envio inválido.', 400);
+  }
+
+  const result = (diagnostic ? diagnosticSchema : feedbackSchema).safeParse(input);
+  if (!result.success) return error('Confira os campos e o tamanho dos anexos.', 400);
+
+  const { category, subject, message, version, system, steps, expected, website, log } = result.data;
+  if (website) return Response.json({ ok: true });
+  const messageSubject = diagnostic || category === 'other' ? subject : feedbackCategories[category].label;
+  if (!messageSubject || messageSubject.length < 3) return error('Digite pelo menos 3 caracteres no assunto.', 400);
+
+  const report = 'area' in result.data ? result.data : undefined;
+  const files: File[] = [];
+  if (log?.trim()) {
+    const file = new File([log], diagnostic ? 'diagnostico-streamer-space.txt' : 'streamer-space.log.txt', {
+      type: 'text/plain;charset=utf-8',
+    });
+    if (file.size > maxFeedbackLogBytes) return error('O log deve ter até 1 MiB. Cole um trecho menor.', 413);
+    files.push(file);
+  }
+  if (report?.screenshot) {
+    const image = screenshotFile(report.screenshot);
+    if (!image) return error('Anexe uma captura PNG ou JPEG de até 2 MiB.', 400);
+    files.push(image);
+  }
+
+  if (!WEBHOOK_DISCORD) return error('O envio de feedback está temporariamente indisponível.', 503);
+
+  const fields: { name: string; value: string; inline?: boolean }[] = [
+    { name: 'Assunto', value: messageSubject },
+    { name: 'Mensagem', value: message },
+  ];
+  if (version) fields.push({ name: 'Versão do app', value: version, inline: true });
+  if (system) fields.push({ name: 'Sistema', value: system, inline: true });
+  if (category === 'bug' && steps) fields.push({ name: 'Passos para reproduzir', value: steps });
+  if (category === 'bug' && expected) fields.push({ name: 'Resultado esperado', value: expected });
+  if (report) fields.push({ name: 'Área do aplicativo', value: report.area, inline: true });
+  if (report?.details) fields.push({ name: 'Detalhes do usuário', value: report.details });
+
+  const payload = JSON.stringify({
+    allowed_mentions: { parse: [] },
+    embeds: [{ title: diagnostic ? 'Diagnóstico · Streamer Space' : 'Feedback · Streamer Space', color: 0xff843c, fields }],
+    ...(files.length ? { attachments: files.map(({ name }, id) => ({ id, filename: name })) } : {}),
+  });
+  const multipart = new FormData();
+  if (files.length) {
+    multipart.set('payload_json', payload);
+    files.forEach((file, index) => multipart.set(`files[${index}]`, file));
+  }
+
+  const discordDelivery = fetch(WEBHOOK_DISCORD, {
+    method: 'POST',
+    headers: files.length ? undefined : { 'Content-Type': 'application/json' },
+    body: files.length ? multipart : payload,
+    redirect: 'error',
+    signal: AbortSignal.timeout(8000),
+  }).then(response => response.ok, () => false);
+
+  const [discordDelivered, published] = await Promise.all([
+    discordDelivery,
+    category === 'feature' ? publishFeatureRequest(message) : undefined,
+  ]);
+
+  if (!discordDelivered && !published) {
+    return error('Não foi possível enviar o feedback. Tente novamente em instantes.', 502);
+  }
+  if (category === 'feature') {
+    const message = discordDelivered && published
+      ? 'Seu pedido foi enviado ao Discord e publicado no Feedbackland.'
+      : discordDelivered
+        ? 'A equipe recebeu seu pedido pelo Discord, mas a publicação no Feedbackland não foi confirmada.'
+        : 'Seu pedido foi publicado no Feedbackland, mas o envio ao Discord não foi confirmado.';
+    return Response.json({ ok: true, message });
+  }
+
+  return Response.json({ ok: true });
+}

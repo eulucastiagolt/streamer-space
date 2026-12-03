@@ -1,6 +1,7 @@
 ---
+import { FeedbackButton } from 'feedbackland-react';
 import Icon from './Icon.astro';
-import { feedbackCategories, feedbackCategoryIds } from '../lib/feedback';
+import { feedbackCategories, feedbackCategoryIds, feedbacklandBoardUrl, feedbacklandOrgId } from '../lib/feedback';
 
 const home = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
 const action = `${home}api/feedback`;
@@ -11,14 +12,26 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
     <header class="feedback-intro">
       <div class="section-icon"><Icon name="chat" size={24} /></div>
       <h1 id="feedback-title">Feedback do <em>Streamer Space</em></h1>
-      <p>Conte como foi usar o aplicativo. Sua mensagem chega à equipe pelo Discord.</p>
+      <p>Relate um problema, conte como foi usar o aplicativo ou solicite um novo recurso.</p>
     </header>
 
     <div class="feedback-card">
       <section id="feedback-welcome" aria-labelledby="feedback-welcome-title">
         <h2 id="feedback-welcome-title">O que você achou?</h2>
-        <p>Compartilhe uma experiência, sugira uma melhoria ou relate um bug.</p>
-        <button class="primary-button" type="button" id="feedback-start" hidden>Começar <span aria-hidden="true">→</span></button>
+        <p>A equipe recebe os envios pelo Discord. Os pedidos de novos recursos também são publicados no quadro do Feedbackland.</p>
+        <div class="feedback-welcome-actions">
+          <button class="primary-button" type="button" id="feedback-start" hidden>Enviar feedback <span aria-hidden="true">→</span></button>
+          <FeedbackButton
+            client:only="react"
+            platformId={feedbacklandOrgId}
+            url={feedbacklandBoardUrl}
+            text="Ver quadro de recursos"
+            variant="unstyled"
+            className="text-button feature-request-button"
+          >
+            <a slot="fallback" class="text-button feature-request-button" href={feedbacklandBoardUrl}>Ver quadro de recursos</a>
+          </FeedbackButton>
+        </div>
         <noscript><p>Ative o JavaScript para preencher e enviar o feedback.</p></noscript>
       </section>
 
@@ -90,6 +103,12 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
               <textarea name="expected" rows="2" maxlength="400"></textarea>
             </label>
           </fieldset>
+          <label class="feedback-field">
+            Log do aplicativo <span>(opcional)</span>
+            <textarea name="log" rows="5" aria-describedby="feedback-log-help"></textarea>
+          </label>
+          <p class="feedback-help" id="feedback-log-help">Cole um trecho do log que ajude a reproduzir o problema. Revise o conteúdo e remova dados pessoais ou credenciais. O log vai como arquivo de texto para a equipe pelo Discord quando você enviar o feedback. Limite de 512 mil caracteres e 1 MiB.</p>
+          <p class="feedback-help" id="feedback-feature-publication" hidden>A descrição do pedido será publicada no quadro público do Feedbackland. Remova dados pessoais antes de enviar. A versão, o sistema e o log serão enviados à equipe pelo Discord.</p>
         </section>
 
         <div hidden>
@@ -104,7 +123,7 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
 
       <section id="feedback-success" aria-labelledby="feedback-success-title" hidden>
         <h2 id="feedback-success-title" tabindex="-1">Feedback enviado</h2>
-        <p>Obrigado por contar como foi usar o Streamer Space.</p>
+        <p id="feedback-success-message">Obrigado por contar como foi usar o Streamer Space.</p>
         <button class="primary-button" type="button" id="feedback-reset">Enviar outro feedback</button>
       </section>
     </div>
@@ -113,6 +132,7 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
 
 <script>
   import { getReleaseCatalog } from '../lib/release-catalog';
+  import { maxFeedbackLogBytes, maxFeedbackLogCharacters } from '../lib/feedback';
 
   const form = document.querySelector<HTMLFormElement>('#feedback-form')!;
   const panels = [...form.querySelectorAll<HTMLElement>('[data-feedback-step]')];
@@ -121,6 +141,7 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
   const next = document.querySelector<HTMLButtonElement>('#feedback-next')!;
   const back = document.querySelector<HTMLButtonElement>('#feedback-back')!;
   const success = document.getElementById('feedback-success')!;
+  const successMessage = document.getElementById('feedback-success-message')!;
   const reset = document.getElementById('feedback-reset')!;
   const progress = form.querySelector('progress')!;
   const progressLabel = document.getElementById('feedback-progress-label')!;
@@ -132,6 +153,7 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
   const subjectInput = customSubject.querySelector('input')!;
   const bugDetails = form.querySelector<HTMLFieldSetElement>('#feedback-bug-details')!;
   const messageHelp = document.getElementById('feedback-message-help')!;
+  const featurePublication = document.getElementById('feedback-feature-publication')!;
   const sendError = 'Não foi possível enviar o feedback. Tente novamente em instantes.';
   let step = 0;
 
@@ -144,7 +166,9 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
     });
     progress.value = index + 1;
     progressLabel.textContent = `Etapa ${index + 1} de ${panels.length}`;
-    next.textContent = index === panels.length - 1 ? 'Enviar feedback' : 'Continuar';
+    next.textContent = index === panels.length - 1
+      ? featurePublication.hidden ? 'Enviar feedback' : 'Enviar pedido'
+      : 'Continuar';
     status.textContent = '';
     panels[index].querySelector('h2')!.focus();
   }
@@ -152,13 +176,17 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
   function syncCategory() {
     const category = form.querySelector<HTMLInputElement>('[name="category"]:checked')?.value;
     const isBug = category === 'bug';
+    const isFeature = category === 'feature';
     customSubject.hidden = category !== 'other';
     subjectInput.disabled = customSubject.hidden;
     bugDetails.hidden = !isBug;
     bugDetails.disabled = !isBug;
+    featurePublication.hidden = !isFeature;
     messageHelp.textContent = isBug
       ? 'Descreva o que aconteceu e em que parte do aplicativo você estava.'
-      : 'Descreva sua experiência com o máximo de contexto que puder.';
+      : isFeature
+        ? 'Descreva o recurso que você gostaria de usar e como ele ajudaria.'
+        : 'Descreva sua experiência com o máximo de contexto que puder.';
   }
 
   function begin() {
@@ -212,7 +240,11 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
     for (const field of fields) {
       if (field.matches(':disabled')) continue;
       const tooShort = field.minLength > 0 && field.required && field.value.trim().length < field.minLength;
-      field.setCustomValidity(tooShort ? `Digite pelo menos ${field.minLength} caracteres.` : '');
+      const oversizedLog = field.name === 'log'
+        && (field.value.length > maxFeedbackLogCharacters || new TextEncoder().encode(field.value).length > maxFeedbackLogBytes);
+      field.setCustomValidity(oversizedLog
+        ? 'Cole um trecho menor do log.'
+        : tooShort ? `Digite pelo menos ${field.minLength} caracteres.` : '');
       if (!field.reportValidity()) return;
     }
 
@@ -241,6 +273,9 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
 
       form.reset();
       form.hidden = true;
+      successMessage.textContent = typeof result.message === 'string'
+        ? result.message
+        : 'Obrigado por contar como foi usar o Streamer Space.';
       success.hidden = false;
       success.querySelector('h2')!.focus();
     } catch {
@@ -264,7 +299,9 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
   .feedback-card { padding: clamp(1.25rem, 4vw, 2.5rem); border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 14px; background: var(--surface); }
   .feedback-card h2 { font-size: clamp(1.5rem, 3.5vw, 2.25rem); line-height: 1.15; }
   .feedback-card h2 + p { margin-top: .75rem; color: var(--muted); }
-  #feedback-start, #feedback-reset { margin-top: 1.5rem; }
+  .feedback-welcome-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; }
+  .feedback-welcome-actions, #feedback-reset { margin-top: 1.5rem; }
+  .feedback-welcome-actions :global(.feature-request-button) { padding: .5rem .75rem; border: 1px solid var(--line); border-radius: 8px; color: var(--text); background: var(--panel); }
   .feedback-card button { cursor: pointer; }
   .feedback-card .primary-button { border: 0; }
   .feedback-card button:disabled { cursor: wait; opacity: .7; }
