@@ -21,7 +21,7 @@ const platforms = [
     <div id="release-downloads">
       <label class="release-channel">
         Canal de lançamento
-        <select id="release-channel">
+        <select id="release-channel" disabled>
           <option value="stable">Versão estável</option>
           <option value="beta">Pré-release (beta)</option>
         </select>
@@ -78,11 +78,10 @@ const platforms = [
   const channelSelect = document.querySelector<HTMLSelectElement>('#release-channel')!;
   const heroDefault = heroLabel.textContent;
   let requestId = 0;
+  let selectedChannel: Channel | undefined;
 
   async function updateDownloads() {
     const id = ++requestId;
-    const channel = channelSelect.value as Channel;
-    const channelLabel = channel === 'beta' ? 'Pré-release (beta)' : 'Versão estável';
     const retryHadFocus = document.activeElement === retry;
     retry.hidden = true;
     hero.href = '#download';
@@ -100,7 +99,19 @@ const platforms = [
     status.textContent = 'Consultando a versão mais recente…';
 
     try {
-      const release = (await getReleaseCatalog()).downloads[channel];
+      const { downloads } = await getReleaseCatalog();
+      if (id !== requestId) return;
+
+      const defaultChannel = !downloads.stable && downloads.beta ? 'beta' : 'stable';
+      const channel = selectedChannel && downloads[selectedChannel] ? selectedChannel : defaultChannel;
+      const channelLabel = channel === 'beta' ? 'Pré-release (beta)' : 'Versão estável';
+      for (const option of channelSelect.options) {
+        option.disabled = !downloads[option.value as Channel];
+      }
+      channelSelect.value = channel;
+      channelSelect.disabled = !downloads.stable && !downloads.beta;
+
+      const release = downloads[channel];
       const recommended = release && await recommendedDownload(navigator, release.urls);
       if (id !== requestId) return;
 
@@ -153,7 +164,10 @@ const platforms = [
     }
   }
 
-  channelSelect.addEventListener('change', updateDownloads);
+  channelSelect.addEventListener('change', () => {
+    selectedChannel = channelSelect.value as Channel;
+    void updateDownloads();
+  });
   retry.addEventListener('click', updateDownloads);
   updateDownloads();
 </script>

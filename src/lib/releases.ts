@@ -25,8 +25,7 @@ export function versionFromTag(tag: string) {
 }
 
 function releaseChannel(release: Release): Channel | undefined {
-  const parsed = releaseTag.exec(release.tag_name);
-  if (release.draft || !parsed || release.prerelease !== Boolean(parsed[4])) return;
+  if (release.draft || !releaseTag.test(release.tag_name)) return;
   return release.prerelease ? 'beta' : 'stable';
 }
 
@@ -49,7 +48,7 @@ export function getReleaseAsset(release: Release, matchesName: (name: string) =>
 
 const refreshInterval = 5 * 60_000;
 const retryInterval = 60_000;
-const snapshotKey = 'github-releases-v1';
+const snapshotKey = 'github-releases-v2';
 let snapshot: Snapshot | undefined;
 let nextRetry = 0;
 let releasesRequest: Promise<Release[]> | undefined;
