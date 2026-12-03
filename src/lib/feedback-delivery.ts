@@ -197,10 +197,10 @@ export async function deliverFeedback({ request, clientAddress }: APIContext, di
   }
   if (category === 'feature') {
     const message = discordDelivered && published
-      ? 'Seu pedido foi enviado ao Discord e publicado no Feedbackland.'
+      ? 'Seu pedido foi enviado à equipe e publicado no Feedbackland.'
       : discordDelivered
-        ? 'A equipe recebeu seu pedido pelo Discord, mas a publicação no Feedbackland não foi confirmada.'
-        : 'Seu pedido foi publicado no Feedbackland, mas o envio ao Discord não foi confirmado.';
+        ? 'A equipe recebeu seu pedido. A publicação no Feedbackland ainda não foi confirmada.'
+        : 'Seu pedido foi publicado no Feedbackland. O envio à equipe ainda não foi confirmado.';
     return Response.json({ ok: true, message });
   }
 
