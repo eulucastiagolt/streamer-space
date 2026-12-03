@@ -1,0 +1,61 @@
+---
+import Icon from '../components/Icon.astro';
+import '../styles/site.css';
+
+interface Props {
+  title: string;
+  description: string;
+  documentation?: boolean;
+}
+
+const { title, description, documentation = false } = Astro.props;
+const home = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
+const logo = `${home}streamer-space.png`;
+const docs = `${home}documentacao/api-de-eventos/`;
+const landing = documentation ? home : '';
+const navigation = [
+  { label: 'Recursos', href: `${landing}#recursos` },
+  { label: 'Overlays', href: `${landing}#estudio` },
+  { label: 'Como começar', href: `${landing}#primeiros-passos` },
+  { label: 'Dúvidas', href: `${landing}#duvidas` },
+] as const;
+---
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#101013" />
+    <meta name="description" content={description} />
+    <link rel="icon" href={logo} type="image/png" />
+    <title>{title}</title>
+  </head>
+  <body id="topo">
+    <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+    <header class="site-header">
+      <div class="shell header-inner">
+        <a class="brand" href={documentation ? home : '#topo'}><img src={logo} width="33" height="33" alt="" />Streamer Space</a>
+        <nav aria-label="Navegação principal">
+          {navigation.map(({ label, href }) => <a href={href}>{label}</a>)}
+          <a href={docs} aria-current={documentation ? 'page' : undefined}>API de Eventos</a>
+        </nav>
+        <a class="header-download" href={`${landing}#download`}><Icon name="download" size={17} /> Download</a>
+      </div>
+    </header>
+    <main id="conteudo">
+      <slot />
+    </main>
+    <footer class="site-footer">
+      <div class="shell footer-inner">
+        <a class="brand" href={documentation ? home : '#topo'}><img src={logo} width="28" height="28" alt="" />Streamer Space</a>
+        <nav aria-label="Navegação do rodapé">
+          <a href={`${landing}#automacoes`}>Automações</a>
+          <a href={`${landing}#integracoes`}>Integrações</a>
+          <a href={docs}>Documentação da API</a>
+          <a href={`${landing}#download`}>Download</a>
+          <a href={`${landing}#feedback`}>Feedback</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

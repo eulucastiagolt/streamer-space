@@ -1,0 +1,53 @@
+---
+import Icon from './Icon.astro';
+
+const widgets = [
+  { id: 'goal', icon: 'pulse', title: 'Metas ao vivo', description: 'Mostre o progresso de curtidas, seguidores ou presentes durante a transmissão.' },
+  { id: 'alert', icon: 'gift', title: 'Alertas e rankings', description: 'Exiba alertas de eventos, um pote de presentes ou o ranking de quem mais interagiu.' },
+  { id: 'track', icon: 'music', title: 'Música em reprodução', description: 'Mostre a faixa atual na tela com um widget que também pode fazer parte de uma cena.' },
+] as const;
+---
+<section class="studio-section section-band" id="estudio" aria-labelledby="studio-title">
+  <div class="shell">
+    <div class="section-intro split-intro">
+      <div>
+        <p class="eyebrow"><Icon name="layers" size={17} /> ESTÚDIO DE OVERLAYS</p>
+        <h2 id="studio-title">Escolha o que aparece na sua live.</h2>
+      </div>
+      <p>Personalize cada widget ou reúna várias camadas em uma cena. Depois, copie a URL gerada e adicione ao OBS como uma fonte de navegador.</p>
+    </div>
+
+    <div class="widget-grid">
+      {widgets.map(({ id, icon, title, description }) => (
+        <article class="widget-card">
+          <div class:list={['widget-stage', id]} aria-hidden="true">
+            {id === 'goal' && (
+              <div class="widget-sample goal-sample">
+                <div><strong>Meta de curtidas</strong><span>680 / 1.000</span></div>
+                <div class="goal-meter"><i></i></div>
+              </div>
+            )}
+            {id === 'alert' && (
+              <div class="widget-sample alert-sample">
+                <span class="sample-gift"><Icon name="gift" size={25} /></span>
+                <div><strong>Presente recebido!</strong><span>Lua enviou 5 rosas</span></div>
+              </div>
+            )}
+            {id === 'track' && (
+              <div class="widget-sample track-sample">
+                <span class="sample-art"><Icon name="music" size={22} /></span>
+                <div><strong>Luzes da Cidade</strong><span>Tocando agora</span></div>
+                <div class="sample-equalizer"><i></i><i></i><i></i><i></i></div>
+              </div>
+            )}
+          </div>
+          <div class="widget-copy">
+            <h3><Icon name={icon} size={19} /> {title}</h3>
+            <p>{description}</p>
+          </div>
+        </article>
+      ))}
+    </div>
+    <p class="example-caption">Exemplos ilustrativos de widgets.</p>
+  </div>
+</section>

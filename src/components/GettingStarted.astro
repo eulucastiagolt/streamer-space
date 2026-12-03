@@ -1,0 +1,52 @@
+---
+import Icon from './Icon.astro';
+
+const docs = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/documentacao/api-de-eventos/`;
+const steps = [
+  { icon: 'download', title: 'Instale o aplicativo', description: 'Baixe a última versão para Windows ou Linux x64 e abra o Streamer Space.' },
+  { icon: 'broadcast', title: 'Conecte sua live', description: 'No painel, informe o @ do TikTok e selecione Conectar enquanto sua live estiver ativa.' },
+  { icon: 'monitor', title: 'Configure e teste', description: 'No painel, use Simular para testar chat, curtidas ou presentes. Se usar overlays, adicione suas URLs como fontes de navegador no OBS.' },
+] as const;
+---
+<section class="setup-section section-band" id="primeiros-passos" aria-labelledby="setup-title">
+  <div class="shell">
+    <div class="section-intro">
+      <p class="eyebrow"><Icon name="monitor" size={17} /> PRIMEIROS PASSOS</p>
+      <h2 id="setup-title">Da instalação à primeira live.</h2>
+    </div>
+    <ol class="setup-steps">
+      {steps.map(({ icon, title, description }, index) => (
+        <li>
+          <div class="setup-step-top"><span class="step-index">{index + 1}</span><Icon name={icon} size={21} /></div>
+          <h3>{title}</h3>
+          <p>{description}</p>
+        </li>
+      ))}
+    </ol>
+    <a class="primary-button" href="#download"><Icon name="download" size={18} /> Escolher meu pacote</a>
+  </div>
+</section>
+
+<section class="shell integrations-section" id="integracoes" aria-labelledby="integrations-title">
+  <div class="section-intro split-intro">
+    <div>
+      <p class="eyebrow"><Icon name="terminal" size={17} /> INTEGRAÇÕES</p>
+      <h2 id="integrations-title">Conecte as ferramentas da sua live.</h2>
+    </div>
+    <p>Exiba conteúdo no OBS, organize a fila de música e encaminhe eventos do TikTok para ferramentas e jogos compatíveis.</p>
+  </div>
+  <div class="integration-list">
+    <article>
+      <div class="feature-icon"><Icon name="monitor" size={22} /></div>
+      <div><h3>OBS Studio</h3><p>Adicione overlays e cenas do editor como fontes de navegador.</p></div>
+    </article>
+    <article>
+      <div class="feature-icon"><Icon name="music" size={22} /></div>
+      <div><h3>Spotify e YouTube Music</h3><p>Receba pedidos de música pelo chat. No YouTube Music (beta), a fila é gerenciada na própria janela do serviço.</p></div>
+    </article>
+    <article>
+      <div class="feature-icon"><Icon name="terminal" size={22} /></div>
+      <div><h3>API de Eventos e webhooks</h3><p>Envie eventos para clientes WebSocket locais, como o Social Stream Ninja Desktop no modo compatível, ou dispare uma requisição HTTP em um fluxo.</p><a class="integration-docs" href={docs}>Consultar documentação da API</a></div>
+    </article>
+  </div>
+</section>

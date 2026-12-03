@@ -1,0 +1,126 @@
+---
+import Icon from './Icon.astro';
+
+const action = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/api/feedback`;
+---
+<section class="feedback-section section-band" id="feedback" aria-labelledby="feedback-title">
+  <div class="shell feedback-inner">
+    <div class="section-intro">
+      <h2 id="feedback-title">Feedback sobre o beta</h2>
+      <p>Seu feedback chega à equipe pelo Discord. Para relatar um bug, inclua os passos para reproduzi-lo e o que você esperava que acontecesse.</p>
+    </div>
+
+    <form class="feedback-form" id="feedback-form" method="post" action={action} aria-label="Enviar feedback">
+      <label>
+        Tipo de feedback
+        <select name="category" required>
+          <option value="bug">Relatar um bug</option>
+          <option value="suggestion">Enviar uma sugestão</option>
+        </select>
+      </label>
+      <label>
+        Assunto
+        <input name="subject" type="text" minlength="3" maxlength="100" required />
+      </label>
+      <div class="feedback-fields">
+        <label>
+          Versão do aplicativo <span>(opcional)</span>
+          <input name="version" type="text" maxlength="40" placeholder="Ex. 0.65.0" />
+        </label>
+        <label>
+          Sistema <span>(opcional)</span>
+          <input name="system" type="text" maxlength="80" placeholder="Ex. Windows 11" />
+        </label>
+      </div>
+      <label>
+        Mensagem
+        <textarea name="message" rows="5" minlength="10" maxlength="1000" required></textarea>
+      </label>
+      <div hidden>
+        <label>Site <input name="website" type="text" tabindex="-1" autocomplete="off" /></label>
+      </div>
+      <div class="feedback-submit">
+        <button class="primary-button" type="submit" disabled><Icon name="chat" size={19} /> Enviar feedback</button>
+        <p id="feedback-status" role="status"></p>
+      </div>
+      <noscript>Ative o JavaScript para enviar o feedback.</noscript>
+    </form>
+  </div>
+</section>
+
+<script>
+  const form = document.querySelector<HTMLFormElement>('#feedback-form')!;
+  const button = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  const status = document.getElementById('feedback-status')!;
+  const sendError = 'Não foi possível enviar o feedback. Tente novamente em instantes.';
+  button.disabled = false;
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (button.disabled) return;
+
+    button.disabled = true;
+    status.textContent = 'Enviando…';
+    delete status.dataset.state;
+
+    try {
+      const response = await fetch(form.action, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.fromEntries(new FormData(form))),
+      });
+      const result = await response.json();
+
+      if (!response.ok || result?.ok !== true) {
+        status.dataset.state = 'error';
+        status.textContent = typeof result?.message === 'string' ? result.message : sendError;
+        return;
+      }
+
+      form.reset();
+      status.dataset.state = 'success';
+      status.textContent = 'Feedback enviado. Obrigado!';
+    } catch {
+      status.dataset.state = 'error';
+      status.textContent = sendError;
+    } finally {
+      button.disabled = false;
+    }
+  });
+</script>
+
+<style>
+  .feedback-section { padding-block: clamp(2.5rem, 5vw, 4.5rem); border-bottom: 0; background: var(--surface); }
+  .feedback-inner { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 1.5rem clamp(1.75rem, 5vw, 4.5rem); align-items: start; }
+  .feedback-form { display: grid; gap: 1rem; }
+  .feedback-form label { display: block; font-weight: 650; }
+  .feedback-form label span { color: var(--muted); font-size: .875rem; font-weight: 400; }
+  .feedback-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+  .feedback-form input, .feedback-form select, .feedback-form textarea {
+    display: block;
+    width: 100%;
+    margin-top: .35rem;
+    padding: .6rem .75rem;
+    border: 1px solid #5c5865;
+    border-radius: 8px;
+    color: var(--text);
+    background: var(--background);
+    font: inherit;
+    font-weight: 400;
+  }
+  .feedback-form textarea { resize: vertical; }
+  .feedback-submit { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1rem; }
+  .feedback-submit button { border: 0; cursor: pointer; }
+  .feedback-submit button:disabled { cursor: wait; opacity: .65; }
+  #feedback-status { color: var(--muted); }
+  #feedback-status[data-state="success"] { color: var(--green); }
+  #feedback-status[data-state="error"] { color: #ffadad; }
+
+  @media (max-width: 780px) {
+    .feedback-inner { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  @media (max-width: 460px) {
+    .feedback-fields { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>

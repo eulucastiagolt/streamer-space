@@ -1,9 +1,86 @@
-<!doctype html>
-<html lang="pt-BR">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Streamer Space</title>
-  </head>
-  <body></body>
-</html>
+---
+import Dashboard from '../components/Dashboard.astro';
+import Downloads from '../components/Downloads.astro';
+import Feedback from '../components/Feedback.astro';
+import GettingStarted from '../components/GettingStarted.astro';
+import Icon from '../components/Icon.astro';
+import Interactions from '../components/Interactions.astro';
+import Studio from '../components/Studio.astro';
+import SiteLayout from '../layouts/SiteLayout.astro';
+
+const features = [
+  { icon: 'pulse', title: 'Painel em tempo real', description: 'Veja o chat, os presentes, as curtidas e o pico de espectadores da sessão.' },
+  { icon: 'layers', title: 'Overlays para OBS', description: 'Monte cenas com widgets, metas e alertas para exibir na transmissão.' },
+  { icon: 'bolt', title: 'Fluxos de automação', description: 'Combine eventos, filtros e ações em um editor visual.' },
+  { icon: 'audio', title: 'Alertas sonoros e Chat TTS', description: 'Toque sons em resposta a eventos e leia mensagens com a voz brasileira Cadu, processada localmente.' },
+  { icon: 'gift', title: 'Pontos e minijogos', description: 'Configure pontos, acompanhe saldos e ofereça interações como a Roda da Fortuna e a Queda de Pontos.' },
+  { icon: 'chat', title: 'Comandos e chatbot', description: 'Crie comandos personalizados, configure respostas e acompanhe o histórico do bot.' },
+  { icon: 'music', title: 'Pedidos de música', description: 'Receba pedidos pelo chat e gerencie a fila com Spotify ou YouTube Music (beta).' },
+  { icon: 'terminal', title: 'API de Eventos', description: 'Compartilhe eventos da live com jogos e ferramentas por WebSocket local.' },
+] as const;
+
+const questions = [
+  { question: 'Preciso do OBS para usar o Streamer Space?', answer: 'Você pode acompanhar a atividade da live, configurar pontos e gerenciar pedidos de música pelo aplicativo. Use o OBS para exibir overlays e widgets na transmissão.' },
+  { question: 'Consigo testar antes de abrir uma live?', answer: 'Sim. No painel do aplicativo, use Simular para gerar exemplos de chat, curtidas, presentes e combos. Assim você pode conferir as prévias e as ações configuradas para esses eventos.' },
+  { question: 'O Chat TTS precisa de uma chave de API?', answer: 'O Chat TTS usa processamento local e inclui a voz brasileira Cadu. Na primeira leitura, o modelo pode levar alguns segundos para carregar.' },
+  { question: 'Onde ficam os pontos dos espectadores?', answer: 'Os saldos e as transações ficam em um banco SQLite na pasta de dados do aplicativo. Feche o Streamer Space antes de copiar esse banco para outro computador.' },
+  { question: 'Qual pacote devo baixar no Linux?', answer: 'O AppImage é a opção recomendada para a maioria das distribuições em x64. No Debian e no Ubuntu, você também pode usar o .deb. No Fedora e no openSUSE, use o .rpm.' },
+  { question: 'Qual é a diferença entre o instalador e a versão portátil?', answer: 'O instalador configura o aplicativo no Windows. Para usar a versão portátil, extraia o ZIP em uma pasta própria e abra streamer-space-desktop.exe. Os dados da versão portátil ficam na pasta data ao lado do executável.' },
+] as const;
+---
+<SiteLayout
+  title="Streamer Space — Seu painel para lives no TikTok"
+  description="Gerencie sua live no TikTok, crie overlays para OBS e automatize interações com o Streamer Space para Windows e Linux."
+>
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="shell hero-inner">
+      <div class="hero-copy">
+        <p class="eyebrow"><Icon name="broadcast" size={18} /> TIKTOK LIVE + OBS</p>
+        <h1 id="hero-title">O controle da sua <em>live.</em></h1>
+        <p class="hero-description">Acompanhe o chat, configure overlays no OBS e automatize interações da sua live no TikTok pelo mesmo aplicativo.</p>
+        <div class="hero-actions">
+          <a href="#download" class="primary-button" data-hero-download><Icon name="download" size={19} /><span>Baixar aplicativo</span></a>
+          <a class="text-button" href="#recursos">Explorar recursos</a>
+        </div>
+        <p class="hero-platforms"><Icon name="monitor" size={17} /> Windows e Linux · x64</p>
+        <p class="hero-beta"><span>Beta</span> Bugs podem ocorrer. <a href="#feedback">Enviar feedback</a></p>
+      </div>
+      <Dashboard />
+    </div>
+  </section>
+
+  <section class="feature-section shell" id="recursos" aria-labelledby="features-title">
+    <div class="section-intro">
+      <h2 id="features-title">Ferramentas para a sua live</h2>
+      <p>Acompanhe a transmissão, personalize o que aparece na tela e dê ao público novas formas de participar.</p>
+    </div>
+    <div class="features">
+      {features.map(({ icon, title, description }) => (
+        <article class="feature">
+          <div class="feature-icon"><Icon name={icon} size={22} /></div>
+          <h3>{title}</h3>
+          <p>{description}</p>
+        </article>
+      ))}
+    </div>
+  </section>
+
+  <Studio />
+  <Interactions />
+  <GettingStarted />
+  <Downloads />
+
+  <section class="faq-section shell" id="duvidas" aria-labelledby="faq-title">
+    <h2 id="faq-title">Dúvidas frequentes</h2>
+    <div>
+      {questions.map(({ question, answer }) => (
+        <details>
+          <summary>{question}<Icon name="chevron" size={19} /></summary>
+          <p>{answer}</p>
+        </details>
+      ))}
+    </div>
+  </section>
+
+  <Feedback />
+</SiteLayout>

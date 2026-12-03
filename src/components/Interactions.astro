@@ -1,0 +1,61 @@
+---
+import Icon from './Icon.astro';
+
+const scenarios = [
+  {
+    icon: 'gift',
+    title: 'Quando chega um presente',
+    description: 'Quando um presente ou combo terminar, exiba um alerta na tela e toque um som pelo aplicativo.',
+    steps: [
+      { label: 'Evento', value: 'Presente recebido', icon: 'gift' },
+      { label: 'Ação visual', value: 'Enviar um alerta', icon: 'bolt' },
+      { label: 'Ação de áudio', value: 'Tocar um som', icon: 'music' },
+    ],
+  },
+  {
+    icon: 'chat',
+    title: 'Quando alguém usa um comando',
+    description: 'Vincule comandos do chat a ações e escolha se o comando pode ser usado por todos, por assinantes ou por espectadores específicos.',
+    steps: [
+      { label: 'Evento', value: 'Mensagem no chat', icon: 'chat' },
+      { label: 'Condição', value: 'Comando configurado', icon: 'settings' },
+      { label: 'Ação', value: 'Executar fluxo', icon: 'bolt' },
+    ],
+  },
+  {
+    icon: 'users',
+    title: 'Quando alguém começa a seguir',
+    description: 'Use o evento de novo seguidor em um fluxo para tocar um som de boas-vindas.',
+    steps: [
+      { label: 'Evento', value: 'Novo seguidor', icon: 'users' },
+      { label: 'Ação', value: 'Tocar som', icon: 'music' },
+    ],
+  },
+] as const;
+---
+<section class="shell interaction-section" id="automacoes" aria-labelledby="interactions-title">
+  <div class="interaction-intro section-intro">
+    <p class="eyebrow"><Icon name="bolt" size={17} /> AUTOMAÇÕES</p>
+    <h2 id="interactions-title">Defina como a live reage.</h2>
+    <p>No editor de fluxos, escolha um evento do TikTok, adicione condições e configure a ação. Abra um exemplo para ver como isso funciona.</p>
+  </div>
+  <div class="scenarios">
+    {scenarios.map(({ icon, title, description, steps }, index) => (
+      <details class="scenario" name="live-scenarios" open={index === 0}>
+        <summary>
+          <span class="scenario-icon"><Icon name={icon} size={19} /></span>
+          <span>{title}</span>
+          <Icon name="chevron" size={18} />
+        </summary>
+        <div class="scenario-body">
+          <p>{description}</p>
+          <ol aria-label="Etapas do fluxo">
+            {steps.map(({ label, value, icon }) => (
+              <li><Icon name={icon} size={17} /><small>{label}</small><strong>{value}</strong></li>
+            ))}
+          </ol>
+        </div>
+      </details>
+    ))}
+  </div>
+</section>

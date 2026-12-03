@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Jogo de exemplo · Streamer Space</title>
+    <style>
+      :root { color-scheme: dark; background: #101013; color: #f8f7fa; font: 100%/1.55 system-ui, sans-serif; }
+      * { box-sizing: border-box; }
+      body { margin: 0; }
+      main { width: min(42rem, 100% - 2rem); margin-inline: auto; padding-block: 2.5rem; }
+      h1, h2 { margin: 0 0 .5rem; line-height: 1.15; }
+      h2 { font-size: 1.25rem; }
+      p { margin: 0 0 1rem; color: #c4c2cb; }
+      code { color: #ffa371; overflow-wrap: anywhere; }
+      section { margin-top: 1rem; padding: 1rem; border: 1px solid #3a3840; border-radius: .65rem; background: #18181d; }
+      [hidden] { display: none !important; }
+      :focus-visible { outline: 2px solid #ffa371; outline-offset: 3px; }
+      .stage { display: grid; min-height: 7.5rem; place-items: end center; padding-bottom: 1.3rem; border: 1px solid #513e37; border-radius: .5rem; background: radial-gradient(ellipse at bottom, #402b26, #201a22); }
+      #player { width: 2.5rem; height: 2.5rem; border-radius: .5rem; background: #ff843c; }
+      .score { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; padding: .75rem 0; font-weight: 650; }
+      output { color: #ffa371; }
+      form, .actions { display: flex; flex-wrap: wrap; align-items: end; gap: .55rem; }
+      label { display: grid; gap: .25rem; }
+      button, input { min-height: 2.75rem; padding: .45rem .75rem; border: 1px solid #68626f; border-radius: .4rem; color: inherit; background: #24232a; font: inherit; }
+      input { width: 7rem; }
+      button { cursor: pointer; }
+      button:hover { border-color: #ff843c; }
+      #connection-status, #game-status { margin: .65rem 0 0; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Jogo de exemplo</h1>
+      <p>O comando <code>!pular</code> move o personagem. Um combo concluído soma ao placar a quantidade de presentes.</p>
+
+      <section aria-labelledby="game-title">
+        <h2 id="game-title">Arena</h2>
+        <div class="stage" aria-hidden="true"><div id="player"></div></div>
+        <div class="score">
+          <span>Pulos <output id="jumps">0</output></span>
+          <span>Pontos <output id="points">0</output></span>
+        </div>
+        <div class="actions">
+          <button type="button" id="simulate-chat">Simular !pular</button>
+          <button type="button" id="simulate-update">Simular combo em andamento</button>
+          <button type="button" id="simulate-gift">Simular combo concluído</button>
+        </div>
+        <p id="game-status"></p>
+      </section>
+
+      <section aria-labelledby="connection-title">
+        <h2 id="connection-title">Conexão com o Streamer Space</h2>
+        <p id="local-guide">Para receber eventos reais, baixe este arquivo e sirva-o por HTTP em <code>localhost</code> ou <code>127.0.0.1</code> no computador em que o Streamer Space está aberto. Os botões de simulação funcionam em qualquer origem.</p>
+        <form id="connection-form" hidden>
+          <label for="port">Porta da API<input type="number" id="port" min="1" max="65535" value="21213" required></label>
+          <button id="connection-toggle" type="submit">Conectar</button>
+        </form>
+        <p id="connection-status" role="status" hidden></p>
+      </section>
+    </main>
+    <script>
+      const player = document.getElementById('player');
+      const jumpCounter = document.getElementById('jumps');
+      const pointsCounter = document.getElementById('points');
+      const gameStatus = document.getElementById('game-status');
+      const form = document.getElementById('connection-form');
+      const guide = document.getElementById('local-guide');
+      const port = document.getElementById('port');
+      const toggle = document.getElementById('connection-toggle');
+      const status = document.getElementById('connection-status');
+
+      let jumps = 0;
+      let points = 0;
+      let socket;
+
+      function handleEvent(message) {
+        const { event, data } = message ?? {};
+        if (!data || typeof data !== 'object') return;
+
+        if (event === 'chat' && typeof data.comment === 'string' && data.comment.trim().toLowerCase() === '!pular') {
+          jumpCounter.value = String(++jumps);
+          gameStatus.textContent = 'Comando !pular recebido.';
+          if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            for (const animation of player.getAnimations()) animation.cancel();
+            player.animate(
+              [{ transform: 'translateY(0)' }, { transform: 'translateY(-2.5rem)' }, { transform: 'translateY(0)' }],
+              { duration: 340, easing: 'ease-out' },
+            );
+          }
+        }
+
+        if (event !== 'gift' || !Number.isSafeInteger(data.repeatCount) || data.repeatCount < 1) return;
+
+        if (data.repeatEnd === false) {
+          gameStatus.textContent = 'Combo em andamento. Aguardando a conclusão para somar pontos.';
+        } else if (data.repeatEnd === true) {
+          points += data.repeatCount;
+          pointsCounter.value = String(points);
+          gameStatus.textContent = `Combo concluído. Pontos adicionados: ${data.repeatCount}.`;
+        }
+      }
+
+      document.getElementById('simulate-chat').addEventListener('click', () => {
+        handleEvent({ event: 'chat', data: { comment: '!pular' } });
+      });
+      document.getElementById('simulate-update').addEventListener('click', () => {
+        handleEvent({ event: 'gift', data: { repeatCount: 1, repeatEnd: false } });
+      });
+      document.getElementById('simulate-gift').addEventListener('click', () => {
+        handleEvent({ event: 'gift', data: { repeatCount: 3, repeatEnd: true } });
+      });
+
+      const localPage = location.protocol === 'http:' &&
+        ['127.0.0.1', 'localhost'].includes(location.hostname);
+
+      if (localPage) {
+        guide.hidden = true;
+        form.hidden = false;
+        status.hidden = false;
+        status.textContent = 'Desconectado.';
+      }
+
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        if (!localPage) return;
+
+        if (socket) {
+          socket.close();
+          return;
+        }
+
+        const endpoint = `ws://127.0.0.1:${port.valueAsNumber}/`;
+        const connection = new WebSocket(endpoint);
+        socket = connection;
+        status.textContent = `Conectando a ${endpoint}…`;
+        toggle.textContent = 'Desconectar';
+        port.disabled = true;
+        let failed = false;
+
+        connection.addEventListener('open', () => {
+          status.textContent = `Conectado a ${endpoint}.`;
+        });
+        connection.addEventListener('message', ({ data: frame }) => {
+          let message;
+          try {
+            message = JSON.parse(frame);
+          } catch {
+            return;
+          }
+          handleEvent(message);
+        });
+        connection.addEventListener('error', () => {
+          failed = true;
+          status.textContent = 'Falha na conexão. Confira se o Streamer Space está aberto e se a porta está correta.';
+        });
+        connection.addEventListener('close', () => {
+          socket = undefined;
+          toggle.textContent = 'Conectar';
+          port.disabled = false;
+          if (!failed) status.textContent = 'Desconectado.';
+        });
+      });
+    </script>
+  </body>
+</html>

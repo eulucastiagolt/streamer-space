@@ -1,0 +1,58 @@
+---
+import Icon from './Icon.astro';
+
+const menu = [
+  { icon: 'pulse', label: 'Visão geral' },
+  { icon: 'layers', label: 'Estúdio' },
+  { icon: 'bolt', label: 'Automações' },
+  { icon: 'gift', label: 'Pontos' },
+  { icon: 'music', label: 'Música' },
+] as const;
+
+const stats = [
+  { icon: 'users', label: 'Espectadores', value: '248' },
+  { icon: 'chat', label: 'Mensagens', value: '1.384' },
+  { icon: 'gift', label: 'Presentes', value: '56' },
+] as const;
+
+const activity = [
+  { icon: 'gift', name: 'Lua', text: 'enviou um presente', time: 'agora' },
+  { icon: 'users', name: 'Rafa', text: 'começou a seguir', time: 'há 1 min' },
+  { icon: 'chat', name: 'Nina', text: 'mandou uma mensagem', time: 'há 2 min' },
+] as const;
+
+const bars = [22, 28, 24, 35, 30, 38, 32, 47, 43, 58, 49, 63, 54, 59, 70, 63, 81, 72, 84, 77, 92, 83, 94, 85];
+---
+<figure class="preview">
+  <figcaption class="sr-only">Prévia ilustrativa do painel do Streamer Space, com métricas e atividade de exemplo.</figcaption>
+  <div class="app-window" aria-hidden="true">
+    <div class="window-bar">
+      <span class="window-title"><img src={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/streamer-space.png`} width="15" height="15" alt="" /> Streamer Space</span>
+      <span class="window-controls"><i></i><i></i><i></i></span>
+    </div>
+    <div class="app-body">
+      <ul class="app-menu">
+        {menu.map(({ icon, label }, index) => <li class:list={{ active: index === 0 }}><Icon name={icon} size={13} />{label}</li>)}
+        <li class="app-settings"><Icon name="settings" size={13} />Configurações</li>
+      </ul>
+      <div class="app-main">
+        <div class="app-heading">
+          <div><strong>Painel da live</strong><span>Acompanhe sua transmissão</span></div>
+          <span class="live-state"><i></i> Ao vivo</span>
+        </div>
+        <div class="stats">
+          {stats.map(({ icon, label, value }) => <div class="stat"><span><Icon name={icon} size={13} />{label}</span><strong>{value}</strong></div>)}
+        </div>
+        <div class="chart">
+          <div><strong>Audiência</strong><span>Últimos 30 min</span></div>
+          <div class="bars">{bars.map(height => <i style={`--height: ${height}%`}></i>)}</div>
+        </div>
+        <div class="events">
+          <strong>Atividade recente</strong>
+          {activity.map(({ icon, name, text, time }) => <div class="event"><span class="event-icon"><Icon name={icon} size={12} /></span><span><b>{name}</b> {text}</span><time>{time}</time></div>)}
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="preview-caption" aria-hidden="true">Prévia ilustrativa do painel</p>
+</figure>

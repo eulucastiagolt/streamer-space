@@ -6,9 +6,12 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
-    "preview": "astro preview"
+    "preview": "astro preview",
+    "start": "node --env-file-if-exists=.env --env-file-if-exists=.env.local ./dist/server/entry.mjs"
   },
   "dependencies": {
+    "@astrojs/netlify": "^8.2.14",
+    "@astrojs/node": "^11.1.15",
     "astro": "^7.4.14"
   }
 }

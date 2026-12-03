@@ -1,0 +1,112 @@
+---
+import Icon from './Icon.astro';
+import { packages, type Package } from '../lib/downloads';
+
+const platforms = [
+  { label: 'Windows', icon: 'windows', formats: ['windows', 'portable'] },
+  { label: 'Linux', icon: 'terminal', formats: ['appimage', 'deb', 'rpm'] },
+] as const satisfies ReadonlyArray<{ label: string; icon: 'windows' | 'terminal'; formats: readonly Package[] }>;
+---
+<section id="download" class="download-section" aria-labelledby="download-title">
+  <div class="shell">
+    <div class="download-heading">
+      <div class="section-icon"><Icon name="download" /></div>
+      <h2 id="download-title">Baixe o Streamer Space</h2>
+      <p>Escolha o pacote para seu computador. Disponível para Windows e Linux x64.</p>
+    </div>
+
+    <div id="release-downloads">
+      <div class="release-notice">
+        <p id="release-status" role="status" tabindex="-1"></p>
+        <button type="button" id="release-retry" hidden>Tentar novamente</button>
+      </div>
+      <noscript><p class="release-noscript">Ative o JavaScript para consultar a versão mais recente e baixar o aplicativo.</p></noscript>
+
+      <div class="platforms">
+        {platforms.map(({ label, icon, formats }) => (
+          <article class="platform">
+            <div class="platform-heading">
+              <div class="platform-icon"><Icon name={icon} /></div>
+              <h3>{label} <span>x64</span></h3>
+              <span class="recommended" data-recommended={formats[0]} hidden>Para seu dispositivo</span>
+            </div>
+            <ul>
+              {formats.map((format) => (
+                <li>
+                  <span class="format">
+                    {packages[format].label}
+                    <span>{packages[format].extension}</span>
+                  </span>
+                  <a class="package-link" data-package={format} aria-label={`Baixar ${label} — ${packages[format].label}`} hidden><Icon name="download" size={16} /> Baixar</a>
+                  <span class="unavailable" data-unavailable={format}>—</span>
+                </li>
+              ))}
+            </ul>
+          </article>
+        ))}
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+  import { getLatestDownloads, recommendedPackage, type Package } from '../lib/downloads';
+
+  const panel = document.getElementById('release-downloads')!;
+  const status = document.getElementById('release-status')!;
+  const retry = document.querySelector<HTMLButtonElement>('#release-retry')!;
+  const hero = document.querySelector<HTMLAnchorElement>('[data-hero-download]')!;
+  const heroLabel = hero.querySelector('span')!;
+  const links = panel.querySelectorAll<HTMLAnchorElement>('[data-package]');
+
+  async function updateDownloads() {
+    const retryHadFocus = document.activeElement === retry;
+    retry.hidden = true;
+    status.textContent = 'Consultando a versão mais recente…';
+
+    try {
+      const release = await getLatestDownloads();
+      const recommended = await recommendedPackage(navigator);
+
+      for (const link of links) {
+        const format = link.dataset.package as Package;
+        const url = release?.urls[format];
+        const unavailable = panel.querySelector<HTMLElement>(`[data-unavailable="${format}"]`)!;
+
+        if (url) link.href = url;
+        else link.removeAttribute('href');
+        link.hidden = !url;
+        unavailable.hidden = Boolean(url);
+        unavailable.textContent = 'Indisponível';
+      }
+
+      if (!release || !Object.keys(release.urls).length) {
+        status.textContent = 'Nenhum pacote de uma versão estável está disponível no momento.';
+        retry.hidden = false;
+        return;
+      }
+
+      status.textContent = `Versão mais recente · v${release.version}`;
+
+      const directUrl = recommended && release.urls[recommended];
+      if (directUrl) {
+        hero.href = directUrl;
+        heroLabel.textContent = recommended === 'windows' ? 'Baixar para Windows' : 'Baixar para Linux';
+        panel.querySelector<HTMLElement>(`[data-recommended="${recommended}"]`)!.hidden = false;
+      }
+    } catch {
+      status.textContent = 'Não foi possível consultar a última versão. Tente novamente.';
+      panel.querySelectorAll('[data-unavailable]').forEach(item => {
+        item.textContent = 'Indisponível';
+      });
+      retry.hidden = false;
+    } finally {
+      if (retryHadFocus && document.activeElement === document.body) {
+        (retry.hidden ? status : retry).focus();
+      }
+    }
+  }
+
+  retry.addEventListener('click', updateDownloads);
+  updateDownloads();
+</script>
