@@ -227,6 +227,8 @@ h2 { font-size: clamp(1.85rem, 3.7vw, 3rem); line-height: 1.14; }
 .section-icon { margin: 0 auto 1rem; }
 .download-heading p { margin-top: .75rem; }
 #release-downloads { max-width: 1020px; margin: 1.5rem auto 0; }
+.release-channel { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.release-channel select { padding: .4rem .6rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; }
 .release-notice { display: flex; justify-content: center; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; min-height: 2.75rem; margin-bottom: .75rem; color: var(--muted); text-align: center; font-size: .875rem; }
 .release-notice button { min-height: 36px; padding: 0 .4rem; border: 0; color: var(--accent-hover); background: none; cursor: pointer; text-decoration: underline; text-underline-offset: .2em; }
 .release-noscript { margin-bottom: .75rem; color: var(--muted); text-align: center; }

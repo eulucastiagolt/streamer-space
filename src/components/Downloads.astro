@@ -17,6 +17,13 @@ const platforms = [
     </div>
 
     <div id="release-downloads">
+      <label class="release-channel">
+        Canal de lançamento
+        <select id="release-channel">
+          <option value="stable">Versão estável</option>
+          <option value="beta">Pré-release (beta)</option>
+        </select>
+      </label>
       <div class="release-notice">
         <p id="release-status" role="status" tabindex="-1"></p>
         <button type="button" id="release-retry" hidden>Tentar novamente</button>
@@ -56,7 +63,9 @@ const platforms = [
 </section>
 
 <script>
-  import { getLatestDownloads, recommendedDownload, type Package } from '../lib/downloads';
+  import { recommendedDownload, type Package } from '../lib/downloads';
+  import { getReleaseCatalog } from '../lib/release-catalog';
+  import type { Channel } from '../lib/releases';
 
   const panel = document.getElementById('release-downloads')!;
   const status = document.getElementById('release-status')!;
@@ -64,15 +73,34 @@ const platforms = [
   const hero = document.querySelector<HTMLAnchorElement>('[data-hero-download]')!;
   const heroLabel = hero.querySelector('span')!;
   const links = panel.querySelectorAll<HTMLAnchorElement>('[data-package]');
+  const channelSelect = document.querySelector<HTMLSelectElement>('#release-channel')!;
+  const heroDefault = heroLabel.textContent;
+  let requestId = 0;
 
   async function updateDownloads() {
+    const id = ++requestId;
+    const channel = channelSelect.value as Channel;
+    const channelLabel = channel === 'beta' ? 'Pré-release (beta)' : 'Versão estável';
     const retryHadFocus = document.activeElement === retry;
     retry.hidden = true;
+    hero.href = '#download';
+    heroLabel.textContent = heroDefault;
+    panel.querySelectorAll<HTMLElement>('[data-platform]').forEach(badge => badge.hidden = true);
+    for (const link of links) {
+      link.hidden = true;
+      link.removeAttribute('href');
+      const row = link.closest<HTMLElement>('[data-published-package]');
+      if (row) row.hidden = true;
+      const unavailable = panel.querySelector<HTMLElement>(`[data-unavailable="${link.dataset.package}"]`)!;
+      unavailable.hidden = false;
+      unavailable.textContent = '—';
+    }
     status.textContent = 'Consultando a versão mais recente…';
 
     try {
-      const release = await getLatestDownloads();
+      const release = (await getReleaseCatalog()).downloads[channel];
       const recommended = release && await recommendedDownload(navigator, release.urls);
+      if (id !== requestId) return;
 
       for (const link of links) {
         const format = link.dataset.package as Package;
@@ -89,12 +117,12 @@ const platforms = [
       }
 
       if (!release || !Object.keys(release.urls).length) {
-        status.textContent = 'Nenhum pacote de uma versão estável está disponível no momento.';
+        status.textContent = `${channelLabel} · nenhum pacote publicado`;
         retry.hidden = false;
         return;
       }
 
-      status.textContent = `Versão mais recente · v${release.version}`;
+      status.textContent = `${channelLabel} · v${release.version}`;
 
       if (recommended) {
         const { platform, format } = recommended;
@@ -102,7 +130,7 @@ const platforms = [
         const badge = panel.querySelector<HTMLElement>(`[data-platform="${platform}"]`)!;
         if (directUrl) {
           hero.href = directUrl;
-          heroLabel.textContent = `Baixar para ${platform}`;
+          heroLabel.textContent = channel === 'beta' ? `Baixar beta para ${platform}` : `Baixar para ${platform}`;
           badge.hidden = false;
         } else if (platform === 'macOS') {
           hero.href = '#download-macos';
@@ -110,18 +138,20 @@ const platforms = [
         }
       }
     } catch {
+      if (id !== requestId) return;
       status.textContent = 'Não foi possível consultar a última versão. Tente novamente.';
       panel.querySelectorAll('[data-unavailable]').forEach(item => {
         item.textContent = 'Indisponível';
       });
       retry.hidden = false;
     } finally {
-      if (retryHadFocus && document.activeElement === document.body) {
+      if (id === requestId && retryHadFocus && document.activeElement === document.body) {
         (retry.hidden ? status : retry).focus();
       }
     }
   }
 
+  channelSelect.addEventListener('change', updateDownloads);
   retry.addEventListener('click', updateDownloads);
   updateDownloads();
 </script>

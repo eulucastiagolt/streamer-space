@@ -1,5 +1,3 @@
-import { getLatestRelease, repository, versionFromTag } from './releases';
-
 export const packages = {
   windows: { label: 'Instalador', extension: '.exe', suffix: '_x64-setup.exe' },
   portable: { label: 'Versão portátil', extension: '.zip', suffix: '_x64-portable.zip' },
@@ -16,9 +14,7 @@ export const packages = {
 
 export type Package = keyof typeof packages;
 
-const downloadBase = `https://github.com/${repository}/releases/download/`;
-
-function matchesPackage(key: Package, version: string) {
+export function matchesPackage(key: Package, version: string) {
   const format = packages[key];
   if ('suffix' in format) {
     const separator = key === 'rpm' ? '-' : '_';
@@ -34,27 +30,6 @@ function matchesPackage(key: Package, version: string) {
 
   const pattern = new RegExp(`${prefix}(?:${variants.join('|')})\\${format.extension}$`, 'i');
   return (name: string) => pattern.test(name);
-}
-
-export async function getLatestDownloads() {
-  const release = await getLatestRelease();
-  if (!release) return null;
-
-  const version = versionFromTag(release.tag_name);
-  if (!version || !Array.isArray(release.assets)) throw new Error('Release inválida.');
-
-  const urls: Partial<Record<Package, string>> = {};
-
-  for (const key of Object.keys(packages) as Package[]) {
-    const matchesName = matchesPackage(key, version);
-    const asset = release.assets.find(({ name, state, browser_download_url }) =>
-      matchesName(name) && state === 'uploaded' &&
-      browser_download_url === `${downloadBase}${release.tag_name}/${encodeURIComponent(name)}`,
-    );
-    if (asset) urls[key] = asset.browser_download_url;
-  }
-
-  return { version, urls };
 }
 
 type ClientHints = {

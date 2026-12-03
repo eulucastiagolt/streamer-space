@@ -57,7 +57,7 @@ const action = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/api/feedback`;
 </section>
 
 <script>
-  import { getLatestRelease, getReleaseTags, versionFromTag } from '../lib/releases';
+  import { getReleaseCatalog } from '../lib/release-catalog';
 
   const form = document.querySelector<HTMLFormElement>('#feedback-form')!;
   const button = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
@@ -66,19 +66,10 @@ const action = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/api/feedback`;
   const sendError = 'Não foi possível enviar o feedback. Tente novamente em instantes.';
 
   async function populateVersions() {
-    const [list, latest] = await Promise.allSettled([getReleaseTags(), getLatestRelease()]);
-    const tags = list.status === 'fulfilled' ? list.value : [];
-    const latestTag = latest.status === 'fulfilled' ? latest.value?.tag_name : undefined;
-    if (latestTag && versionFromTag(latestTag)) {
-      const index = tags.indexOf(latestTag);
-      if (index >= 0) tags.splice(index, 1);
-      tags.unshift(latestTag);
-    }
-
-    if (!tags.length) {
-      version.options[0].textContent = list.status === 'fulfilled'
-        ? 'Nenhuma versão publicada'
-        : 'Versões indisponíveis';
+    const catalog = await getReleaseCatalog().catch(() => undefined);
+    const tags = catalog?.tags;
+    if (!tags?.length) {
+      version.options[0].textContent = tags ? 'Nenhuma versão publicada' : 'Versões indisponíveis';
       return;
     }
 
