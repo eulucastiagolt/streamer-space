@@ -4,7 +4,7 @@ import { feedbackCategories, feedbackCategoryIds } from '../lib/feedback';
 
 const home = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
 const action = `${home}api/feedback`;
-const steps = ['Tipo', 'Relato', 'Contexto'];
+const steps = ['Assunto', 'Relato', 'Contexto'];
 ---
 <section class="feedback-page" aria-labelledby="feedback-title">
   <div class="shell feedback-layout">
@@ -31,9 +31,9 @@ const steps = ['Tipo', 'Relato', 'Contexto'];
           </ol>
         </div>
 
-        <section data-feedback-step aria-labelledby="feedback-type-title">
-          <h2 id="feedback-type-title" tabindex="-1">O que você quer compartilhar?</h2>
-          <div class="feedback-options" role="group" aria-labelledby="feedback-type-title">
+        <section data-feedback-step aria-labelledby="feedback-subject-title">
+          <h2 id="feedback-subject-title" tabindex="-1">Qual é o assunto do seu feedback?</h2>
+          <div class="feedback-options" role="radiogroup" aria-labelledby="feedback-subject-title">
             {feedbackCategoryIds.map(category => (
               <label class="feedback-option">
                 <input type="radio" name="category" value={category} required />
@@ -42,14 +42,14 @@ const steps = ['Tipo', 'Relato', 'Contexto'];
               </label>
             ))}
           </div>
+          <label class="feedback-field" id="feedback-custom-subject" hidden>
+            Escreva o assunto
+            <input name="subject" type="text" minlength="3" maxlength="100" required disabled />
+          </label>
         </section>
 
         <section data-feedback-step aria-labelledby="feedback-story-title" hidden>
           <h2 id="feedback-story-title" tabindex="-1">Conte pra gente</h2>
-          <label class="feedback-field">
-            Assunto
-            <input name="subject" type="text" minlength="3" maxlength="100" required />
-          </label>
           <label class="feedback-field">
             Mensagem
             <textarea name="message" rows="5" minlength="10" maxlength="1000" aria-describedby="feedback-message-help" required></textarea>
@@ -128,6 +128,8 @@ const steps = ['Tipo', 'Relato', 'Contexto'];
   const status = document.getElementById('feedback-status')!;
   const version = form.querySelector<HTMLSelectElement>('select[name="version"]')!;
   const versionStatus = document.getElementById('feedback-versions-status')!;
+  const customSubject = document.getElementById('feedback-custom-subject')!;
+  const subjectInput = customSubject.querySelector('input')!;
   const bugDetails = form.querySelector<HTMLFieldSetElement>('#feedback-bug-details')!;
   const messageHelp = document.getElementById('feedback-message-help')!;
   const sendError = 'Não foi possível enviar o feedback. Tente novamente em instantes.';
@@ -148,7 +150,10 @@ const steps = ['Tipo', 'Relato', 'Contexto'];
   }
 
   function syncCategory() {
-    const isBug = form.querySelector<HTMLInputElement>('[name="category"]:checked')?.value === 'bug';
+    const category = form.querySelector<HTMLInputElement>('[name="category"]:checked')?.value;
+    const isBug = category === 'bug';
+    customSubject.hidden = category !== 'other';
+    subjectInput.disabled = customSubject.hidden;
     bugDetails.hidden = !isBug;
     bugDetails.disabled = !isBug;
     messageHelp.textContent = isBug

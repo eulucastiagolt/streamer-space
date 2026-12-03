@@ -7,7 +7,7 @@ export const prerender = false;
 
 const feedbackSchema = z.object({
   category: z.enum(feedbackCategoryIds),
-  subject: z.string().trim().min(3).max(100),
+  subject: z.string().trim().max(100).optional(),
   message: z.string().trim().min(10).max(1000),
   version: z.string().trim().max(40).optional(),
   system: z.string().trim().max(80).optional(),
@@ -88,16 +88,17 @@ export const POST: APIRoute = async ({ request, clientAddress }) => {
   }
 
   const result = feedbackSchema.safeParse(input);
-  if (!result.success) return error('Confira o assunto, a mensagem e o tipo de feedback.', 400);
+  if (!result.success) return error('Confira o assunto e a mensagem do feedback.', 400);
 
   const { category, subject, message, version, system, steps, expected, website } = result.data;
   if (website) return Response.json({ ok: true });
+  const messageSubject = category === 'other' ? subject : feedbackCategories[category].label;
+  if (!messageSubject || messageSubject.length < 3) return error('Digite pelo menos 3 caracteres no assunto.', 400);
 
   if (!WEBHOOK_DISCORD) return error('O envio de feedback está temporariamente indisponível.', 503);
 
   const fields: { name: string; value: string; inline?: boolean }[] = [
-    { name: 'Tipo', value: feedbackCategories[category].discord, inline: true },
-    { name: 'Assunto', value: subject },
+    { name: 'Assunto', value: messageSubject },
     { name: 'Mensagem', value: message },
   ];
   if (version) fields.push({ name: 'Versão do app', value: version, inline: true });
