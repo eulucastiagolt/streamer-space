@@ -47,6 +47,12 @@ const platforms = [
                 <strong>Versão experimental.</strong> A equipe não tem um Mac para testar o aplicativo e depende dos relatos de quem usa macOS. <a href={feedback}>Conte como funcionou no seu Mac.</a>
               </p>
             )}
+            {label === 'Windows' && (
+              <div class="store-option">
+                <ms-store-badge productid={microsoftStoreProductId} window-mode="full" language="pt-br" theme="light" size="large"></ms-store-badge>
+                <a class="package-link" href={microsoftStoreUrl}>Abrir na Microsoft Store</a>
+              </div>
+            )}
             <ul>
               {formats.map((format) => (
                 <li data-published-package={label === 'macOS' ? '' : undefined} hidden={label === 'macOS'}>
@@ -58,12 +64,6 @@ const platforms = [
                   <span class="unavailable" data-unavailable={format}>—</span>
                 </li>
               ))}
-              {label === 'Windows' && (
-                <li class="store-option">
-                  <ms-store-badge productid={microsoftStoreProductId} window-mode="full" language="pt-br" theme="light" size="small"></ms-store-badge>
-                  <a class="package-link" href={microsoftStoreUrl}>Abrir na Microsoft Store</a>
-                </li>
-              )}
             </ul>
           </article>
         ))}
@@ -74,12 +74,27 @@ const platforms = [
 
 <style>
   .store-option {
-    padding-block: .5rem;
+    display: grid;
+    place-items: center;
+    margin-top: 1rem;
+    padding: .75rem;
+    border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  }
+
+  ms-store-badge {
+    width: min(100%, 13.5rem);
   }
 
   ms-store-badge:not(:defined),
   ms-store-badge:defined + a {
     display: none;
+  }
+
+  ms-store-badge::part(img) {
+    width: 100%;
+    height: auto;
   }
 
   ms-store-badge::part(img):focus-visible {
