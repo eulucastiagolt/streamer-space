@@ -3,6 +3,7 @@ import Icon from './Icon.astro';
 import { packages } from '../lib/downloads';
 
 const feedback = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/feedback/`;
+const microsoftStoreUrl = 'https://apps.microsoft.com/detail/9nbnv1nzdc74?hl=pt-BR&gl=BR';
 
 const platforms = [
   { label: 'Windows', architecture: 'x64', icon: 'windows', formats: ['windows', 'portable'] },
@@ -30,7 +31,7 @@ const platforms = [
         <p id="release-status" role="status" tabindex="-1"></p>
         <button type="button" id="release-retry" hidden>Tentar novamente</button>
       </div>
-      <noscript><p class="release-noscript">Ative o JavaScript para consultar a versão mais recente e baixar o aplicativo.</p></noscript>
+      <noscript><p class="release-noscript">Ative o JavaScript para consultar os downloads diretos do GitHub.</p></noscript>
 
       <div class="platforms">
         {platforms.map(({ label, architecture, icon, formats }) => (
@@ -56,6 +57,12 @@ const platforms = [
                   <span class="unavailable" data-unavailable={format}>—</span>
                 </li>
               ))}
+              {label === 'Windows' && (
+                <li>
+                  <span class="format">Microsoft Store</span>
+                  <a class="package-link" href={microsoftStoreUrl} aria-label="Abrir loja Microsoft Store para baixar o Streamer Space">Abrir loja</a>
+                </li>
+              )}
             </ul>
           </article>
         ))}
