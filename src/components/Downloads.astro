@@ -3,7 +3,8 @@ import Icon from './Icon.astro';
 import { packages } from '../lib/downloads';
 
 const feedback = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/feedback/`;
-const microsoftStoreUrl = 'https://apps.microsoft.com/detail/9nbnv1nzdc74?hl=pt-BR&gl=BR';
+const microsoftStoreProductId = '9nbnv1nzdc74';
+const microsoftStoreUrl = `https://apps.microsoft.com/detail/${microsoftStoreProductId}?hl=pt-BR&gl=BR`;
 
 const platforms = [
   { label: 'Windows', architecture: 'x64', icon: 'windows', formats: ['windows', 'portable'] },
@@ -58,9 +59,9 @@ const platforms = [
                 </li>
               ))}
               {label === 'Windows' && (
-                <li>
-                  <span class="format">Microsoft Store</span>
-                  <a class="package-link" href={microsoftStoreUrl} aria-label="Abrir loja Microsoft Store para baixar o Streamer Space">Abrir loja</a>
+                <li class="store-option">
+                  <ms-store-badge productid={microsoftStoreProductId} window-mode="full" language="pt-br" theme="light" size="small"></ms-store-badge>
+                  <a class="package-link" href={microsoftStoreUrl}>Abrir na Microsoft Store</a>
                 </li>
               )}
             </ul>
@@ -70,6 +71,24 @@ const platforms = [
     </div>
   </div>
 </section>
+
+<style>
+  .store-option {
+    padding-block: .5rem;
+  }
+
+  ms-store-badge:not(:defined),
+  ms-store-badge:defined + a {
+    display: none;
+  }
+
+  ms-store-badge::part(img):focus-visible {
+    outline: 2px solid var(--accent-hover);
+    outline-offset: 4px;
+  }
+</style>
+
+<script is:inline type="module" src="https://get.microsoft.com/badge/ms-store-badge.bundled.js"></script>
 
 <script>
   import { recommendedDownload, type Package } from '../lib/downloads';
