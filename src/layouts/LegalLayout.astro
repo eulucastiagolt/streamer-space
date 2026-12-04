@@ -1,0 +1,37 @@
+---
+import SiteLayout from './SiteLayout.astro';
+
+interface Props {
+  title: string;
+  description: string;
+}
+
+const { title, description } = Astro.props;
+---
+<SiteLayout title={`${title} | Streamer Space`} description={description}>
+  <article class="shell legal-page" aria-labelledby="legal-title">
+    <header>
+      <h1 id="legal-title">{title}</h1>
+      <p>{description}</p>
+    </header>
+    <div class="legal-content">
+      <slot />
+    </div>
+  </article>
+</SiteLayout>
+
+<style>
+  .legal-page { max-width: 840px; padding-block: clamp(2.5rem, 7vw, 6rem); }
+  header { margin-bottom: clamp(1.5rem, 4vw, 2.5rem); }
+  h1 { font-family: var(--font-display); font-size: clamp(2.25rem, 6vw, 4rem); line-height: 1.1; text-wrap: balance; }
+  header p { max-width: 62ch; margin-top: 1rem; color: var(--muted); font-size: 1.0625rem; }
+  .legal-content { padding: clamp(1.25rem, 5vw, 2.5rem); border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 14px; background: var(--surface); overflow-wrap: anywhere; }
+  .legal-content :global(section + section) { margin-top: 1.5rem; padding-top: 1.5rem; border-top: 1px solid var(--line); }
+  .legal-content :global(h2) { font-family: var(--font-display); font-size: clamp(1.25rem, 3vw, 1.5rem); line-height: 1.25; }
+  .legal-content :global(p), .legal-content :global(ul) { margin: .75rem 0 0; color: var(--muted); }
+  .legal-content :global(ul) { padding-inline-start: 1.25rem; }
+  .legal-content :global(li + li) { margin-top: .5rem; }
+  .legal-content :global(strong) { color: var(--text); }
+  .legal-content :global(a) { color: var(--accent-hover); text-decoration: underline; text-underline-offset: .2em; }
+  .legal-content :global(a:hover) { color: var(--text); }
+</style>

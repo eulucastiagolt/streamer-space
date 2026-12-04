@@ -1,0 +1,39 @@
+---
+import LegalLayout from '../layouts/LegalLayout.astro';
+
+const home = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
+---
+<LegalLayout title="Termos de Uso" description="Condições de uso do site e dos recursos do Streamer Space Desktop.">
+  <section>
+    <h2>O que estes termos abrangem</h2>
+    <p>O Streamer Space oferece downloads, documentação e um canal de feedback para o aplicativo que ajuda a acompanhar e personalizar transmissões no TikTok LIVE. Estes termos se aplicam ao uso do site e dos recursos do aplicativo.</p>
+  </section>
+
+  <section>
+    <h2>Uso do aplicativo e do site</h2>
+    <p>Use o Streamer Space de acordo com a legislação, respeitando os direitos de outras pessoas e as regras das plataformas conectadas. Ao configurar alertas, comandos, overlays e automações, revise o conteúdo e as ações que serão exibidos ou executados na sua transmissão.</p>
+    <p>É proibido usar o serviço para distribuir conteúdo ilegal ou malicioso, assediar pessoas, enviar spam, acessar contas ou sistemas sem autorização ou prejudicar o funcionamento do site. Use somente conteúdo, contas e dados para os quais você tem autorização ou outra base legal aplicável.</p>
+  </section>
+
+  <section>
+    <h2>Integrações e serviços de terceiros</h2>
+    <p>Recursos ligados a TikTok LIVE, OBS, Spotify ou YouTube Music dependem das condições e da disponibilidade desses serviços. Ao configurar webhooks, conexões com a API de Eventos ou outras integrações, escolha quem pode receber os dados da transmissão e verifique as regras do destino.</p>
+  </section>
+
+  <section>
+    <h2>Versões beta e disponibilidade</h2>
+    <p>Versões beta e recursos experimentais podem apresentar falhas ou mudar entre versões. Teste suas configurações antes de uma transmissão e mantenha cópias dos dados locais importantes. Mudanças nos serviços integrados podem afetar o funcionamento dos recursos.</p>
+    <p>Estes termos seguem a legislação brasileira. Aplicam-se as garantias e os direitos previstos no Código de Defesa do Consumidor quando cabíveis.</p>
+  </section>
+
+  <section>
+    <h2>Feedback e privacidade</h2>
+    <p>Use o <a href={`${home}feedback/`}>formulário de feedback</a> para relatar problemas, enviar sugestões ou tirar dúvidas sobre estes termos. A descrição de um pedido de novo recurso pode aparecer no quadro público do Feedbackland. Para um relato à equipe sem publicação no quadro, escolha outro assunto.</p>
+    <p>Consulte a <a href={`${home}privacidade/`}>Política de Privacidade</a> para saber como os dados são tratados e como solicitar o exercício dos seus direitos.</p>
+  </section>
+
+  <section>
+    <h2>Atualizações dos termos</h2>
+    <p>Esta página reúne a versão vigente dos termos. Mudanças serão publicadas aqui e, quando a legislação exigir, comunicadas pelos meios aplicáveis.</p>
+  </section>
+</LegalLayout>

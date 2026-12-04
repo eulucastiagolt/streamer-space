@@ -64,7 +64,7 @@ section[id] { scroll-margin-top: 2rem; }
 .brand { display: inline-flex; align-items: center; gap: .625rem; font-size: 1rem; font-weight: 750; letter-spacing: -.035em; }
 .site-header nav { display: flex; align-items: center; gap: clamp(.75rem, 2.8vw, 2rem); color: var(--muted); font-size: .875rem; font-weight: 550; }
 .site-header nav a:hover, .footer-inner nav a:hover { color: var(--text); }
-.site-header nav a[aria-current="page"] { color: var(--accent-hover); }
+.site-header nav a[aria-current="page"], .footer-inner nav a[aria-current="page"] { color: var(--accent-hover); }
 .header-download { display: inline-flex; align-items: center; gap: .5rem; padding: .55rem .875rem; border: 1px solid var(--line); border-radius: 8px; color: var(--text); }
 .header-download:hover { border-color: var(--accent); }
 

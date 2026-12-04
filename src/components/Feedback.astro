@@ -19,6 +19,7 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
       <section id="feedback-welcome" aria-labelledby="feedback-welcome-title">
         <h2 id="feedback-welcome-title">O que você achou?</h2>
         <p>Seu feedback vai para a equipe. Os pedidos de novos recursos também são publicados no quadro do Feedbackland.</p>
+        <p><a class="feedback-privacy-link" href={`${home}privacidade/#feedback-e-diagnosticos`}>Como tratamos os dados enviados</a></p>
         <div class="feedback-welcome-actions">
           <button class="primary-button" type="button" id="feedback-start" hidden>Enviar feedback <span aria-hidden="true">→</span></button>
           <FeedbackButton
@@ -302,6 +303,7 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
   .feedback-card { padding: clamp(1.25rem, 4vw, 2.5rem); border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 14px; background: var(--surface); }
   .feedback-card h2 { font-size: clamp(1.5rem, 3.5vw, 2.25rem); line-height: 1.15; }
   .feedback-card h2 + p { margin-top: .75rem; color: var(--muted); }
+  .feedback-privacy-link { display: inline-block; margin-top: .5rem; color: var(--accent-hover); text-decoration: underline; text-underline-offset: .2em; }
   .feedback-welcome-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; }
   .feedback-welcome-actions, #feedback-reset { margin-top: 1.5rem; }
   .feedback-welcome-actions :global(.feature-request-button) { padding: .5rem .75rem; border: 1px solid var(--line); border-radius: 8px; color: var(--text); background: var(--panel); cursor: pointer; }

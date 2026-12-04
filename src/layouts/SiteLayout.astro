@@ -13,6 +13,9 @@ const home = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
 const logo = `${home}streamer-space.png`;
 const docs = `${home}documentacao/api-de-eventos/`;
 const feedback = `${home}feedback/`;
+const terms = `${home}termos/`;
+const privacy = `${home}privacidade/`;
+const currentPath = `${Astro.url.pathname.replace(/\/$/, '')}/`;
 const onHome = Astro.url.pathname === home;
 const landing = onHome ? '' : home;
 const navigation = [
@@ -59,7 +62,9 @@ const navigation = [
           <a href={`${landing}#integracoes`}>Integrações</a>
           <a href={docs}>Documentação da API</a>
           <a href={`${landing}#download`}>Download</a>
-          <a href={feedback} aria-current={Astro.url.pathname === feedback ? 'page' : undefined}>Feedback</a>
+          <a href={feedback} aria-current={currentPath === feedback ? 'page' : undefined}>Feedback</a>
+          <a href={terms} aria-current={currentPath === terms ? 'page' : undefined}>Termos de Uso</a>
+          <a href={privacy} aria-current={currentPath === privacy ? 'page' : undefined}>Política de Privacidade</a>
         </nav>
       </div>
     </footer>

@@ -1,0 +1,62 @@
+---
+import LegalLayout from '../layouts/LegalLayout.astro';
+
+const home = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
+---
+<LegalLayout title="Política de Privacidade" description="Como o Streamer Space trata dados pessoais e como exercer seus direitos previstos na Lei Geral de Proteção de Dados (LGPD).">
+  <section>
+    <h2>Quem trata os dados</h2>
+    <p>A equipe responsável pelo Streamer Space decide como são tratados os dados recebidos pelo site e pelos canais de feedback e diagnóstico. Quando um criador usa o aplicativo para tratar dados da própria transmissão, ele deve avaliar suas responsabilidades pela forma como usa, exibe ou compartilha esses dados.</p>
+  </section>
+
+  <section>
+    <h2>Acesso ao site e downloads</h2>
+    <p>Você pode consultar as páginas e baixar o aplicativo sem criar uma conta no site. A infraestrutura de hospedagem pode processar dados técnicos, como endereço IP e informações da requisição, para entregar as páginas e manter a segurança. Nos envios de feedback e diagnóstico, usamos o IP em memória para limitar requisições em uma janela de um minuto e reduzir abusos.</p>
+    <p>Os arquivos de instalação são disponibilizados pelo GitHub, que pode tratar dados de navegação quando você acessa os arquivos.</p>
+  </section>
+
+  <section>
+    <h2>Cookies e conteúdo externo</h2>
+    <p>A página de feedback inicia uma conexão com o Feedbackland e carrega o quadro do provedor quando você seleciona <strong>Ver quadro de recursos</strong>. Serviços externos, como Feedbackland e GitHub, podem usar cookies ou identificadores próprios conforme suas políticas. Você pode gerenciar o armazenamento de cookies nas configurações do navegador.</p>
+  </section>
+
+  <section id="feedback-e-diagnosticos">
+    <h2>Feedback e diagnósticos</h2>
+    <p>Recebemos a categoria e o conteúdo do feedback e, quando informados, assunto, versão do aplicativo, sistema operacional, passos para reproduzir o problema, resultado esperado e trechos de log. Um diagnóstico enviado pelo aplicativo também pode incluir a área afetada, detalhes adicionais e uma captura de tela.</p>
+    <p>Usamos essas informações para analisar relatos, investigar falhas e melhorar o aplicativo. O conteúdo desses envios é encaminhado ao canal da equipe no Discord. Quando você escolhe enviar um pedido de novo recurso, a descrição também pode ser publicada no quadro público do Feedbackland. O site envia ao quadro apenas a descrição, além do identificador do quadro.</p>
+    <p>Revise mensagens e anexos antes do envio. Remova senhas, tokens, documentos e informações pessoais que não sejam necessárias ao relato. Para falar com a equipe sem publicar a mensagem no quadro, selecione outro assunto no formulário.</p>
+  </section>
+
+  <section>
+    <h2>Dados de transmissões no aplicativo</h2>
+    <p>Ao conectar uma live, o aplicativo pode receber do TikTok mensagens de chat, nomes de usuário, nomes de exibição, fotos de perfil e eventos de interação, conforme os dados disponibilizados pela plataforma. O aplicativo usa esses eventos para exibir a atividade da transmissão e executar as interações configuradas. Saldos e transações de pontos são armazenados em um banco no computador do criador.</p>
+    <p>Programas conectados à API de Eventos local podem receber dados da live em tempo real. Webhooks configurados pelo criador podem enviar eventos a endereços externos escolhidos por ele. Os serviços que recebem esses dados têm práticas próprias de tratamento.</p>
+  </section>
+
+  <section>
+    <h2>Bases legais</h2>
+    <ul>
+      <li><strong>Operação e segurança do site.</strong> Usamos dados técnicos para disponibilizar as páginas e prevenir abusos, com base no legítimo interesse, observados os direitos dos titulares.</li>
+      <li><strong>Feedback e diagnósticos.</strong> Analisamos os relatos para investigar problemas e melhorar o aplicativo, com base no legítimo interesse quando adequado à finalidade e aos direitos dos titulares.</li>
+      <li><strong>Pedidos de recursos.</strong> A publicação da descrição no quadro depende da sua escolha de enviá-la após o aviso de publicação.</li>
+      <li><strong>Obrigações legais e exercício de direitos.</strong> Podemos tratar os dados necessários para essas finalidades quando aplicáveis.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Compartilhamento, transferência e retenção</h2>
+    <p>A hospedagem na Netlify, o encaminhamento para o Discord e a publicação no Feedbackland podem envolver infraestrutura fora do Brasil. Quando houver transferência internacional sujeita à LGPD, aplicam-se os requisitos legais e as regras da Autoridade Nacional de Proteção de Dados (ANPD).</p>
+    <p>Relatos, diagnósticos e anexos podem ficar no Discord enquanto forem necessários para analisar o envio, acompanhar a correção ou atender obrigações legais. A descrição de um pedido pode permanecer visível no Feedbackland enquanto a publicação estiver disponível. Cópias técnicas e registros dos provedores também estão sujeitos aos prazos dos respectivos serviços.</p>
+  </section>
+
+  <section id="seus-direitos">
+    <h2>Seus direitos e como entrar em contato</h2>
+    <p>Nos casos previstos pela LGPD, você pode solicitar confirmação de tratamento, acesso, correção, portabilidade, informações sobre compartilhamento, anonimização, bloqueio ou eliminação de dados e revisão de decisões tomadas unicamente com base em tratamento automatizado. Quando o tratamento depender de consentimento, você também pode revogá-lo, pedir a eliminação dos dados e ser informado sobre a possibilidade e as consequências de não consentir. Você pode se opor a tratamento sem consentimento em caso de descumprimento da LGPD e apresentar uma petição à <a href="https://www.gov.br/anpd/pt-br">ANPD</a>.</p>
+    <p>Para iniciar uma solicitação, abra o <a href={`${home}feedback/`}>formulário de feedback</a> e selecione <strong>Outro assunto</strong>. Use o assunto <strong>Privacidade LGPD</strong> e indique um meio de retorno e o direito que deseja exercer. Evite anexar documentos, logs ou dados sensíveis no primeiro contato. A equipe poderá solicitar informações adicionais para localizar o registro ou verificar sua identidade.</p>
+  </section>
+
+  <section>
+    <h2>Atualizações da política</h2>
+    <p>Esta página reúne a versão vigente da política. Mudanças serão publicadas aqui e, quando a legislação exigir, comunicadas pelos meios aplicáveis. Consulte também os <a href={`${home}termos/`}>Termos de Uso</a>.</p>
+  </section>
+</LegalLayout>
