@@ -1,0 +1,10 @@
+---
+interface Props {
+  date: Date;
+}
+
+const { date } = Astro.props;
+const isoDate = date.toISOString().slice(0, 10);
+const label = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'long', timeZone: 'UTC' }).format(date);
+---
+<time datetime={isoDate}>{label}</time>

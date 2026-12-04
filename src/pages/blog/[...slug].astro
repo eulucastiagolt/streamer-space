@@ -1,0 +1,58 @@
+---
+import type { GetStaticPaths } from 'astro';
+import { render, type CollectionEntry } from 'astro:content';
+import PostDate from '../../components/PostDate.astro';
+import SiteLayout from '../../layouts/SiteLayout.astro';
+import { blogUrl, getPublishedPosts } from '../../lib/blog';
+
+export const getStaticPaths = (async () => {
+  const posts = await getPublishedPosts();
+  return posts.map(post => ({ params: { slug: post.id }, props: { post } }));
+}) satisfies GetStaticPaths;
+
+interface Props {
+  post: CollectionEntry<'blog'>;
+}
+
+const { post } = Astro.props;
+const { title, description, publishedAt } = post.data;
+const { Content } = await render(post);
+---
+<SiteLayout title={`${title} | Blog do Streamer Space`} description={description}>
+  <article class="shell blog-post">
+    <a class="back-link" href={blogUrl}><span aria-hidden="true">←</span> Voltar ao blog</a>
+    <header>
+      <div class="post-date"><PostDate date={publishedAt} /></div>
+      <h1>{title}</h1>
+      <p>{description}</p>
+    </header>
+    <div class="post-body">
+      <Content />
+    </div>
+  </article>
+</SiteLayout>
+
+<style>
+  .blog-post { max-width: 780px; padding-block: clamp(2rem, 6vw, 5rem); overflow-wrap: anywhere; }
+  .back-link { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; color: var(--accent-hover); font-weight: 650; }
+  .back-link:hover { text-decoration: underline; text-underline-offset: .2em; }
+  header { margin-block: 1.25rem 2rem; padding-bottom: 1.75rem; border-bottom: 1px solid var(--line); }
+  h1 { margin-top: .65rem; font-family: var(--font-display); font-size: clamp(2.125rem, 5.5vw, 3.75rem); line-height: 1.13; text-wrap: balance; }
+  .post-date { color: var(--muted); font-size: .875rem; }
+  header p { margin-top: 1rem; color: var(--muted); font-size: clamp(1.05rem, 2vw, 1.2rem); }
+  .post-body { color: var(--muted); font-size: 1.0625rem; line-height: 1.7; }
+  .post-body > :global(* + *) { margin-top: 1rem; }
+  .post-body :global(h2), .post-body :global(h3) { margin-top: 1.8rem; color: var(--text); line-height: 1.25; }
+  .post-body :global(h2) { font-size: clamp(1.4rem, 4vw, 1.85rem); }
+  .post-body :global(h3) { font-size: 1.25rem; }
+  .post-body :global(strong) { color: var(--text); }
+  .post-body :global(a) { color: var(--accent-hover); text-decoration: underline; text-underline-offset: .2em; }
+  .post-body :global(a:hover) { color: var(--text); }
+  .post-body :global(ol), .post-body :global(ul) { padding-inline-start: 1.5rem; }
+  .post-body :global(li + li) { margin-top: .45rem; }
+  .post-body :global(blockquote) { margin-inline: 0; padding: .75rem 1rem; border-inline-start: 3px solid var(--accent); background: var(--surface); }
+  .post-body :global(pre) { overflow-x: auto; padding: 1rem; border: 1px solid var(--line); border-radius: 8px; }
+  .post-body :global(code) { font-family: var(--font-mono); font-size: .9em; }
+  .post-body :global(p code) { padding: .15em .35em; border-radius: 4px; background: var(--panel); }
+  .post-body :global(img) { max-width: 100%; height: auto; border-radius: 8px; }
+</style>

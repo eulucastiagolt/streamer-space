@@ -1,4 +1,5 @@
 ---
+import BlogPostList from '../components/BlogPostList.astro';
 import Dashboard from '../components/Dashboard.astro';
 import Downloads from '../components/Downloads.astro';
 import GettingStarted from '../components/GettingStarted.astro';
@@ -6,8 +7,10 @@ import Icon from '../components/Icon.astro';
 import Interactions from '../components/Interactions.astro';
 import Studio from '../components/Studio.astro';
 import SiteLayout from '../layouts/SiteLayout.astro';
+import { blogUrl, getPublishedPosts } from '../lib/blog';
 
 const feedback = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/feedback/`;
+const latestPosts = (await getPublishedPosts()).slice(0, 3);
 
 const features = [
   { icon: 'pulse', title: 'Painel em tempo real', description: 'Veja o chat, os presentes, as curtidas e o pico de espectadores da sessão.' },
@@ -84,6 +87,14 @@ const questions = [
     </div>
   </section>
 
+  <section class="shell home-blog" id="blog" aria-labelledby="home-blog-title">
+    <div class="home-blog-heading">
+      <h2 id="home-blog-title">Últimos posts do blog</h2>
+      <a class="text-button" href={blogUrl}>Ver todos os posts <span aria-hidden="true">→</span></a>
+    </div>
+    <BlogPostList posts={latestPosts} heading="h3" />
+  </section>
+
   <section class="shell section-band feedback-callout" id="feedback" aria-labelledby="feedback-title">
     <div>
       <h2 id="feedback-title">Conte como foi usar o Streamer Space</h2>
@@ -94,6 +105,9 @@ const questions = [
 </SiteLayout>
 
 <style>
+  .home-blog { padding-block: 0 clamp(3rem, 6.5vw, 6rem); }
+  .home-blog-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1.5rem; margin-bottom: 1.25rem; }
+  .home-blog-heading a { color: var(--accent-hover); }
   .feedback-callout { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; padding-block: clamp(2rem, 5vw, 3.5rem); }
   .feedback-callout p { margin-top: .5rem; color: var(--muted); }
 </style>

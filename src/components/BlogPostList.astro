@@ -1,0 +1,41 @@
+---
+import type { CollectionEntry } from 'astro:content';
+import { blogUrl } from '../lib/blog';
+import PostDate from './PostDate.astro';
+
+interface Props {
+  posts: CollectionEntry<'blog'>[];
+  heading?: 'h2' | 'h3';
+}
+
+const { posts, heading: Heading = 'h2' } = Astro.props;
+---
+{posts.length > 0 ? (
+  <ul class="post-list" role="list">
+    {posts.map(({ id, data }) => (
+      <li>
+        <article class="post-card">
+          <div class="post-date"><PostDate date={data.publishedAt} /></div>
+          <Heading><a href={`${blogUrl}${id}/`}>{data.title}</a></Heading>
+          <p>{data.description}</p>
+        </article>
+      </li>
+    ))}
+  </ul>
+) : (
+  <p class="post-list-empty">Ainda não há posts publicados.</p>
+)}
+
+<style>
+  .post-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: 1rem; margin: 0; padding: 0; list-style: none; }
+  .post-card { position: relative; height: 100%; padding: clamp(1rem, 3vw, 1.5rem); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow-wrap: anywhere; }
+  .post-card:is(:hover, :focus-within) { border-color: var(--accent); }
+  .post-card :is(h2, h3) { margin-top: .65rem; font-size: clamp(1.25rem, 2.5vw, 1.5rem); line-height: 1.2; }
+  .post-card a::after { position: absolute; inset: 0; content: ''; border-radius: 12px; }
+  .post-card a:focus-visible::after { outline: 2px solid var(--accent-hover); outline-offset: 3px; }
+  .post-card a:focus-visible { outline: none; }
+  .post-card a:is(:hover, :focus-visible) { color: var(--accent-hover); }
+  .post-card p { margin-top: .65rem; color: var(--muted); }
+  .post-date, .post-list-empty { color: var(--muted); }
+  .post-date { font-size: .875rem; }
+</style>

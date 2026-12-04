@@ -1,0 +1,24 @@
+---
+import BlogPostList from '../../components/BlogPostList.astro';
+import SiteLayout from '../../layouts/SiteLayout.astro';
+import { getPublishedPosts } from '../../lib/blog';
+
+const description = 'Guias e dicas para configurar o Streamer Space e preparar suas transmissões.';
+const posts = await getPublishedPosts();
+---
+<SiteLayout title="Blog | Streamer Space" description={description}>
+  <div class="shell blog-index">
+    <header>
+      <h1>Blog do Streamer Space</h1>
+      <p>{description}</p>
+    </header>
+    <BlogPostList posts={posts} />
+  </div>
+</SiteLayout>
+
+<style>
+  .blog-index { min-height: 65vh; padding-block: clamp(2.5rem, 7vw, 6rem); }
+  header { margin-bottom: clamp(1.5rem, 4vw, 2.5rem); }
+  h1 { font-family: var(--font-display); font-size: clamp(2.25rem, 6vw, 4rem); line-height: 1.1; text-wrap: balance; }
+  header p { max-width: 58ch; margin-top: .85rem; color: var(--muted); font-size: 1.0625rem; }
+</style>
