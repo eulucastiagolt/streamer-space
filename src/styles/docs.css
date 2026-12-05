@@ -1,0 +1,38 @@
+.docs-hero {
+  padding-block: clamp(2.5rem, 6vw, 5rem);
+  border-bottom: 1px solid var(--line);
+  background: radial-gradient(ellipse at 10% 5%, #352330, transparent 75%), var(--background);
+}
+
+.docs-hero h1 { margin: .35rem 0 .7rem; font-size: clamp(2.45rem, 6vw, 4.75rem); line-height: 1; }
+.docs-hero .shell > p:last-child { max-width: 60ch; color: var(--muted); }
+
+.docs-layout {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) minmax(0, 3fr);
+  align-items: start;
+  gap: clamp(1.5rem, 5vw, 5rem);
+  padding-block: clamp(2rem, 5vw, 4rem);
+}
+
+.docs-nav { position: sticky; top: calc(75px + 1.5rem); padding: 1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.docs-nav p { font-weight: 700; }
+.docs-nav ul { padding: 0; margin: .55rem 0 0; list-style: none; }
+.docs-nav a { display: inline-block; padding: .3rem 0; color: var(--muted); font-size: .875rem; }
+.docs-nav a:hover { color: var(--text); text-decoration: underline; text-underline-offset: .2em; }
+
+.docs-content > section + section { margin-top: 2.5rem; padding-top: 2rem; border-top: 1px solid var(--line); }
+.docs-content h2 { font-size: clamp(1.65rem, 3.1vw, 2.25rem); }
+.docs-content h3 { margin-top: 1.25rem; font-size: 1.2rem; }
+.docs-content p, .docs-content ol, .docs-content ul:not(.event-index) { margin-block: .75rem; color: var(--muted); }
+.docs-content ol, .docs-content ul:not(.event-index) { padding-inline-start: 1.35rem; }
+.docs-content ol li + li, .docs-content ul:not(.event-index) li + li { margin-top: .45rem; }
+.docs-content code { color: var(--accent-hover); font-family: var(--font-mono); font-size: .875em; overflow-wrap: anywhere; }
+.docs-content a:not(.header-download, .primary-button, .event-index a) { color: var(--accent-hover); text-decoration: underline; text-underline-offset: .2em; }
+.docs-note { padding: .8rem 1rem; border-inline-start: 3px solid var(--accent); background: var(--surface); }
+
+@media (max-width: 860px) {
+  .docs-layout { grid-template-columns: minmax(0, 1fr); }
+  .docs-nav { position: static; }
+  .docs-nav ul { display: flex; flex-wrap: wrap; gap: 0 1rem; }
+}

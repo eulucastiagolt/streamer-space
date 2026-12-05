@@ -1,0 +1,35 @@
+---
+import Icon from '../components/Icon.astro';
+import SiteLayout from './SiteLayout.astro';
+import '../styles/docs.css';
+
+interface Props {
+  title: string;
+  description: string;
+  intro?: string;
+  sections: readonly { id: string; label: string }[];
+  eventApi?: boolean;
+}
+
+const { title, description, intro = description, sections, eventApi = false } = Astro.props;
+---
+<SiteLayout title={`${title} · Documentação do Streamer Space`} description={description} documentation={eventApi}>
+  <header class="docs-hero">
+    <div class="shell">
+      <p class="eyebrow"><Icon name={eventApi ? 'terminal' : 'monitor'} size={18} /> DOCUMENTAÇÃO</p>
+      <h1>{title}</h1>
+      <p>{intro}</p>
+    </div>
+  </header>
+
+  <div class="shell docs-layout">
+    <nav class="docs-nav" aria-label="Nesta página">
+      <p>Nesta página</p>
+      <ul>{sections.map(({ id, label }) => <li><a href={`#${id}`}>{label}</a></li>)}</ul>
+    </nav>
+
+    <div class="docs-content">
+      <slot />
+    </div>
+  </div>
+</SiteLayout>

@@ -1,0 +1,148 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const sections = [
+  { id: 'instalacao', label: 'Instalar o aplicativo' },
+  { id: 'primeira-live', label: 'Conectar e acompanhar a live' },
+  { id: 'simular', label: 'Testar antes de transmitir' },
+  { id: 'obs', label: 'Configurar overlays no OBS' },
+  { id: 'automacoes', label: 'Criar fluxos e alertas' },
+  { id: 'interacoes', label: 'Usar pontos, comandos e chatbot' },
+  { id: 'musica', label: 'Receber pedidos de música' },
+  { id: 'configuracoes', label: 'Salvar configurações e atualizar' },
+  { id: 'problemas', label: 'Resolver problemas comuns' },
+] as const;
+---
+<DocsLayout
+  title="Guia de uso"
+  description="Aprenda a conectar sua live do TikTok, testar eventos e configurar o OBS, alertas, pontos e pedidos de música no Streamer Space."
+  sections={sections}
+>
+  <section id="instalacao">
+    <h2>Instalar o aplicativo</h2>
+    <p>Consulte a <a href={`${base}/#download`}>seção de downloads</a>, escolha seu sistema e confira os pacotes disponíveis para o canal desejado.</p>
+    <ul>
+      <li><strong>Windows.</strong> Use a Microsoft Store ou execute o instalador. Se escolher o ZIP portátil, extraia o conteúdo para uma pasta própria e abra <code>streamer-space-desktop.exe</code>.</li>
+      <li><strong>Linux.</strong> Use o AppImage para a maioria das distribuições x64, o <code>.deb</code> no Debian ou Ubuntu e o <code>.rpm</code> no Fedora ou openSUSE. Para abrir o AppImage, permita a execução nas propriedades do arquivo.</li>
+      <li><strong>macOS experimental.</strong> Em <strong>Sobre Este Mac</strong>, veja se o processador é Apple Silicon ou Intel. Abra o DMG ou extraia o ZIP correspondente e mova o aplicativo para <strong>Aplicativos</strong>.</li>
+    </ul>
+  </section>
+
+  <section id="primeira-live">
+    <h2>Conectar e acompanhar a live</h2>
+    <ol>
+      <li>Abra <strong>Configurações → TikTok</strong> no Streamer Space e salve o nome de usuário do perfil que vai transmitir.</li>
+      <li>Se o app pedir login no TikTok, entre pela janela integrada. No Windows e no Linux, você pode usar um código QR ou entrar por telefone ou e-mail.</li>
+      <li>Inicie a transmissão no TikTok. Volte ao Streamer Space, abra <strong>Painel da live</strong> e clique em <strong>Conectar</strong>.</li>
+      <li>Confira se o status mudou para <strong>Conectada</strong>. No painel, acompanhe os espectadores, o pico, as curtidas, os presentes e os comentários em <strong>Atividade recente</strong>.</li>
+    </ol>
+    <p>Use <strong>Desconectar</strong> para parar de receber eventos. <strong>Nova sessão</strong> começa uma contagem do zero. Se precisar recuperar os contadores e presentes da última live salva, use <strong>Restaurar sessão anterior</strong> enquanto estiver desconectado e depois clique em <strong>Conectar</strong> para receber novos eventos.</p>
+    <figure>
+      <a href={`${base}/guia/imagens/painel-da-live.png`}>
+        <img src={`${base}/guia/imagens/painel-da-live.png`} width="1170" height="790" loading="lazy" alt="Ampliar captura do Painel da live com os controles de conexão e os contadores da sessão" />
+      </a>
+      <figcaption>Painel da live com a sessão desconectada.</figcaption>
+    </figure>
+  </section>
+
+  <section id="simular">
+    <h2>Testar antes de transmitir</h2>
+    <p>No <strong>Painel da live</strong>, encontre os botões ao lado de <strong>Simular</strong>. Eles funcionam mesmo com a transmissão desconectada.</p>
+    <ul>
+      <li><strong>Chat</strong> envia um comentário de exemplo para conferir o painel e o widget de chat.</li>
+      <li><strong>Curtidas</strong> envia um lote de curtidas para testar contadores e metas.</li>
+      <li><strong>Presente</strong> envia um presente avulso. <strong>Combo</strong> simula a sequência de um combo para conferir quando o alerta aparece.</li>
+    </ul>
+    <p>Confira a <strong>Atividade recente</strong> e, se estiver usando OBS, mantenha a prévia da cena aberta para ver o mesmo evento chegar ao overlay.</p>
+    <figure>
+      <a href={`${base}/guia/imagens/simulacao.png`}>
+        <img src={`${base}/guia/imagens/simulacao.png`} width="1170" height="790" loading="lazy" alt="Ampliar captura da simulação com curtidas e presentes na Atividade recente" />
+      </a>
+      <figcaption>Atividade recente após simular curtidas, um presente e um combo.</figcaption>
+    </figure>
+  </section>
+
+  <section id="obs">
+    <h2>Configurar overlays no OBS</h2>
+    <ol>
+      <li>Para adicionar um único elemento, abra <strong>Overlays → Widgets</strong>. Escolha um widget como <strong>Chat da live</strong>, <strong>Meta de curtidas</strong> ou <strong>Alertas</strong>. Use <strong>Prévia</strong> para conferir a aparência.</li>
+      <li>Para reunir vários elementos em uma só fonte, abra <strong>Overlays → Cenas</strong>, clique em <strong>Novo overlay</strong> e defina o tamanho. Abra o editor para adicionar, posicionar e salvar as camadas.</li>
+      <li>Na lista de widgets ou cenas, clique em <strong>Copiar URL OBS</strong> no item que quer exibir.</li>
+      <li>No OBS, selecione a cena da transmissão. Em <strong>Fontes</strong>, clique em <strong>+</strong>, escolha <strong>Navegador</strong> e dê um nome à fonte.</li>
+      <li>Deixe <strong>Arquivo local</strong> desmarcado, cole o link em <strong>URL</strong> e ajuste a largura e a altura para o item escolhido. Na prévia do OBS, posicione a fonte e simule um evento no Streamer Space.</li>
+    </ol>
+    <p class="docs-note">Mantenha o Streamer Space aberto no mesmo computador que o OBS. Se uma configuração gerar outra URL, copie-a novamente e atualize as propriedades da fonte.</p>
+    <figure>
+      <a href={`${base}/guia/imagens/widgets-obs.png`}>
+        <img src={`${base}/guia/imagens/widgets-obs.png`} width="1170" height="790" loading="lazy" alt="Ampliar captura da aba Widgets com os botões Prévia e Copiar URL OBS" />
+      </a>
+      <figcaption>Aba Widgets em Overlays, onde você confere a prévia e copia a URL para o OBS.</figcaption>
+    </figure>
+  </section>
+
+  <section id="automacoes">
+    <h2>Criar fluxos e alertas</h2>
+    <h3>Fluxos de automação</h3>
+    <p>Em <strong>Fluxos</strong>, crie um fluxo e abra o editor. Escolha um gatilho, como um presente concluído, adicione um filtro se quiser limitar quais eventos acionam a regra e conecte uma ação. Salve, ative o fluxo e simule o evento correspondente para conferir o resultado.</p>
+    <p>Se você usa um jogo ou ferramenta compatível, consulte a <a href={`${base}/documentacao/api-de-eventos/`}>documentação da API de Eventos</a> para receber os eventos da live ou enviá-los por webhook.</p>
+    <h3>Alertas de som e leitura do chat</h3>
+    <ul>
+      <li>Em <strong>Áudio → Alertas de som</strong>, escolha o evento que dispara o alerta e o áudio a reproduzir. Ative a regra e use a simulação para verificar o disparo.</li>
+      <li>Em <strong>Áudio → Chat TTS</strong>, escolha uma voz e teste a leitura. A voz brasileira Cadu roda localmente e pode levar alguns segundos para carregar no primeiro teste.</li>
+    </ul>
+  </section>
+
+  <section id="interacoes">
+    <h2>Usar pontos, comandos e chatbot</h2>
+    <ul>
+      <li>Em <strong>Regras de pontos</strong>, defina quanto a comunidade ganha com atividades como mensagens, curtidas, compartilhamentos e presentes. Consulte os saldos em <strong>Usuários e pontos</strong> e o histórico em <strong>Transações</strong>.</li>
+      <li>Em <strong>Interações da live → Comandos de chat</strong>, confira os aliases de ajuda e saldo. Você pode criar respostas próprias e ligar comandos a ações em <strong>Fluxos</strong>. Mostre os comandos disponíveis pelo widget <strong>Informações de comando</strong>.</li>
+      <li>Em <strong>Comandos de chat</strong>, configure a <strong>Roda da Fortuna</strong> e a <strong>Queda de Pontos</strong>. Confira o comando de cada jogo antes de divulgá-lo na transmissão.</li>
+      <li>Em <strong>Chatbot</strong>, edite respostas por cenário e acompanhe o histórico. Para publicar automaticamente, entre no TikTok pela janela do aplicativo, configure a conta remetente, ative a publicação e mantenha a janela na live conectada.</li>
+    </ul>
+  </section>
+
+  <section id="musica">
+    <h2>Receber pedidos de música</h2>
+    <p>Em <strong>Música</strong>, abra o player do <strong>YouTube Music</strong> (beta) ou conecte o <strong>Spotify</strong>, conforme a versão do aplicativo. No YouTube Music, entre na sua conta e mantenha a janela do player aberta.</p>
+    <ol>
+      <li>Abra <strong>Configurar pedidos</strong>, habilite os pedidos e confira o comando e o custo em pontos.</li>
+      <li>Se usar o comando padrão, os espectadores pedem pelo chat com <code>!play nome da música - artista</code>. No YouTube Music, você também pode buscar pelo título ou artista na aba <strong>Pedidos</strong> e escolher a faixa.</li>
+      <li>Na fila do YouTube Music, use <strong>Tocar agora</strong> para iniciar a faixa escolhida e manter as demais. Use <strong>Reiniciar fila</strong> para começar uma fila nova.</li>
+    </ol>
+    <p>Para mostrar a faixa atual ou os próximos pedidos na transmissão, escolha <strong>Música em reprodução</strong> ou <strong>Song Requests</strong> em <strong>Overlays → Widgets</strong>.</p>
+  </section>
+
+  <section id="configuracoes">
+    <h2>Salvar configurações e atualizar</h2>
+    <ul>
+      <li>Em <strong>Configurações → Pacote de configurações</strong>, use <strong>Exportar pacote</strong> para salvar cenas, widgets, alertas, atalhos, fluxos, mídia e vozes em um arquivo <code>.tar.gz</code>.</li>
+      <li>Use <strong>Importar pacote</strong> para transferir essas configurações. O app pede confirmação antes de substituir os itens incluídos. Logins, pontos e histórico de lives ficam nos dados da instalação.</li>
+      <li>Consulte o cartão de versão em <strong>Configurações</strong> para conferir a versão instalada e verificar se há uma atualização.</li>
+    </ul>
+  </section>
+
+  <section id="problemas">
+    <h2>Resolver problemas comuns</h2>
+    <dl class="troubleshooting">
+      <div><dt>O painel mostra Perfil offline</dt><dd>Confira se a live já está ativa no TikTok e se o perfil salvo em <strong>Configurações → TikTok</strong> é o mesmo da transmissão. Volte ao <strong>Painel da live</strong> e tente <strong>Conectar</strong>.</dd></div>
+      <div><dt>A fonte do OBS está vazia</dt><dd>Abra a prévia do widget no app e simule um evento. Se funcionar ali, confira se a fonte está visível na cena certa do OBS, se <strong>Arquivo local</strong> está desmarcado e se a URL foi copiada do item correto.</dd></div>
+      <div><dt>O fluxo ou alerta não dispara</dt><dd>Confira se a regra está ativa e se o evento de teste atende seus filtros. Para testar uma regra de presente concluído, use <strong>Presente</strong> ou aguarde o fim do <strong>Combo</strong>.</dd></div>
+      <div><dt>Os pedidos de música não entram na fila</dt><dd>Confira se os pedidos estão ativados, se o chat usou o comando configurado e se a conta do player continua conectada. No YouTube Music, mantenha a janela do player aberta.</dd></div>
+    </dl>
+    <p>Se o problema continuar, anote a versão do app, o sistema e o que você fez antes do erro. Revise os dados que pretende compartilhar e envie um relato pelo <a href={`${base}/feedback/`}>formulário de feedback</a>.</p>
+  </section>
+</DocsLayout>
+
+<style>
+  figure { margin-block: 1.25rem; }
+  figure a { display: block; border-radius: 8px; }
+  figure img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: inherit; }
+  figcaption { margin-top: .5rem; color: var(--muted); font-size: .875rem; }
+
+  .troubleshooting { margin-block: .75rem; }
+  .troubleshooting div { padding-block: .75rem; border-top: 1px solid var(--line); }
+  .troubleshooting dt { font-weight: 650; }
+  .troubleshooting dd { margin: .25rem 0 0; color: var(--muted); }
+</style>

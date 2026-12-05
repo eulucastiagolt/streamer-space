@@ -1,6 +1,6 @@
 ---
 import Icon from '../../../components/Icon.astro';
-import SiteLayout from '../../../layouts/SiteLayout.astro';
+import DocsLayout from '../../../layouts/DocsLayout.astro';
 import example from '../../../examples/event-api.mjs?raw';
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
@@ -80,162 +80,115 @@ const sampleWebhook = JSON.stringify({
   trigger: 'gift.completed', user: 'lua', name: 'Lua', message: '', gift: 'Rosa', coins: '3', count: '3',
 }, null, 2);
 ---
-<SiteLayout
-  title="API de Eventos · Documentação do Streamer Space"
+<DocsLayout
+  title="API de Eventos"
   description="Conecte seu jogo, aplicativo ou widget aos eventos do TikTok LIVE pelo WebSocket do Streamer Space."
-  documentation
+  intro="Receba eventos da sua live no TikTok para acionar comandos, efeitos e pontuação no seu jogo, aplicativo ou widget."
+  sections={sections}
+  eventApi
 >
-  <div class="docs-hero">
-    <div class="shell">
-      <p class="eyebrow"><Icon name="terminal" size={18} /> DOCUMENTAÇÃO</p>
-      <h1>API de Eventos</h1>
-      <p>Receba eventos da sua live no TikTok para acionar comandos, efeitos e pontuação no seu jogo, aplicativo ou widget.</p>
+  <section id="conectar">
+    <h2>Conectar e testar</h2>
+    <p>Abra o Streamer Space Desktop no mesmo computador que o cliente. A API escuta no endereço local abaixo e entrega eventos em tempo real por WebSocket.</p>
+    <pre><code>{endpoint}</code></pre>
+    <ol>
+      <li>No menu lateral do aplicativo, abra <strong>API de Eventos</strong> e copie o endereço exibido. Se alterar a porta, reinicie o aplicativo e atualize o endpoint no seu cliente.</li>
+      <li>Abra uma conexão WebSocket com esse endereço. Clientes nativos locais podem conectar sem chave de API. Para um jogo de navegador, sirva a página por <code>http://localhost</code> ou <code>http://127.0.0.1</code>, com a porta do seu próprio servidor local.</li>
+      <li>Conecte o Streamer Space a uma live ou use <strong>Simular</strong> no painel para testar chat, curtidas, presentes e combos.</li>
+    </ol>
+    <p class="docs-note">O endpoint só aceita conexões locais. Páginas hospedadas em outros domínios e páginas abertas via <code>file://</code> são rejeitadas. Para encaminhar eventos selecionados a um serviço remoto, use um <a href="#webhooks">webhook</a>.</p>
+  </section>
+
+  <section id="formato">
+    <h2>Formato das mensagens</h2>
+    <p>Cada mensagem de texto é um objeto JSON com <code>event</code>, o nome do evento, e <code>data</code>, o objeto com seus dados. A conexão é de leitura e o servidor entrega apenas os eventos emitidos enquanto o cliente estiver conectado.</p>
+    <p>Neste exemplo, Lua enviou um combo de três rosas. O campo <code>repeatEnd: true</code> indica que o combo terminou.</p>
+    <pre><code>{sampleGift}</code></pre>
+    <p>Campos marcados com <code>?</code> podem estar ausentes. A disponibilidade dos eventos e de alguns dados depende do que o TikTok entrega à integração. Trate nomes de eventos desconhecidos e campos extras sem interromper o cliente.</p>
+  </section>
+
+  <section id="eventos">
+    <h2>Referência de eventos</h2>
+    <ul class="event-index" aria-label="Ir para um evento">
+      {events.map(({ name }) => <li><a href={`#evento-${name}`}><code>{name}</code></a></li>)}
+    </ul>
+    <h3 id="campos-do-usuario">Campos de usuário</h3>
+    <dl class="doc-fields">
+      <div><dt><code>uniqueId</code> <small>string</small></dt><dd>Nome de usuário do TikTok, sem o prefixo @. Pode vir vazio quando indisponível.</dd></div>
+      <div><dt><code>nickname</code> <small>string</small></dt><dd>Nome de exibição. Usa o nome de usuário como alternativa.</dd></div>
+      <div><dt><code>profilePictureUrl?</code> <small>string</small></dt><dd>URL da foto de perfil, quando disponível.</dd></div>
+    </dl>
+    {events.map(({ name, summary, user, fields }) => (
+      <article class="event-reference" id={`evento-${name}`}>
+        <h3><code>{name}</code></h3>
+        <p>{summary}{user && <> Inclui os <a href="#campos-do-usuario">campos de usuário</a>.</>}</p>
+        {name === 'emote' && <a href="#evento-chat">Ver campos de chat</a>}
+        {fields.length > 0 && (
+          <dl class="doc-fields">
+            {fields.map(([field, type, detail]) => (
+              <div><dt><code>{field}</code> <small>{type}</small></dt><dd>{detail}</dd></div>
+            ))}
+          </dl>
+        )}
+      </article>
+    ))}
+  </section>
+
+  <section id="exemplo">
+    <h2>Exemplo para jogos em JavaScript</h2>
+    <p>Este exemplo usa Node.js 22 ou superior. O comando <code>!pular</code> escreve uma ação no terminal. Presentes concluídos somam ao placar a quantidade de <code>repeatCount</code>. Substitua as mensagens de terminal pelas funções do seu jogo.</p>
+    <a class="header-download docs-download" href={`${base}/documentacao/api-de-eventos/exemplo.mjs`} download><Icon name="download" size={18} /> Baixar exemplo .mjs</a>
+    <pre><code>node exemplo.mjs</code></pre>
+    <p>Se você configurou outra porta no aplicativo, passe o número como argumento. Por exemplo, <code>node exemplo.mjs 21214</code>.</p>
+    <details class="docs-details">
+      <summary>Ver código completo</summary>
+      <pre><code>{example.trimEnd()}</code></pre>
+    </details>
+    <h3>Como contar um combo</h3>
+    <p>Use mensagens com <code>repeatEnd: false</code> para atualizar prévias. Para ações que devem acontecer uma vez por combo, como somar pontos, use apenas a mensagem com <code>repeatEnd: true</code>. O <a href="#formato">exemplo de três rosas</a> soma três pontos.</p>
+  </section>
+
+  <section id="jogo-no-navegador">
+    <h2>Jogo de exemplo no navegador</h2>
+    <p>Experimente o mesmo fluxo em uma página HTML. Simule <code>!pular</code>, veja o contador de pulos e compare um combo em andamento com um combo concluído.</p>
+    <div class="docs-actions">
+      <a class="primary-button" href={browserExample}>Abrir demonstração</a>
+      <a class="header-download" href={browserExample} download><Icon name="download" size={18} /> Baixar exemplo HTML</a>
     </div>
-  </div>
+    <h3>Usar eventos reais no exemplo</h3>
+    <ol>
+      <li>Baixe o HTML e abra um terminal na pasta onde ele foi salvo.</li>
+      <li>Com Python 3, sirva a pasta localmente com o comando abaixo. No Windows, use <code>py</code> no lugar de <code>python3</code>.</li>
+      <li>Abra <code>http://127.0.0.1:8000/jogo-api-de-eventos.html</code>. Informe a porta exibida no Streamer Space e clique em <strong>Conectar</strong>.</li>
+      <li>Use <strong>Simular → Combo</strong> no aplicativo para testar o placar. Em uma live conectada, envie <code>!pular</code> pelo chat para mover o personagem.</li>
+    </ol>
+    <pre><code>python3 -m http.server 8000 --bind 127.0.0.1</code></pre>
+  </section>
 
-  <div class="shell docs-layout">
-    <nav class="docs-nav" aria-label="Nesta página">
-      <p>Nesta página</p>
-      <ul>{sections.map(({ id, label }) => <li><a href={`#${id}`}>{label}</a></li>)}</ul>
-    </nav>
+  <section id="webhooks">
+    <h2>Webhooks para jogos e serviços HTTP</h2>
+    <p>No editor de <strong>Fluxos</strong>, conecte um evento do TikTok ao bloco <strong>Enviar webhook</strong> e informe a URL HTTP ou HTTPS do seu serviço. Use <strong>Testar</strong> no bloco para enviar uma requisição real.</p>
+    <ul>
+      <li><code>POST</code> envia um corpo JSON com <code>trigger</code>, <code>user</code>, <code>name</code>, <code>message</code>, <code>gift</code>, <code>coins</code> e <code>count</code>. Os valores são strings, inclusive <code>coins</code> e <code>count</code>.</li>
+      <li><code>GET</code> chama a URL configurada sem corpo.</li>
+    </ul>
+    <p>Exemplo de corpo de um <code>POST</code> disparado por um combo concluído.</p>
+    <pre><code>{sampleWebhook}</code></pre>
+  </section>
 
-    <div class="docs-content">
-      <section id="conectar">
-        <h2>Conectar e testar</h2>
-        <p>Abra o Streamer Space Desktop no mesmo computador que o cliente. A API escuta no endereço local abaixo e entrega eventos em tempo real por WebSocket.</p>
-        <pre><code>{endpoint}</code></pre>
-        <ol>
-          <li>No menu lateral do aplicativo, abra <strong>API de Eventos</strong> e copie o endereço exibido. Se alterar a porta, reinicie o aplicativo e atualize o endpoint no seu cliente.</li>
-          <li>Abra uma conexão WebSocket com esse endereço. Clientes nativos locais podem conectar sem chave de API. Para um jogo de navegador, sirva a página por <code>http://localhost</code> ou <code>http://127.0.0.1</code>, com a porta do seu próprio servidor local.</li>
-          <li>Conecte o Streamer Space a uma live ou use <strong>Simular</strong> no painel para testar chat, curtidas, presentes e combos.</li>
-        </ol>
-        <p class="docs-note">O endpoint só aceita conexões locais. Páginas hospedadas em outros domínios e páginas abertas via <code>file://</code> são rejeitadas. Para encaminhar eventos selecionados a um serviço remoto, use um <a href="#webhooks">webhook</a>.</p>
-      </section>
-
-      <section id="formato">
-        <h2>Formato das mensagens</h2>
-        <p>Cada mensagem de texto é um objeto JSON com <code>event</code>, o nome do evento, e <code>data</code>, o objeto com seus dados. A conexão é de leitura e o servidor entrega apenas os eventos emitidos enquanto o cliente estiver conectado.</p>
-        <p>Neste exemplo, Lua enviou um combo de três rosas. O campo <code>repeatEnd: true</code> indica que o combo terminou.</p>
-        <pre><code>{sampleGift}</code></pre>
-        <p>Campos marcados com <code>?</code> podem estar ausentes. A disponibilidade dos eventos e de alguns dados depende do que o TikTok entrega à integração. Trate nomes de eventos desconhecidos e campos extras sem interromper o cliente.</p>
-      </section>
-
-      <section id="eventos">
-        <h2>Referência de eventos</h2>
-        <ul class="event-index" aria-label="Ir para um evento">
-          {events.map(({ name }) => <li><a href={`#evento-${name}`}><code>{name}</code></a></li>)}
-        </ul>
-        <h3 id="campos-do-usuario">Campos de usuário</h3>
-        <dl class="doc-fields">
-          <div><dt><code>uniqueId</code> <small>string</small></dt><dd>Nome de usuário do TikTok, sem o prefixo @. Pode vir vazio quando indisponível.</dd></div>
-          <div><dt><code>nickname</code> <small>string</small></dt><dd>Nome de exibição. Usa o nome de usuário como alternativa.</dd></div>
-          <div><dt><code>profilePictureUrl?</code> <small>string</small></dt><dd>URL da foto de perfil, quando disponível.</dd></div>
-        </dl>
-        {events.map(({ name, summary, user, fields }) => (
-          <article class="event-reference" id={`evento-${name}`}>
-            <h3><code>{name}</code></h3>
-            <p>{summary}{user && <> Inclui os <a href="#campos-do-usuario">campos de usuário</a>.</>}</p>
-            {name === 'emote' && <a href="#evento-chat">Ver campos de chat</a>}
-            {fields.length > 0 && (
-              <dl class="doc-fields">
-                {fields.map(([field, type, detail]) => (
-                  <div><dt><code>{field}</code> <small>{type}</small></dt><dd>{detail}</dd></div>
-                ))}
-              </dl>
-            )}
-          </article>
-        ))}
-      </section>
-
-      <section id="exemplo">
-        <h2>Exemplo para jogos em JavaScript</h2>
-        <p>Este exemplo usa Node.js 22 ou superior. O comando <code>!pular</code> escreve uma ação no terminal. Presentes concluídos somam ao placar a quantidade de <code>repeatCount</code>. Substitua as mensagens de terminal pelas funções do seu jogo.</p>
-        <a class="header-download docs-download" href={`${base}/documentacao/api-de-eventos/exemplo.mjs`} download><Icon name="download" size={18} /> Baixar exemplo .mjs</a>
-        <pre><code>node exemplo.mjs</code></pre>
-        <p>Se você configurou outra porta no aplicativo, passe o número como argumento. Por exemplo, <code>node exemplo.mjs 21214</code>.</p>
-        <details class="docs-details">
-          <summary>Ver código completo</summary>
-          <pre><code>{example.trimEnd()}</code></pre>
-        </details>
-        <h3>Como contar um combo</h3>
-        <p>Use mensagens com <code>repeatEnd: false</code> para atualizar prévias. Para ações que devem acontecer uma vez por combo, como somar pontos, use apenas a mensagem com <code>repeatEnd: true</code>. O <a href="#formato">exemplo de três rosas</a> soma três pontos.</p>
-      </section>
-
-      <section id="jogo-no-navegador">
-        <h2>Jogo de exemplo no navegador</h2>
-        <p>Experimente o mesmo fluxo em uma página HTML. Simule <code>!pular</code>, veja o contador de pulos e compare um combo em andamento com um combo concluído.</p>
-        <div class="docs-actions">
-          <a class="primary-button" href={browserExample}>Abrir demonstração</a>
-          <a class="header-download" href={browserExample} download><Icon name="download" size={18} /> Baixar exemplo HTML</a>
-        </div>
-        <h3>Usar eventos reais no exemplo</h3>
-        <ol>
-          <li>Baixe o HTML e abra um terminal na pasta onde ele foi salvo.</li>
-          <li>Com Python 3, sirva a pasta localmente com o comando abaixo. No Windows, use <code>py</code> no lugar de <code>python3</code>.</li>
-          <li>Abra <code>http://127.0.0.1:8000/jogo-api-de-eventos.html</code>. Informe a porta exibida no Streamer Space e clique em <strong>Conectar</strong>.</li>
-          <li>Use <strong>Simular → Combo</strong> no aplicativo para testar o placar. Em uma live conectada, envie <code>!pular</code> pelo chat para mover o personagem.</li>
-        </ol>
-        <pre><code>python3 -m http.server 8000 --bind 127.0.0.1</code></pre>
-      </section>
-
-      <section id="webhooks">
-        <h2>Webhooks para jogos e serviços HTTP</h2>
-        <p>No editor de <strong>Fluxos</strong>, conecte um evento do TikTok ao bloco <strong>Enviar webhook</strong> e informe a URL HTTP ou HTTPS do seu serviço. Use <strong>Testar</strong> no bloco para enviar uma requisição real.</p>
-        <ul>
-          <li><code>POST</code> envia um corpo JSON com <code>trigger</code>, <code>user</code>, <code>name</code>, <code>message</code>, <code>gift</code>, <code>coins</code> e <code>count</code>. Os valores são strings, inclusive <code>coins</code> e <code>count</code>.</li>
-          <li><code>GET</code> chama a URL configurada sem corpo.</li>
-        </ul>
-        <p>Exemplo de corpo de um <code>POST</code> disparado por um combo concluído.</p>
-        <pre><code>{sampleWebhook}</code></pre>
-      </section>
-
-      <section id="diagnostico">
-        <h2>Solução de problemas</h2>
-        <dl class="doc-fields">
-          <div><dt>Conexão recusada</dt><dd>Confira se o aplicativo está aberto, se a porta exibida na aba API de Eventos corresponde à do cliente e se outro programa já usa essa porta.</dd></div>
-          <div><dt>Erro 403 no navegador</dt><dd>Abra o cliente por um servidor local em vez de abrir o HTML do disco ou acessar o cliente em um domínio público.</dd></div>
-          <div><dt>Socket conectado, mas sem eventos</dt><dd>O socket pode estar aberto sem que o Streamer Space esteja conectado à live. Use Simular no painel para confirmar que o cliente recebe mensagens.</dd></div>
-          <div><dt>Conexão interrompida</dt><dd>Reconecte após um intervalo. O servidor não reenvia eventos emitidos durante a desconexão.</dd></div>
-        </dl>
-      </section>
-    </div>
-  </div>
-</SiteLayout>
+  <section id="diagnostico">
+    <h2>Solução de problemas</h2>
+    <dl class="doc-fields">
+      <div><dt>Conexão recusada</dt><dd>Confira se o aplicativo está aberto, se a porta exibida na aba API de Eventos corresponde à do cliente e se outro programa já usa essa porta.</dd></div>
+      <div><dt>Erro 403 no navegador</dt><dd>Abra o cliente por um servidor local em vez de abrir o HTML do disco ou acessar o cliente em um domínio público.</dd></div>
+      <div><dt>Socket conectado, mas sem eventos</dt><dd>O socket pode estar aberto sem que o Streamer Space esteja conectado à live. Use Simular no painel para confirmar que o cliente recebe mensagens.</dd></div>
+      <div><dt>Conexão interrompida</dt><dd>Reconecte após um intervalo. O servidor não reenvia eventos emitidos durante a desconexão.</dd></div>
+    </dl>
+  </section>
+</DocsLayout>
 
 <style>
-  .docs-hero {
-    padding-block: clamp(2.5rem, 6vw, 5rem);
-    border-bottom: 1px solid var(--line);
-    background: radial-gradient(ellipse at 10% 5%, #352330, transparent 75%), var(--background);
-  }
-
-  .docs-hero h1 { margin: .35rem 0 .7rem; font-size: clamp(2.45rem, 6vw, 4.75rem); line-height: 1; }
-  .docs-hero .shell > p:last-child { max-width: 60ch; color: var(--muted); }
-
-  .docs-layout {
-    display: grid;
-    grid-template-columns: minmax(12rem, 1fr) minmax(0, 3fr);
-    align-items: start;
-    gap: clamp(1.5rem, 5vw, 5rem);
-    padding-block: clamp(2rem, 5vw, 4rem);
-  }
-
-  .docs-nav { position: sticky; top: calc(75px + 1.5rem); padding: 1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
-  .docs-nav p { font-weight: 700; }
-  .docs-nav ul, .event-index { padding: 0; margin: .55rem 0 0; list-style: none; }
-  .docs-nav a { display: inline-block; padding: .3rem 0; color: var(--muted); font-size: .875rem; }
-  .docs-nav a:hover { color: var(--text); text-decoration: underline; text-underline-offset: .2em; }
-
-  .docs-content > section + section { margin-top: 2.5rem; padding-top: 2rem; border-top: 1px solid var(--line); }
-  .docs-content h2 { font-size: clamp(1.65rem, 3.1vw, 2.25rem); }
-  .docs-content h3 { margin-top: 1.25rem; font-size: 1.2rem; }
-  .docs-content p, .docs-content ol, .docs-content ul:not(.event-index), .doc-fields { margin-block: .75rem; color: var(--muted); }
-  .docs-content ol, .docs-content ul:not(.event-index) { padding-inline-start: 1.35rem; }
-  .docs-content ol li + li, .docs-content ul:not(.event-index) li + li { margin-top: .45rem; }
-  .docs-content code { color: var(--accent-hover); font-family: var(--font-mono); font-size: .875em; overflow-wrap: anywhere; }
-  .docs-content a:not(.header-download, .primary-button, .event-index a) { color: var(--accent-hover); text-decoration: underline; text-underline-offset: .2em; }
-
-  .docs-content pre {
+  pre {
     overflow: auto;
     padding: 1rem;
     border: 1px solid var(--line);
@@ -243,30 +196,24 @@ const sampleWebhook = JSON.stringify({
     background: var(--surface);
   }
 
-  .docs-content pre code { white-space: pre-wrap; }
-  .docs-note { padding: .8rem 1rem; border-inline-start: 3px solid var(--accent); background: var(--surface); }
+  pre code { white-space: pre-wrap; }
   .docs-download { margin: .25rem 0; }
   .docs-actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-block: 1rem; }
   .docs-details { padding: .7rem 1rem; border: 1px solid var(--line); border-radius: 8px; }
   .docs-details summary { cursor: pointer; }
 
-  .event-index { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .85rem; }
+  .event-index { display: flex; flex-wrap: wrap; gap: .5rem; padding: 0; margin: .85rem 0 0; list-style: none; }
   .event-index a { display: block; padding: .2rem .5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
   .event-index a:hover { border-color: var(--accent); }
   .event-reference { margin-top: 1rem; padding: .9rem 1rem; border: 1px solid var(--line); border-radius: 8px; }
   .event-reference h3, .event-reference p:last-child, .event-reference dl:last-child { margin: 0; }
-  .event-reference[id], .docs-content h3[id] { scroll-margin-top: 1rem; }
+  .event-reference[id], h3[id] { scroll-margin-top: 1rem; }
 
+  .doc-fields { margin-block: .75rem; color: var(--muted); }
   .doc-fields > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); gap: .2rem 1rem; padding-block: .45rem; border-top: 1px solid var(--line); }
   .doc-fields dt { color: var(--text); }
   .doc-fields dt small { display: block; color: var(--muted); }
   .doc-fields dd { margin: 0; }
-
-  @media (max-width: 860px) {
-    .docs-layout { grid-template-columns: minmax(0, 1fr); }
-    .docs-nav { position: static; }
-    .docs-nav ul { display: flex; flex-wrap: wrap; gap: 0 1rem; }
-  }
 
   @media (max-width: 530px) {
     .doc-fields > div { grid-template-columns: minmax(0, 1fr); }
