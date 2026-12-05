@@ -1,0 +1,62 @@
+---
+import SiteLayout from '../../layouts/SiteLayout.astro';
+import { Content as ReleaseNotes } from '../../content/changelog/notas.md';
+---
+<SiteLayout
+  title="Changelog · Streamer Space"
+  description="Veja as novidades, melhorias e correções do Streamer Space por versão."
+>
+  <div class="shell changelog">
+    <header>
+      <h1>Changelog</h1>
+      <p>Novidades, melhorias e correções do Streamer Space, da versão mais recente à mais antiga.</p>
+    </header>
+
+    <div class="release-history">
+      <ReleaseNotes />
+    </div>
+  </div>
+</SiteLayout>
+
+<style>
+  .changelog { max-width: 900px; padding-block: clamp(2.5rem, 6vw, 5rem); overflow-wrap: anywhere; }
+  header { margin-bottom: 2rem; }
+  h1 { font-family: var(--font-display); font-size: clamp(2.45rem, 6vw, 4.5rem); line-height: 1.1; }
+  header p { margin-top: .75rem; color: var(--muted); }
+
+  .release-history { display: grid; gap: 1.25rem; border-inline-start: 1px solid var(--line); padding-inline-start: clamp(1rem, 3vw, 1.75rem); }
+  .release-history :global(article) {
+    position: relative;
+    padding: clamp(1rem, 3vw, 1.75rem);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+    scroll-margin-top: 1rem;
+  }
+
+  .release-history :global(article::before) {
+    position: absolute;
+    inset-block-start: 1.7rem;
+    inset-inline-start: calc(-1 * clamp(1rem, 3vw, 1.75rem) - 5px);
+    width: 9px;
+    height: 9px;
+    border: 2px solid var(--background);
+    border-radius: 50%;
+    background: var(--accent);
+    content: '';
+  }
+
+  .release-history :global(article:target) { border-color: var(--accent); }
+  .release-history :global(h2) { font: 650 clamp(1.25rem, 3vw, 1.65rem)/1.25 var(--font-mono); }
+  .release-history :global(h3), .release-history :global(h4) { margin-top: 1.1rem; font-size: 1.0625rem; }
+  .release-history :global(p), .release-history :global(ul) { margin-block: .55rem 0; color: var(--muted); }
+  .release-history :global(ul) { padding-inline-start: 1.25rem; }
+  .release-history :global(li + li) { margin-top: .35rem; }
+  .release-history :global(strong) { color: var(--text); }
+  .release-history :global(a) { color: var(--accent-hover); text-decoration: underline; text-underline-offset: .2em; }
+  .release-history :global(h2 a) { color: var(--text); text-decoration: none; }
+  .release-history :global(h2 a:hover) { color: var(--accent-hover); }
+  .release-history :global(.release-meta) { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; font-size: .875rem; }
+  .release-history :global(.release-status) { padding: .1rem .55rem; border: 1px solid var(--line); border-radius: 1rem; color: var(--violet); }
+  .release-history :global(.latest-release) { color: var(--green); font-weight: 650; }
+</style>

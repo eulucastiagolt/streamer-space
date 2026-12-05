@@ -1,0 +1,107 @@
+---
+import Icon from './Icon.astro';
+
+interface Props {
+  home: string;
+  currentPath: string;
+}
+
+const { home, currentPath } = Astro.props;
+const groups = [
+  { title: 'Aplicativo', links: [
+    { label: 'Download', href: '#download' },
+    { label: 'Recursos', href: '#recursos' },
+    { label: 'Overlays para OBS', href: '#estudio' },
+    { label: 'Automações', href: '#automacoes' },
+    { label: 'Integrações', href: '#integracoes' },
+  ] },
+  { title: 'Ajuda', links: [
+    { label: 'Como começar', href: '#primeiros-passos' },
+    { label: 'Dúvidas frequentes', href: '#duvidas' },
+    { label: 'Documentação da API', href: 'documentacao/api-de-eventos/' },
+    { label: 'Enviar feedback', href: 'feedback/' },
+  ] },
+  { title: 'Informações', links: [
+    { label: 'Blog', href: 'blog/' },
+    { label: 'Changelog', href: 'changelog/' },
+    { label: 'Termos de uso', href: 'termos/' },
+    { label: 'Política de privacidade', href: 'privacidade/' },
+  ] },
+] as const;
+const social = [
+  { label: 'Instagram', icon: 'instagram' },
+  { label: 'TikTok', icon: 'tiktok' },
+  { label: 'YouTube', icon: 'youtube' },
+] as const;
+---
+<footer class="site-footer">
+  <div class="shell">
+    <div class="footer-main">
+      <div class="footer-about">
+        <a class="brand" href={currentPath === home ? '#topo' : home}>
+          <img src={`${home}streamer-space.png`} width="36" height="36" alt="" />
+          Streamer Space
+        </a>
+        <p>Acompanhe suas lives do TikTok e configure overlays para OBS, alertas e automações.</p>
+        <div class="footer-social">
+          <h2>Redes sociais <span>Em breve</span></h2>
+          <ul role="list">
+            {social.map(({ label, icon }) => (
+              <li><a href="#" aria-label={label} title={label} aria-disabled="true" tabindex="-1"><Icon name={icon} size={18} /></a></li>
+            ))}
+          </ul>
+        </div>
+      </div>
+
+      <nav class="footer-navigation" aria-label="Navegação do rodapé">
+        {groups.map(({ title, links }) => (
+          <div>
+            <h2>{title}</h2>
+            <ul role="list">
+              {links.map(({ label, href }) => (
+                <li><a href={`${home}${href}`} aria-current={currentPath === `${home}${href}` ? 'page' : undefined}>{label}</a></li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </nav>
+    </div>
+
+    <div class="footer-bottom">
+      <small>© {new Date().getUTCFullYear()} Streamer Space</small>
+      <a href="#topo" class="back-to-top">Voltar ao topo <Icon name="chevron" size={16} /></a>
+    </div>
+  </div>
+</footer>
+
+<style>
+  .site-footer { border-top: 1px solid var(--line); background: var(--surface); }
+  .footer-main { display: grid; grid-template-columns: minmax(13rem, 1fr) minmax(0, 2.4fr); gap: 2rem clamp(2rem, 7vw, 6rem); padding-block: clamp(2rem, 5vw, 4rem); }
+  .brand { font-size: 1.125rem; }
+  .footer-about p { max-width: 32ch; margin-top: .8rem; color: var(--muted); font-size: .875rem; }
+  h2 { font-family: var(--font-body); font-size: .9375rem; line-height: 1.35; }
+
+  ul { padding: 0; margin: .6rem 0 0; list-style: none; }
+  .footer-navigation { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; }
+  .footer-navigation a { display: inline-flex; align-items: center; min-height: 32px; color: var(--muted); font-size: .875rem; }
+  .footer-navigation a:hover, .footer-navigation a[aria-current="page"] { color: var(--accent-hover); }
+
+  .footer-social { margin-top: 1.5rem; }
+  .footer-social h2 { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .6rem; }
+  .footer-social h2 span { color: var(--muted); font-size: .8125rem; font-weight: 400; }
+  .footer-social ul { display: flex; gap: .5rem; }
+  .footer-social a { display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 8px; color: var(--muted); pointer-events: none; }
+
+  .footer-bottom { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1.5rem; padding-block: .75rem; border-top: 1px solid var(--line); color: var(--muted); }
+  .back-to-top { display: inline-flex; align-items: center; gap: .35rem; min-height: 32px; font-size: .875rem; }
+  .back-to-top:hover { color: var(--accent-hover); }
+  .back-to-top svg { transform: rotate(180deg); }
+
+  @media (max-width: 860px) {
+    .footer-main { grid-template-columns: 1fr; }
+  }
+
+  @media (max-width: 530px) {
+    .footer-navigation { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>

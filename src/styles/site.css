@@ -58,13 +58,12 @@ section[id] { scroll-margin-top: 2rem; }
   background: var(--background);
   border-bottom: 1px solid var(--line);
 }
-.header-inner, .footer-inner { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
-.header-inner { gap: clamp(.75rem, 2.8vw, 2rem); min-height: 74px; }
+.header-inner { display: flex; align-items: center; justify-content: space-between; gap: clamp(.75rem, 2.8vw, 2rem); min-height: 74px; }
 .menu-toggle { display: none; }
 .brand { display: inline-flex; align-items: center; gap: .625rem; font-size: 1rem; font-weight: 750; letter-spacing: -.035em; }
 .site-header nav { display: flex; align-items: center; gap: clamp(.75rem, 2.8vw, 2rem); color: var(--muted); font-size: .875rem; font-weight: 550; }
-.site-header nav a:hover, .footer-inner nav a:hover { color: var(--text); }
-.site-header nav a[aria-current="page"], .footer-inner nav a[aria-current="page"] { color: var(--accent-hover); }
+.site-header nav a:hover { color: var(--text); }
+.site-header nav a[aria-current="page"] { color: var(--accent-hover); }
 .header-download { display: inline-flex; align-items: center; gap: .5rem; padding: .55rem .875rem; border: 1px solid var(--line); border-radius: 8px; color: var(--text); }
 .header-download:hover { border-color: var(--accent); }
 
@@ -258,9 +257,6 @@ h2 { font-size: clamp(1.85rem, 3.7vw, 3rem); line-height: 1.14; }
 .faq-section summary:hover, .faq-section summary svg { color: var(--accent-hover); }
 .faq-section details[open] summary svg { transform: rotate(180deg); }
 .faq-section details p { padding: 0 1.5rem 1rem 0; }
-.site-footer { border-top: 1px solid var(--line); }
-.footer-inner { min-height: 78px; }
-.footer-inner nav { display: flex; flex-wrap: wrap; gap: .65rem 1.25rem; color: var(--muted); font-size: .875rem; }
 
 @media (max-width: 1040px) {
   .app-body { grid-template-columns: 100px minmax(0, 1fr); }
@@ -319,7 +315,6 @@ h2 { font-size: clamp(1.85rem, 3.7vw, 3rem); line-height: 1.14; }
   .app-menu { padding-inline: .25rem; }
   .app-menu li { font-size: 0; justify-content: center; min-height: 29px; }
   .features, .platforms, .widget-grid, .setup-steps, .integration-list { grid-template-columns: minmax(0, 1fr); }
-  .footer-inner { flex-wrap: wrap; padding-block: 1rem; }
 }
 
 @media (max-width: 365px) {
