@@ -1,0 +1,145 @@
+---
+import Icon from './Icon.astro';
+
+const compareUrl = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/planos/comparar/`;
+const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const monthly = 2990;
+const annually = 29900;
+const formatPrice = (cents: number) => currency.format(cents / 100);
+const savings = formatPrice(monthly * 12 - annually);
+const proFeatures = ['Tudo do Grátis', 'Cenas e fluxos ilimitados', 'Chat TTS com Cadu e Faber', 'Pontos e minijogos interativos'];
+
+const plans = [
+  {
+    id: 'free',
+    name: 'Grátis',
+    icon: 'monitor',
+    price: formatPrice(0),
+    description: 'Monte sua primeira live com overlays, alertas e automações.',
+    note: 'Sem cartão',
+    features: ['Painel em tempo real e simulação', 'Até 2 cenas ativas para OBS', 'Até 5 fluxos ativos', 'Alertas sonoros e Chat TTS com Jeff', 'Voz do Google em breve'],
+  },
+  {
+    id: 'annual',
+    name: 'Pro anual',
+    icon: 'gift',
+    price: formatPrice(annually / 12),
+    description: 'Economize em um ano de lives com todos os recursos Pro.',
+    note: `Pagando no anual, o total é ${formatPrice(annually)}`,
+    features: proFeatures,
+  },
+  {
+    id: 'monthly',
+    name: 'Pro mensal',
+    icon: 'bolt',
+    price: formatPrice(monthly),
+    description: 'Personalize seu setup para uma rotina de lives.',
+    note: 'Cobrança mensal',
+    features: proFeatures,
+  },
+] as const;
+
+const questions = [
+  { question: 'Mensal e anual têm os mesmos recursos?', answer: 'Sim. Os dois períodos dão acesso aos mesmos recursos Pro. No anual, o valor é cobrado de uma vez e cobre 12 meses.' },
+  { question: 'Como funcionariam a renovação e o cancelamento?', answer: 'A proposta é renovar a assinatura ao fim de cada período. Se você cancelar a renovação, o acesso Pro continua até o fim do período pago.' },
+  { question: 'O que acontece com minhas cenas e meus fluxos quando o Pro termina?', answer: 'A proposta é preservar suas configurações e deixar você escolher quais cenas e fluxos ficam ativos dentro dos limites do Grátis.' },
+] as const;
+---
+<section class="pricing section-band" id="planos" aria-labelledby="pricing-title">
+  <div class="shell">
+    <div class="section-intro pricing-intro">
+      <p class="eyebrow">Prévia dos planos</p>
+      <h2 id="pricing-title">Planos para a sua live</h2>
+      <p>Comece com o Grátis e passe para o Pro quando quiser mais cenas, automações e interações com o público.</p>
+    </div>
+
+    <div class="pricing-grid">
+      {plans.map(({ id, name, icon, price, description, note, features }) => (
+        <article class:list={['plan', { annual: id === 'annual' }]}>
+          <div class="plan-heading">
+            <span class="feature-icon"><Icon name={icon} size={20} /></span>
+            {id === 'annual' && <span class="savings">Economize {savings}</span>}
+          </div>
+          <h3>{name}</h3>
+          <p class="plan-description">{description}</p>
+          <p class="plan-price"><strong>{price}</strong> <span>/ mês</span></p>
+          <p class="plan-note">{note}</p>
+          <div class="plan-action">
+            {id === 'free' ? (
+              <a class="primary-button" href="#download"><Icon name="download" size={17} /> Comece grátis</a>
+            ) : (
+              <button class="primary-button" type="button" disabled aria-label={`${name} em breve`}>Em breve</button>
+            )}
+          </div>
+          <ul class="plan-features" role="list">
+            {features.map(feature => <li>{feature}</li>)}
+          </ul>
+        </article>
+      ))}
+    </div>
+
+    <p class="pricing-notice">Preços e limites em avaliação. As assinaturas ainda não estão disponíveis.</p>
+
+    <a class="comparison-link text-button" href={compareUrl}>Comparar Grátis e Pro <Icon name="chevron" size={18} /></a>
+
+    <section class="faq-section pricing-faq" aria-labelledby="pricing-faq-title">
+      <h3 id="pricing-faq-title">Dúvidas sobre os planos</h3>
+      <div>
+        {questions.map(({ question, answer }) => (
+          <details>
+            <summary>{question}<Icon name="chevron" size={19} /></summary>
+            <p>{answer}</p>
+          </details>
+        ))}
+      </div>
+    </section>
+  </div>
+</section>
+
+<style>
+  .pricing {
+    padding-block: clamp(3rem, 6.5vw, 6rem);
+    background: radial-gradient(ellipse at 75% 0%, color-mix(in srgb, var(--violet) 12%, transparent), transparent 55%);
+  }
+  .pricing-intro { text-align: center; }
+  .pricing-intro > p { margin-inline: auto; }
+  .pricing-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-top: clamp(1.5rem, 4vw, 2.75rem); }
+  .plan {
+    display: grid;
+    grid-row: span 7;
+    grid-template-rows: subgrid;
+    gap: .6rem;
+    min-width: 0;
+    padding: clamp(1rem, 2.2vw, 1.75rem);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--surface);
+  }
+  .plan.annual {
+    border-color: color-mix(in srgb, var(--accent) 65%, var(--line));
+    background: linear-gradient(155deg, color-mix(in srgb, var(--accent) 10%, var(--surface)), var(--surface) 65%);
+  }
+  .plan-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .5rem; }
+  .plan:not(.annual) .feature-icon { color: var(--violet); background: color-mix(in srgb, var(--violet) 14%, var(--surface)); }
+  .savings { padding: .25rem .6rem; border-radius: 6px; background: var(--surface); color: var(--accent-hover); font-size: .8125rem; font-weight: 700; }
+  .plan h3 { margin-top: .35rem; font-size: 1.35rem; line-height: 1.2; }
+  .plan-description, .plan-note, .plan-price span, .pricing-notice { color: var(--muted); font-size: .875rem; }
+  .plan-price { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .4rem; margin-top: .65rem; }
+  .plan-price strong { font: 750 clamp(1.65rem, 3.1vw, 2.65rem)/1.05 var(--font-display); letter-spacing: -.06em; }
+  .plan-action { margin-block: .75rem; }
+  .plan-action .primary-button { width: 100%; }
+  .plan-action button:disabled { border: 1px solid var(--line); background: var(--panel); color: var(--muted); }
+  .plan-features { display: grid; align-content: start; gap: .55rem; margin: 0; padding: .85rem 0 0; border-top: 1px solid var(--line); list-style: none; font-size: .875rem; }
+  .plan-features li { display: flex; align-items: baseline; gap: .6rem; }
+  .plan-features li::before { content: ''; flex: none; width: .65rem; height: .35rem; border: solid var(--green); border-width: 0 0 2px 2px; transform: translateY(-.15rem) rotate(-45deg); }
+  .pricing-notice { margin-top: 1rem; text-align: center; }
+  .comparison-link { display: flex; width: fit-content; margin: .75rem auto 0; color: var(--accent-hover); }
+  .comparison-link svg { transform: rotate(-90deg); }
+  .pricing-faq { padding: 2rem 0 0; }
+  .pricing-faq h3 { font-size: 1.35rem; }
+
+  @media (max-width: 760px) {
+    .pricing-grid { grid-template-columns: minmax(0, 1fr); }
+    .plan { grid-row: auto; grid-template-rows: none; }
+  }
+</style>

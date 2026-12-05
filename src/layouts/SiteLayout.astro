@@ -21,6 +21,7 @@ const navigation = [
   { label: 'Recursos', href: `${landing}#recursos` },
   { label: 'Overlays', href: `${landing}#estudio` },
   { label: 'Como começar', href: `${landing}#primeiros-passos` },
+  { label: 'Planos', href: `${landing}#planos` },
   { label: 'Dúvidas', href: `${landing}#duvidas` },
 ] as const;
 ---
@@ -47,7 +48,7 @@ const navigation = [
           {navigation.map(({ label, href }) => <a href={href}>{label}</a>)}
           <a href={docs} aria-current={documentation ? 'page' : undefined}>API de Eventos</a>
           <a href={blog} aria-current={currentPath === blog ? 'page' : undefined}>Blog</a>
-          <a class="header-download" href={`${landing}#download`}><Icon name="download" size={17} /> Download</a>
+          <a class="header-download" href={`${landing}#download`}><Icon name="download" size={17} /> Comece grátis</a>
         </nav>
       </div>
     </header>

@@ -123,10 +123,8 @@ const platforms = [
   const status = document.getElementById('release-status')!;
   const retry = document.querySelector<HTMLButtonElement>('#release-retry')!;
   const hero = document.querySelector<HTMLAnchorElement>('[data-hero-download]')!;
-  const heroLabel = hero.querySelector('span')!;
   const links = panel.querySelectorAll<HTMLAnchorElement>('[data-package]');
   const channelSelect = document.querySelector<HTMLSelectElement>('#release-channel')!;
-  const heroDefault = heroLabel.textContent;
   let requestId = 0;
   let selectedChannel: Channel | undefined;
 
@@ -135,7 +133,6 @@ const platforms = [
     const retryHadFocus = document.activeElement === retry;
     retry.hidden = true;
     hero.href = '#download';
-    heroLabel.textContent = heroDefault;
     panel.querySelectorAll<HTMLElement>('[data-platform]').forEach(badge => badge.hidden = true);
     for (const link of links) {
       link.hidden = true;
@@ -193,11 +190,9 @@ const platforms = [
         const badge = panel.querySelector<HTMLElement>(`[data-platform="${platform}"]`)!;
         if (directUrl) {
           hero.href = directUrl;
-          heroLabel.textContent = channel === 'beta' ? `Baixar beta para ${platform}` : `Baixar para ${platform}`;
           badge.hidden = false;
         } else if (platform === 'macOS') {
           hero.href = '#download-macos';
-          heroLabel.textContent = 'Ver opções para macOS';
         }
       }
     } catch {

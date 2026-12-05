@@ -1,0 +1,109 @@
+---
+import Icon from '../../components/Icon.astro';
+import SiteLayout from '../../layouts/SiteLayout.astro';
+
+const home = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
+const description = 'Compare os recursos e limites previstos para os planos Grátis e Pro do Streamer Space.';
+const groups = [
+  {
+    name: 'Painel e transmissão',
+    rows: [
+      ['Painel em tempo real', 'Incluído', 'Incluído'],
+      ['Simulação de eventos', 'Incluída', 'Incluída'],
+      ['Cenas ativas para OBS', 'Até 2', 'Ilimitadas'],
+    ],
+  },
+  {
+    name: 'Automações e integrações',
+    rows: [
+      ['Fluxos ativos', 'Até 5', 'Ilimitados'],
+      ['Alertas sonoros', 'Incluídos', 'Incluídos'],
+      ['Chat TTS com voz Jeff', 'Incluído', 'Incluído'],
+      ['Chat TTS com voz do Google', 'Em breve', 'Em breve'],
+      ['Chat TTS com voz Cadu', 'Disponível no Pro', 'Incluído'],
+      ['Chat TTS com voz Faber', 'Disponível no Pro', 'Incluído'],
+      ['Comandos básicos do chat', 'Incluídos', 'Incluídos'],
+      ['API de Eventos local', 'Incluída', 'Incluída'],
+    ],
+  },
+  {
+    name: 'Interações com o público',
+    rows: [
+      ['Pontos para espectadores', 'Disponíveis no Pro', 'Incluídos'],
+      ['Minijogos', 'Disponível no Pro', 'Roda da Fortuna e Queda de Pontos'],
+    ],
+  },
+] as const;
+---
+<SiteLayout title="Grátis ou Pro? · Streamer Space" description={description}>
+  <div class="comparison">
+    <div class="shell">
+      <a class="text-button back" href={`${home}#planos`}><Icon name="chevron" size={18} /> Voltar aos planos</a>
+      <header class="comparison-intro">
+        <p class="eyebrow">Prévia dos planos</p>
+        <h1>Grátis ou Pro?</h1>
+        <p>{description}</p>
+      </header>
+
+      <div class="matrix">
+        <table>
+          <caption class="sr-only">Comparação de recursos entre os planos Grátis e Pro</caption>
+          <thead>
+            <tr>
+              <th scope="col">Recurso</th>
+              <th scope="col"><span>Grátis</span></th>
+              <th scope="col"><span>Pro</span><small>Mensal e anual</small></th>
+            </tr>
+          </thead>
+          {groups.map(({ name, rows }) => (
+            <tbody>
+              <tr class="group-name"><th scope="rowgroup" colspan="3">{name}</th></tr>
+              {rows.map(([feature, free, pro]) => (
+                <tr><th scope="row">{feature}</th><td>{free}</td><td>{pro}</td></tr>
+              ))}
+            </tbody>
+          ))}
+        </table>
+      </div>
+
+      <div class="comparison-actions">
+        <p>Recursos e limites em avaliação. As assinaturas ainda não estão disponíveis.</p>
+        <a class="primary-button" href={`${home}#download`}><Icon name="download" size={18} /> Comece grátis</a>
+      </div>
+    </div>
+  </div>
+</SiteLayout>
+
+<style>
+  .comparison {
+    padding-block: clamp(1rem, 3vw, 2.5rem) clamp(3rem, 6vw, 5rem);
+    background: radial-gradient(ellipse at 60% 0%, color-mix(in srgb, var(--violet) 12%, transparent), transparent 55%);
+  }
+  .comparison .shell { max-width: 920px; }
+  .back { color: var(--accent-hover); }
+  .back svg { transform: rotate(90deg); }
+  .comparison-intro { margin-block: clamp(1.25rem, 3.5vw, 2.5rem) clamp(1.5rem, 4vw, 2.75rem); }
+  .comparison-intro h1 { margin-top: .4rem; font-size: clamp(2.5rem, 7vw, 4.5rem); line-height: 1.05; }
+  .comparison-intro p:last-child { margin-top: .7rem; color: var(--muted); }
+  .matrix { overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+  table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .9375rem; text-align: left; }
+  th, td { padding: .75rem clamp(.55rem, 2.5vw, 1.5rem); overflow-wrap: anywhere; }
+  thead th { vertical-align: middle; }
+  thead th:first-child { width: 46%; }
+  thead th span { display: block; font-family: var(--font-display); font-size: clamp(1rem, 2.8vw, 1.35rem); }
+  thead th small { display: block; color: var(--muted); font-size: .8125rem; font-weight: 500; }
+  thead th:last-child { color: var(--accent-hover); }
+  tbody th, td { border-top: 1px solid var(--line); }
+  tbody th { font-weight: 600; }
+  td:nth-child(2) { color: var(--muted); }
+  :is(thead th, td):last-child { background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+  .group-name th { padding-block: .6rem; background: var(--panel); color: var(--violet); font-size: .8125rem; }
+  .comparison-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .7rem 1rem; margin-top: 1.25rem; }
+  .comparison-actions p { max-width: 49ch; color: var(--muted); font-size: .875rem; }
+
+  @media (max-width: 480px) {
+    table { font-size: .8125rem; }
+    th, td { padding-block: .65rem; }
+    thead th:first-child { width: 43%; }
+  }
+</style>
