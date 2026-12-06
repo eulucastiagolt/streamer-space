@@ -7,7 +7,7 @@ const monthly = 2990;
 const annually = 29900;
 const formatPrice = (cents: number) => currency.format(cents / 100);
 const savings = formatPrice(monthly * 12 - annually);
-const proFeatures = ['Tudo do Grátis', 'Telas e fluxos ilimitados', 'Chat TTS com Cadu e Faber', 'Pontos para espectadores'];
+const proFeatures = ['Tudo do Grátis', 'Telas e fluxos ilimitados', 'Chat TTS com Cadu e Faber', 'Pontos para espectadores', 'Jogos interativos com todas as interações'];
 
 const plans = [
   {
@@ -17,7 +17,7 @@ const plans = [
     price: formatPrice(0),
     description: 'Monte sua primeira live com overlays, alertas e automações.',
     note: 'Sem cartão',
-    features: ['Painel em tempo real e simulação', 'Até 5 telas ativas para OBS', 'Até 5 fluxos ativos', 'Até 7 alertas sonoros e Chat TTS com Jeff', 'Minijogos com até 5 ações', 'Voz do Google em breve'],
+    features: ['Painel em tempo real e simulação', 'Até 5 telas ativas para OBS', 'Até 5 fluxos ativos', 'Até 7 alertas sonoros e Chat TTS com Jeff', 'Voz do Google em breve'],
   },
   {
     id: 'annual',
