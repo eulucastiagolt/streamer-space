@@ -1,6 +1,6 @@
-<article id="v0.106.0-beta.1">
+<article id="v0.107.0-beta.1">
 
-<h2><a href="#v0.106.0-beta.1">v0.106.0-beta.1</a></h2>
+<h2><a href="#v0.107.0-beta.1">v0.107.0-beta.1</a></h2>
 
 <p class="release-meta"><span class="release-status">Em preparação</span></p>
 
@@ -26,7 +26,7 @@
 
 - O app recupera combos de presentes que ficam sem confirmação final do TikTok. Se a confirmação chegar depois, contabiliza apenas os presentes que ainda faltavam.
 - A API de Eventos fornece um identificador para os presentes concluídos quando o TikTok não envia um identificador próprio.
-- Um bloco de evento pode acionar várias ações, como narrar uma mensagem e exibir um alerta. Edite o evento em um só lugar e desconecte cada ação separadamente.
+- Crie vários blocos do mesmo evento, como **Presente**, com nomes, filtros e conexões independentes. Cada saída pode disparar vários blocos, incluindo ações, condições e esperas. Para mover uma conexão existente, selecione-a e clique em **Mover para um novo evento**.
 - Os fluxos acionados por novos seguidores podem ignorar repetições do mesmo perfil durante a live.
 - Alertas de presentes consecutivos tocam sem intervalo padrão. Cada regra pode definir seu próprio intervalo.
 
