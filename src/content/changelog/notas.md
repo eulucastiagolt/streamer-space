@@ -1,3 +1,47 @@
+<article id="v0.105.1-beta.1">
+
+<h2><a href="#v0.105.1-beta.1">v0.105.1-beta.1</a></h2>
+
+<p class="release-meta"><span class="release-status">Em preparação</span></p>
+
+### Chat TTS
+
+- Ajuste a expressividade da voz e escolha como o narrador lê abreviações, caracteres especiais e links. Também é possível remover a formatação Markdown e HTML antes da leitura.
+- Defina uma expressão para substituir palavras e frases bloqueadas. O narrador continua lendo o restante da mensagem e respeita a lista de exceções.
+
+### Overlays e widgets
+
+- No Windows, o domínio local **overlay.streamerspace.com.br** permite usar overlays na fonte de link do TikTok LIVE Studio e copiar os endereços sem número de porta. O Windows pede permissão de administrador para registrar o endereço neste computador.
+- A barra lateral de **Overlays** reúne atalhos para **Cenas**, **Widgets** e **Telas**.
+- Os contadores de curtidas e espectadores permitem ocultar o título e ajustar separadamente as cores do título, do número e do ícone.
+- A Lista de Presentes tem ajuste de cor de fundo no editor de overlays.
+- Ao testar um alerta de tela, escolha entre a prévia e o overlay usado na transmissão.
+
+### Biblioteca de mídia e alertas
+
+- A biblioteca exibe áudios, GIFs, imagens e vídeos em cards. É possível ouvir áudios e abrir mídias para conferência.
+- Alertas de tela aceitam GIFs e imagens estáticas como animação, com uma imagem de alerta separada.
+
+### TikTok e automações
+
+- O app recupera combos de presentes que ficam sem confirmação final do TikTok. Se a confirmação chegar depois, contabiliza apenas os presentes que ainda faltavam.
+- A API de Eventos fornece um identificador para os presentes concluídos quando o TikTok não envia um identificador próprio.
+- Um bloco de evento pode acionar várias ações, como narrar uma mensagem e exibir um alerta. Edite o evento em um só lugar e desconecte cada ação separadamente.
+- Os fluxos acionados por novos seguidores podem ignorar repetições do mesmo perfil durante a live.
+- Alertas de presentes consecutivos tocam sem intervalo padrão. Cada regra pode definir seu próprio intervalo.
+
+### YouTube Music e pedidos de música
+
+- O painel usa o tempo da faixa atual no YouTube Music, inclusive quando a janela do player continua contando o tempo entre faixas.
+- O widget de pedidos mostra as próximas faixas e estima quando começam se o player estiver tocando. A prévia do editor usa pedidos de exemplo quando a fila está vazia.
+
+### Diagnósticos e feedback
+
+- Relate um erro pelo aplicativo, revise o diagnóstico antes de enviar e anexe uma captura de tela se precisar.
+- O aplicativo oferece atalhos para consultar e copiar o log da execução atual ou abrir o formulário de feedback do site.
+
+</article>
+
 <article id="v0.95.4-beta.1">
 
 <h2><a href="#v0.95.4-beta.1">v0.95.4-beta.1</a></h2>
