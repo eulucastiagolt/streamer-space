@@ -2,7 +2,7 @@
 
 <h2><a href="#v0.107.0-beta.1">v0.107.0-beta.1</a></h2>
 
-<p class="release-meta"><span class="release-status">Em preparação</span></p>
+<p class="release-meta"><span class="release-status">Beta</span> <span class="latest-release">Última publicação</span></p>
 
 ### Chat TTS
 
@@ -48,7 +48,7 @@
 
 <h2><a href="#v0.95.4-beta.1">v0.95.4-beta.1</a></h2>
 
-<p class="release-meta"><span class="release-status">Beta</span> <span class="latest-release">Última publicação</span> <time datetime="2026-12-05">05/12/2026</time> <a href="https://github.com/eulucastiagolt/streamer-space/releases/tag/v0.95.4-beta.1" aria-label="Ver v0.95.4-beta.1 no GitHub">Ver no GitHub</a></p>
+<p class="release-meta"><span class="release-status">Beta</span> <time datetime="2026-12-05">05/12/2026</time> <a href="https://github.com/eulucastiagolt/streamer-space/releases/tag/v0.95.4-beta.1" aria-label="Ver v0.95.4-beta.1 no GitHub">Ver no GitHub</a></p>
 
 ### Atualizações
 
