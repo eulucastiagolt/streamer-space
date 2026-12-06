@@ -11,8 +11,9 @@
 
 ### Overlays e widgets
 
-- No Windows e no Linux, o domínio local **overlay.streamerspace.com.br** permite copiar links de overlays sem número de porta. O aplicativo explica a alteração antes de pedir permissão de administrador. Os links podem ser abertos no mesmo computador, incluindo na fonte de link do TikTok LIVE Studio no Windows.
-- A barra lateral de **Overlays** reúne atalhos para **Cenas**, **Widgets** e **Telas**.
+- No Windows e no Linux, ative o domínio local **overlay.streamerspace.com.br** em **Configurações** para copiar links de overlays sem número de porta. O registro pede permissão de administrador e requer a porta 80 livre. Abra os links no mesmo computador com o app aberto, inclusive na fonte de link do TikTok LIVE Studio no Windows.
+- Use **Verificar novamente** para testar o domínio local ou **Registrar novamente** para restaurar a configuração quando houver falha no registro.
+- A barra lateral de **Overlays** reúne atalhos para **Cenas**, **Widgets** e **Telas**, com visualização em lista ou grade.
 - Os contadores de curtidas e espectadores permitem ocultar o título e ajustar separadamente as cores do título, do número e do ícone.
 - A Lista de Presentes tem ajuste de cor de fundo no editor de overlays.
 - Ao testar um alerta de tela, escolha entre a prévia e o overlay usado na transmissão.
@@ -26,7 +27,8 @@
 
 - O app recupera combos de presentes que ficam sem confirmação final do TikTok. Se a confirmação chegar depois, contabiliza apenas os presentes que ainda faltavam.
 - A API de Eventos fornece um identificador para os presentes concluídos quando o TikTok não envia um identificador próprio.
-- Crie vários blocos do mesmo evento, como **Presente**, com nomes, filtros e conexões independentes. Cada saída pode disparar vários blocos, incluindo ações, condições e esperas. Para mover uma conexão existente, selecione-a e clique em **Mover para um novo evento**.
+- Crie vários blocos do mesmo evento, como **Presente**, com nomes, filtros e conexões independentes. É possível salvar um bloco de evento antes de conectá-lo. Os novos blocos ficam separados no editor para evitar sobreposição.
+- Ligue uma saída a vários blocos, incluindo ações, condições e esperas. Para separar uma conexão existente, selecione-a e clique em **Mover para um novo evento**.
 - Os fluxos acionados por novos seguidores podem ignorar repetições do mesmo perfil durante a live.
 - Alertas de presentes consecutivos tocam sem intervalo padrão. Cada regra pode definir seu próprio intervalo.
 
