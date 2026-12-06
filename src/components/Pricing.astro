@@ -7,7 +7,7 @@ const monthly = 2990;
 const annually = 29900;
 const formatPrice = (cents: number) => currency.format(cents / 100);
 const savings = formatPrice(monthly * 12 - annually);
-const proFeatures = ['Tudo do Grátis', 'Cenas e fluxos ilimitados', 'Chat TTS com Cadu e Faber', 'Pontos e minijogos interativos'];
+const proFeatures = ['Tudo do Grátis', 'Telas e fluxos ilimitados', 'Chat TTS com Cadu e Faber', 'Pontos para espectadores'];
 
 const plans = [
   {
@@ -17,7 +17,7 @@ const plans = [
     price: formatPrice(0),
     description: 'Monte sua primeira live com overlays, alertas e automações.',
     note: 'Sem cartão',
-    features: ['Painel em tempo real e simulação', 'Até 2 cenas ativas para OBS', 'Até 5 fluxos ativos', 'Alertas sonoros e Chat TTS com Jeff', 'Voz do Google em breve'],
+    features: ['Painel em tempo real e simulação', 'Até 5 telas ativas para OBS', 'Até 5 fluxos ativos', 'Até 7 alertas sonoros e Chat TTS com Jeff', 'Minijogos com até 5 ações', 'Voz do Google em breve'],
   },
   {
     id: 'annual',
@@ -42,7 +42,7 @@ const plans = [
 const questions = [
   { question: 'Mensal e anual têm os mesmos recursos?', answer: 'Sim. Os dois períodos dão acesso aos mesmos recursos Pro. No anual, o valor é cobrado de uma vez e cobre 12 meses.' },
   { question: 'Como funcionariam a renovação e o cancelamento?', answer: 'A proposta é renovar a assinatura ao fim de cada período. Se você cancelar a renovação, o acesso Pro continua até o fim do período pago.' },
-  { question: 'O que acontece com minhas cenas e meus fluxos quando o Pro termina?', answer: 'A proposta é preservar suas configurações e deixar você escolher quais cenas e fluxos ficam ativos dentro dos limites do Grátis.' },
+  { question: 'O que acontece com minhas telas e meus fluxos quando o Pro termina?', answer: 'A proposta é preservar suas configurações e deixar você escolher quais telas e fluxos ficam ativos dentro dos limites do Grátis.' },
 ] as const;
 ---
 <section class="pricing section-band" id="planos" aria-labelledby="pricing-title">
@@ -50,7 +50,7 @@ const questions = [
     <div class="section-intro pricing-intro">
       <p class="eyebrow">Prévia dos planos</p>
       <h2 id="pricing-title">Planos para a sua live</h2>
-      <p>Comece com o Grátis e passe para o Pro quando quiser mais cenas, automações e interações com o público.</p>
+      <p>Comece com o Grátis e passe para o Pro quando quiser mais telas, automações e interações com o público.</p>
     </div>
 
     <div class="pricing-grid">
