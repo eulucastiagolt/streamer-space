@@ -1,6 +1,6 @@
-<article id="v0.105.1-beta.1">
+<article id="v0.106.0-beta.1">
 
-<h2><a href="#v0.105.1-beta.1">v0.105.1-beta.1</a></h2>
+<h2><a href="#v0.106.0-beta.1">v0.106.0-beta.1</a></h2>
 
 <p class="release-meta"><span class="release-status">Em preparação</span></p>
 
@@ -11,7 +11,7 @@
 
 ### Overlays e widgets
 
-- No Windows, o domínio local **overlay.streamerspace.com.br** permite usar overlays na fonte de link do TikTok LIVE Studio e copiar os endereços sem número de porta. O Windows pede permissão de administrador para registrar o endereço neste computador.
+- No Windows e no Linux, o domínio local **overlay.streamerspace.com.br** permite copiar links de overlays sem número de porta. O aplicativo explica a alteração antes de pedir permissão de administrador. Os links podem ser abertos no mesmo computador, incluindo na fonte de link do TikTok LIVE Studio no Windows.
 - A barra lateral de **Overlays** reúne atalhos para **Cenas**, **Widgets** e **Telas**.
 - Os contadores de curtidas e espectadores permitem ocultar o título e ajustar separadamente as cores do título, do número e do ícone.
 - A Lista de Presentes tem ajuste de cor de fundo no editor de overlays.
