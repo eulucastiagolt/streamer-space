@@ -1,16 +1,19 @@
-<article id="v0.95.0-beta.1">
+<article id="v0.95.4-beta.1">
 
-<h2><a href="#v0.95.0-beta.1">v0.95.0-beta.1</a></h2>
+<h2><a href="#v0.95.4-beta.1">v0.95.4-beta.1</a></h2>
 
-<p class="release-meta"><span class="release-status">Em preparação</span></p>
+<p class="release-meta"><span class="release-status">Beta</span> <span class="latest-release">Última publicação</span> <time datetime="2026-12-05">05/12/2026</time> <a href="https://github.com/eulucastiagolt/streamer-space/releases/tag/v0.95.4-beta.1" aria-label="Ver v0.95.4-beta.1 no GitHub">Ver no GitHub</a></p>
 
-### Correções
+### Atualizações
 
-- Corrigida a checagem de atualizações. O aplicativo agora consulta o catálogo de versões do site para identificar atualizações do canal compatível.
+- O aplicativo consulta o catálogo do site oficial ao abrir e ao selecionar **Verificar atualizações**.
+- Quando há uma nova versão, o aplicativo mostra a versão disponível e oferece um atalho para o site oficial.
+- A Microsoft Store continua gerenciando as atualizações da edição instalada pela loja.
 
-### Melhorias
+### Menu de perfil
 
-- Quando uma atualização é encontrada, o app exibe uma janela com as opções **Ver atualização** e **Agora não**.
+- Os atalhos do menu abrem o Guia de Uso, o Blog, os Termos de Uso e a Política de Privacidade no site oficial.
+- O rodapé do menu se ajusta para mostrar a versão completa do aplicativo na mesma linha dos links.
 
 </article>
 
@@ -18,7 +21,7 @@
 
 <h2><a href="#v0.94.2-beta.1">v0.94.2-beta.1</a></h2>
 
-<p class="release-meta"><span class="release-status">Beta</span> <span class="latest-release">Última publicação</span> <time datetime="2026-12-05">05/12/2026</time> <a href="https://github.com/eulucastiagolt/streamer-space/releases/tag/v0.94.2-beta.1" aria-label="Ver v0.94.2-beta.1 no GitHub">Ver no GitHub</a></p>
+<p class="release-meta"><span class="release-status">Beta</span> <time datetime="2026-12-05">05/12/2026</time> <a href="https://github.com/eulucastiagolt/streamer-space/releases/tag/v0.94.2-beta.1" aria-label="Ver v0.94.2-beta.1 no GitHub">Ver no GitHub</a></p>
 
 ### YouTube Music
 
