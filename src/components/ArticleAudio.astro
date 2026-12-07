@@ -1,0 +1,161 @@
+---
+import Icon from './Icon.astro';
+
+interface Props {
+  src: string;
+}
+
+const { src } = Astro.props;
+---
+<div class="article-audio" data-article-audio>
+  <audio controls preload="none" src={src} aria-label="Narração do artigo"></audio>
+  <div class="player" data-player hidden role="group" aria-label="Narração do artigo">
+    <button class="play" type="button" aria-label="Reproduzir narração">
+      <span data-play><Icon name="play" size={24} /></span>
+      <span data-pause hidden><Icon name="pause" size={24} /></span>
+    </button>
+    <div class="timeline">
+      <strong>Ouvir artigo</strong>
+      <input type="range" min="0" max="0" value="0" step="any" disabled aria-label="Posição da narração" />
+      <div class="times" aria-hidden="true">
+        <span data-elapsed>0:00</span>
+        <span data-duration>—</span>
+      </div>
+    </div>
+    <select aria-label="Velocidade da narração">
+      <option value="0.75">0,75×</option>
+      <option value="1" selected>1×</option>
+      <option value="1.25">1,25×</option>
+      <option value="1.5">1,5×</option>
+      <option value="2">2×</option>
+    </select>
+    <p class="status" role="status"></p>
+  </div>
+</div>
+
+<script>
+  function time(seconds: number) {
+    const elapsed = Math.floor(seconds);
+    const minutes = Math.floor(elapsed / 60);
+    return `${minutes}:${String(elapsed % 60).padStart(2, '0')}`;
+  }
+
+  for (const root of document.querySelectorAll('[data-article-audio]')) {
+    const audio = root.querySelector('audio')!;
+    const player = root.querySelector<HTMLElement>('[data-player]')!;
+    const play = player.querySelector('button')!;
+    const playIcon = play.querySelector<HTMLElement>('[data-play]')!;
+    const pauseIcon = play.querySelector<HTMLElement>('[data-pause]')!;
+    const seek = player.querySelector('input')!;
+    const speed = player.querySelector('select')!;
+    const elapsed = player.querySelector('[data-elapsed]')!;
+    const duration = player.querySelector('[data-duration]')!;
+    const status = player.querySelector('.status')!;
+
+    function sync() {
+      const playing = !audio.paused && !audio.ended;
+      play.setAttribute('aria-label', playing ? 'Pausar narração' : 'Reproduzir narração');
+      playIcon.hidden = playing;
+      pauseIcon.hidden = !playing;
+
+      const canSeek = Number.isFinite(audio.duration) && audio.duration > 0;
+      seek.disabled = !canSeek;
+      seek.max = canSeek ? String(audio.duration) : '0';
+      seek.value = String(audio.currentTime);
+      seek.style.setProperty('--progress', `${canSeek ? 100 * Number(seek.value) / audio.duration : 0}%`);
+      elapsed.textContent = time(audio.currentTime);
+      duration.textContent = canSeek ? time(audio.duration) : '—';
+      seek.setAttribute('aria-valuetext', canSeek ? `${time(audio.currentTime)} de ${time(audio.duration)}` : 'Duração indisponível');
+    }
+
+    play.addEventListener('click', async () => {
+      if (!audio.paused && !audio.ended) {
+        audio.pause();
+        return;
+      }
+      status.textContent = '';
+      try {
+        await audio.play();
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === 'AbortError')) {
+          status.textContent = 'Não foi possível reproduzir a narração.';
+        }
+      }
+    });
+    seek.addEventListener('input', () => {
+      if (!seek.disabled) audio.currentTime = Number(seek.value);
+      sync();
+    });
+    speed.addEventListener('change', () => { audio.playbackRate = Number(speed.value); });
+    for (const event of ['play', 'pause', 'ended', 'timeupdate', 'durationchange', 'emptied']) {
+      audio.addEventListener(event, sync);
+    }
+    audio.addEventListener('error', () => {
+      status.textContent = 'Não foi possível carregar a narração.';
+      sync();
+    });
+
+    sync();
+    audio.controls = false;
+    audio.hidden = true;
+    player.hidden = false;
+  }
+</script>
+
+<style>
+  .article-audio { margin-top: 1.1rem; width: min(100%, 35rem); }
+  audio { width: 100%; min-height: 48px; }
+  .player {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .85rem;
+    padding: clamp(.65rem, 3vw, 1.1rem);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 9%, var(--surface)), var(--surface) 70%);
+    color: var(--text);
+  }
+  .player[hidden] { display: none; }
+  .play {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    border: 0;
+    border-radius: 14px;
+    background: var(--accent);
+    color: #221108;
+    cursor: pointer;
+  }
+  .play:hover { background: var(--accent-hover); }
+  .play span:not([hidden]) { display: grid; }
+  .play :global(svg) { stroke-width: 2; }
+  .timeline { display: grid; min-width: 0; }
+  .timeline strong { font-size: .9rem; line-height: 1.2; }
+  input {
+    appearance: none;
+    width: 100%;
+    height: 25px;
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+  input:disabled { cursor: default; }
+  input::-webkit-slider-runnable-track { height: 5px; border-radius: 6px; background: linear-gradient(to right, var(--accent) var(--progress), var(--line) var(--progress)); }
+  input::-moz-range-track { height: 5px; border-radius: 6px; background: linear-gradient(to right, var(--accent) var(--progress), var(--line) var(--progress)); }
+  input::-webkit-slider-thumb { appearance: none; width: 13px; height: 13px; margin-top: -4px; border-radius: 50%; background: var(--accent); }
+  input::-moz-range-thumb { width: 13px; height: 13px; border: 0; border-radius: 50%; background: var(--accent); }
+  input:disabled::-webkit-slider-thumb { opacity: 0; }
+  input:disabled::-moz-range-thumb { opacity: 0; }
+  .times { display: flex; justify-content: space-between; color: var(--muted); font-size: .75rem; font-variant-numeric: tabular-nums; }
+  select { min-height: 44px; max-width: 5rem; padding-inline: .35rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: .8rem; cursor: pointer; }
+  .player :is(button, input, select):focus-visible { outline: 2px solid var(--accent-hover); outline-offset: 3px; }
+  .status { grid-column: 1 / -1; color: var(--muted); font-size: .875rem; }
+  .status:empty { display: none; }
+
+  @media (max-width: 390px) {
+    .player { gap: .55rem; }
+    .play { width: 44px; height: 44px; }
+  }
+</style>
