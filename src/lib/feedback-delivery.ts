@@ -5,6 +5,8 @@ import { z } from 'astro/zod';
 import { feedbackBodyTooLarge, feedbackCategories, feedbackCategoryIds, feedbacklandBoardUrl, feedbacklandOrgId, maxFeedbackBodyBytes } from './feedback';
 
 const maxScreenshotBytes = 2 * 1024 * 1024;
+const maxScreenshots = 4;
+const maxScreenshotsBytes = 3 * 1024 * 1024;
 const maxScreenshotEncoded = Math.ceil(maxScreenshotBytes / 3) * 4;
 
 const feedbackSchema = z.object({
@@ -25,12 +27,14 @@ const diagnosticSchema = feedbackSchema.extend({
   version: z.string().trim().min(1).max(40),
   system: z.string().trim().min(1).max(80),
   area: z.string().trim().min(1).max(80),
-  log: z.string().max(16 * 1024).refine(log => Boolean(log.trim())),
+  log: z.string().max(256 * 1024)
+    .refine(log => Boolean(log.trim()) && Buffer.byteLength(log) <= 256 * 1024),
   details: z.string().trim().max(600).optional(),
   screenshot: z.string().min(1).max(maxScreenshotEncoded).nullish(),
+  screenshots: z.array(z.string().min(1).max(maxScreenshotEncoded)).max(maxScreenshots).optional(),
 });
 
-const maxDiagnosticBodyBytes = 3 * 1024 * 1024 + 64 * 1024;
+const maxDiagnosticBodyBytes = 5 * 1024 * 1024;
 const windowMs = 60_000;
 const limits = new Map<string, { count: number; expiresAt: number }>();
 let nextCleanup = 0;
@@ -103,15 +107,15 @@ async function publishFeatureRequest(message: string) {
   return typeof post?.id === 'string' && post.id.length > 0;
 }
 
-function screenshotFile(encoded: string) {
+function screenshotFile(encoded: string, index: number) {
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded) || encoded.length % 4) return null;
   const bytes = Uint8Array.from(Buffer.from(encoded, 'base64'));
   if (bytes.length > maxScreenshotBytes) return null;
   const png = [137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => bytes[index] === byte);
   const jpg = bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255
     && bytes.at(-2) === 255 && bytes.at(-1) === 217;
-  if (png) return new File([bytes], 'captura.png', { type: 'image/png' });
-  if (jpg) return new File([bytes], 'captura.jpg', { type: 'image/jpeg' });
+  if (png) return new File([bytes], 'captura-' + index + '.png', { type: 'image/png' });
+  if (jpg) return new File([bytes], 'captura-' + index + '.jpg', { type: 'image/jpeg' });
   return null;
 }
 
@@ -150,9 +154,13 @@ export async function deliverFeedback({ request, clientAddress }: APIContext, di
     });
     files.push(file);
   }
-  if (report?.screenshot) {
-    const image = screenshotFile(report.screenshot);
-    if (!image) return error('Anexe uma captura PNG ou JPEG de até 2 MiB.', 400);
+  const screenshots = report?.screenshots ?? (report?.screenshot ? [report.screenshot] : []);
+  let screenshotsBytes = 0;
+  for (const [index, encoded] of screenshots.entries()) {
+    const image = screenshotFile(encoded, index + 1);
+    if (!image) return error('Cada captura deve ser PNG ou JPEG e ter até 2 MiB.', 400);
+    screenshotsBytes += image.size;
+    if (screenshotsBytes > maxScreenshotsBytes) return error('As capturas podem somar até 3 MiB.', 413);
     files.push(image);
   }
 
