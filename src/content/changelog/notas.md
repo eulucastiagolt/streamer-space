@@ -13,10 +13,6 @@
 
 - O empacotador gera o pacote x86_64 e a receita para o AUR.
 
-### Site
-
-- No Windows, o botão **Comece grátis** da página inicial abre a seção de downloads, onde você pode escolher o pacote.
-
 </article>
 
 <article id="v0.108.0-beta.1">
