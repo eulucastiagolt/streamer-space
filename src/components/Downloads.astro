@@ -132,7 +132,7 @@ const platforms = [
     const id = ++requestId;
     const retryHadFocus = document.activeElement === retry;
     retry.hidden = true;
-    hero.href = '#download';
+    hero.href = '/#download';
     panel.querySelectorAll<HTMLElement>('[data-platform]').forEach(badge => badge.hidden = true);
     for (const link of links) {
       link.hidden = true;
@@ -189,7 +189,7 @@ const platforms = [
         const directUrl = format && release.urls[format];
         const badge = panel.querySelector<HTMLElement>(`[data-platform="${platform}"]`)!;
         if (directUrl) {
-          hero.href = directUrl;
+          if (platform !== 'Windows') hero.href = directUrl;
           badge.hidden = false;
         } else if (platform === 'macOS') {
           hero.href = '#download-macos';
