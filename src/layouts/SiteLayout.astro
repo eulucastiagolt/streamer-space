@@ -88,4 +88,28 @@ const navigation = [
   });
 
   toggle.hidden = false;
+
+  const revealTargets = document.querySelectorAll('[data-scroll-reveal]');
+
+  if (revealTargets.length > 0 && 'IntersectionObserver' in window) {
+    const motion = window.matchMedia('(prefers-reduced-motion: no-preference)');
+    const observer = new IntersectionObserver(entries => {
+      for (const { target, isIntersecting } of entries) {
+        if (!isIntersecting) continue;
+        observer.unobserve(target);
+        if (motion.matches && !target.matches(':focus-within')) target.classList.add('is-revealing');
+      }
+    }, { threshold: 0.12 });
+
+    revealTargets.forEach(element => observer.observe(element));
+
+    function finishReveal(event: AnimationEvent) {
+      if (event.target instanceof Element && event.target.matches('[data-scroll-reveal]')) {
+        event.target.classList.remove('is-revealing');
+      }
+    }
+
+    document.addEventListener('animationend', finishReveal);
+    document.addEventListener('animationcancel', finishReveal);
+  }
 </script>

@@ -41,7 +41,7 @@ const scenarios = [
   </div>
   <div class="scenarios">
     {scenarios.map(({ icon, title, description, steps }, index) => (
-      <details class="scenario" name="live-scenarios" open={index === 0}>
+      <details class="scenario" name="live-scenarios" open={index === 0} data-scroll-reveal>
         <summary>
           <span class="scenario-icon"><Icon name={icon} size={19} /></span>
           <span>{title}</span>

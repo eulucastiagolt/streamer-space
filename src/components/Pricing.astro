@@ -55,7 +55,7 @@ const questions = [
 
     <div class="pricing-grid">
       {plans.map(({ id, name, icon, price, description, note, features }) => (
-        <article class:list={['plan', { annual: id === 'annual' }]}>
+        <article class:list={['plan', { annual: id === 'annual' }]} data-scroll-reveal>
           <div class="plan-heading">
             <span class="feature-icon"><Icon name={icon} size={20} /></span>
             {id === 'annual' && <span class="savings">Economize {savings}</span>}

@@ -7,14 +7,15 @@ import PostDate from './PostDate.astro';
 interface Props {
   posts: CollectionEntry<'blog'>[];
   heading?: 'h2' | 'h3';
+  reveal?: boolean;
 }
 
-const { posts, heading: Heading = 'h2' } = Astro.props;
+const { posts, heading: Heading = 'h2', reveal = false } = Astro.props;
 ---
 {posts.length > 0 ? (
   <ul class="post-list" role="list">
     {posts.map(({ id, data }) => (
-      <li>
+      <li data-scroll-reveal={reveal ? '' : undefined}>
         <article class="post-card">
           {data.cover && <div class="post-cover"><BlogCover cover={data.cover} /></div>}
           <div class="post-date"><PostDate date={data.publishedAt} /></div>

@@ -14,6 +14,8 @@ export const packages = {
 
 export type Package = keyof typeof packages;
 
+export const macosPackages = ['macosDmg', 'macos', 'macosIntelDmg', 'macosIntel', 'macosUniversalDmg', 'macosUniversal'] as const;
+
 export function matchesPackage(key: Package, version: string) {
   const format = packages[key];
   if ('suffix' in format) {

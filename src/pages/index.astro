@@ -38,7 +38,7 @@ const questions = [
   title="Streamer Space — Seu painel para lives no TikTok"
   description="Gerencie sua live no TikTok, crie overlays para OBS e consulte os downloads do Streamer Space para Windows, Linux e macOS."
 >
-  <section class="hero" aria-labelledby="hero-title">
+  <section class="hero home-hero" aria-labelledby="hero-title" data-parallax>
     <div class="shell hero-inner">
       <div class="hero-copy">
         <p class="eyebrow"><Icon name="broadcast" size={18} /> TIKTOK LIVE + OBS</p>
@@ -62,7 +62,7 @@ const questions = [
     </div>
     <div class="features">
       {features.map(({ icon, title, description }) => (
-        <article class="feature">
+        <article class="feature" data-scroll-reveal>
           <div class="feature-icon"><Icon name={icon} size={22} /></div>
           <h3>{title}</h3>
           <p>{description}</p>
@@ -90,7 +90,7 @@ const questions = [
   </section>
 
   <section class="shell home-blog" id="blog" aria-labelledby="home-blog-title">
-    <div class="home-blog-heading">
+    <div class="home-blog-heading" data-scroll-reveal>
       <h2 id="home-blog-title">Últimos posts do blog</h2>
       <a class="text-button" href={blogUrl}>Ver todos os posts <span aria-hidden="true">→</span></a>
     </div>
@@ -106,7 +106,59 @@ const questions = [
   </section>
 </SiteLayout>
 
+<script>
+  const motion = window.matchMedia('(prefers-reduced-motion: no-preference)');
+  const parallaxSections = document.querySelectorAll<HTMLElement>('[data-parallax]');
+  let parallaxFrame: number | undefined;
+
+  function updateParallax() {
+    parallaxFrame = undefined;
+    if (!motion.matches) return;
+
+    for (const section of parallaxSections) {
+      const { top, height } = section.getBoundingClientRect();
+      const progress = (window.innerHeight - top) / (window.innerHeight + height);
+      section.style.setProperty('--parallax', String(Math.min(1, Math.max(0, progress)) - 0.5));
+    }
+  }
+
+  function scheduleParallax() {
+    if (motion.matches) parallaxFrame ??= window.requestAnimationFrame(updateParallax);
+  }
+
+  window.addEventListener('scroll', scheduleParallax, { passive: true });
+  window.addEventListener('resize', scheduleParallax);
+  motion.addEventListener('change', scheduleParallax);
+  scheduleParallax();
+</script>
+
 <style>
+  @media (prefers-reduced-motion: no-preference) {
+    .home-hero::before {
+      inset-block: -5rem;
+      translate: 0 calc(var(--parallax, 0) * clamp(4rem, 10vw, 9rem));
+    }
+    .home-hero :global(:is(.app-window, .preview-caption)) {
+      translate: 0 calc(var(--parallax, 0) * clamp(1.25rem, 3.5vw, 2.5rem));
+    }
+    .home-hero .hero-copy { animation: settle-in 550ms cubic-bezier(.2, .7, .2, 1); }
+    .home-hero :global(.preview) { animation: settle-in 750ms cubic-bezier(.2, .7, .2, 1); }
+    .home-hero :global(.bars i) {
+      transform-origin: bottom;
+      animation: chart-grow 900ms cubic-bezier(.2, .7, .2, 1) 120ms backwards;
+    }
+    .home-hero :global(.bars i:nth-child(3n)) { animation-delay: 210ms; }
+    .home-hero :global(.bars i:nth-child(3n + 2)) { animation-delay: 165ms; }
+    .home-hero :global(.live-state i) { animation: live-pulse 1.3s ease-out 3; }
+  }
+
+  @keyframes settle-in { from { translate: 0 16px; } }
+  @keyframes chart-grow { from { scale: 1 .18; } }
+  @keyframes live-pulse {
+    from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--green) 55%, transparent); }
+    to { box-shadow: 0 0 0 5px transparent; }
+  }
+
   .home-blog { padding-block: 0 clamp(3rem, 6.5vw, 6rem); }
   .home-blog-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1.5rem; margin-bottom: 1.25rem; }
   .home-blog-heading a { color: var(--accent-hover); }

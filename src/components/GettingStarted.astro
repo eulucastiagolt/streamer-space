@@ -16,7 +16,7 @@ const steps = [
     </div>
     <ol class="setup-steps">
       {steps.map(({ icon, title, description }, index) => (
-        <li>
+        <li data-scroll-reveal>
           <div class="setup-step-top"><span class="step-index">{index + 1}</span><Icon name={icon} size={21} /></div>
           <h3>{title}</h3>
           <p>{description}</p>

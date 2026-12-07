@@ -1,24 +1,234 @@
 ---
+import BlogCover from '../../components/BlogCover.astro';
 import BlogPostList from '../../components/BlogPostList.astro';
+import Icon from '../../components/Icon.astro';
+import PostDate from '../../components/PostDate.astro';
 import SiteLayout from '../../layouts/SiteLayout.astro';
-import { getPublishedPosts } from '../../lib/blog';
+import { blogUrl, getPublishedPosts } from '../../lib/blog';
 
-const description = 'Guias e dicas para configurar o Streamer Space e preparar suas transmissões.';
+const description = 'Guias para configurar overlays, automatizar interações e acompanhar as novidades do Streamer Space.';
 const posts = await getPublishedPosts();
+const featuredPosts = posts.slice(0, 3);
 ---
 <SiteLayout title="Blog | Streamer Space" description={description}>
-  <div class="shell blog-index">
-    <header>
-      <h1>Blog do Streamer Space</h1>
-      <p>{description}</p>
-    </header>
-    <BlogPostList posts={posts} />
-  </div>
+  <section class="hero" aria-labelledby="blog-title">
+    <div class="shell hero-inner blog-hero">
+      <div class="blog-copy">
+        <p class="eyebrow">Blog do Streamer Space</p>
+        <h1 id="blog-title">Prepare sua <em>próxima live.</em></h1>
+        <p class="hero-description">{description}</p>
+        {posts.length > 0 && (
+          <div class="hero-actions">
+            <a class="primary-button" href="#artigos">Explorar artigos <Icon name="chevron" size={17} /></a>
+          </div>
+        )}
+      </div>
+
+      {featuredPosts.length > 0 && (
+        <section class="featured" aria-labelledby="featured-title">
+          <div class="featured-header">
+            <h2 id="featured-title">Em destaque</h2>
+            {featuredPosts.length > 1 && (
+              <div class="featured-controls" role="group" aria-label="Controles dos artigos em destaque" hidden>
+                <button type="button" data-autoplay aria-label="Pausar rotação automática" title="Pausar rotação automática">
+                  <span data-autoplay-pause><Icon name="pause" size={16} /></span>
+                  <span data-autoplay-play hidden><Icon name="play" size={16} /></span>
+                </button>
+                <button type="button" data-step="-1" aria-label="Artigo anterior"><Icon name="chevron" size={18} /></button>
+                {featuredPosts.map(({ data }, index) => (
+                  <button type="button" data-index={index} aria-label={`${index + 1}. ${data.title}`} aria-pressed={index === 0}>
+                    {String(index + 1).padStart(2, '0')}
+                  </button>
+                ))}
+                <button type="button" data-step="1" aria-label="Próximo artigo"><Icon name="chevron" size={18} /></button>
+              </div>
+            )}
+          </div>
+
+          {featuredPosts.map(({ id, data }, index) => (
+            <article class="featured-slide" aria-labelledby={`featured-post-${index}`} hidden={index > 0}>
+              <a class="featured-link" href={`${blogUrl}${id}/`} aria-labelledby={`featured-post-${index}`}>
+                {data.cover && (
+                  <div class="featured-cover"><BlogCover cover={data.cover} eager={index === 0} /></div>
+                )}
+                <div class="featured-copy">
+                  <PostDate date={data.publishedAt} />
+                  <h3 id={`featured-post-${index}`}>{data.title}</h3>
+                  <span class="featured-action">Ler artigo <Icon name="chevron" size={16} /></span>
+                </div>
+              </a>
+            </article>
+          ))}
+          <p class="sr-only" role="status" data-featured-status></p>
+        </section>
+      )}
+    </div>
+  </section>
+
+  <section class="shell blog-index" id="artigos" aria-labelledby="articles-title">
+    <h2 id="articles-title" data-scroll-reveal>Todos os artigos</h2>
+    <BlogPostList posts={posts} heading="h3" reveal />
+  </section>
 </SiteLayout>
 
+<script>
+  const controls = document.querySelector<HTMLElement>('.featured-controls');
+
+  if (controls) {
+    const featured = controls.closest<HTMLElement>('.featured')!;
+    const slides = [...featured.querySelectorAll<HTMLElement>('.featured-slide')];
+    const selectors = [...controls.querySelectorAll<HTMLButtonElement>('[data-index]')];
+    const status = featured.querySelector<HTMLElement>('[data-featured-status]')!;
+    const autoplay = controls.querySelector<HTMLButtonElement>('[data-autoplay]')!;
+    const pauseIcon = autoplay.querySelector<HTMLElement>('[data-autoplay-pause]')!;
+    const playIcon = autoplay.querySelector<HTMLElement>('[data-autoplay-play]')!;
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let current = 0;
+    let playing = !reducedMotion.matches;
+    let hovered = window.matchMedia('(any-hover: hover)').matches && featured.matches(':hover');
+    let visible = !('IntersectionObserver' in window);
+    let timer: number | undefined;
+
+    function showSlide(next: number, announce = false) {
+      if (next === current) return;
+
+      slides[current].hidden = true;
+      selectors[current].setAttribute('aria-pressed', 'false');
+      slides[next].hidden = false;
+      selectors[next].setAttribute('aria-pressed', 'true');
+      if (announce) status.textContent = `${next + 1} de ${slides.length}: ${slides[next].querySelector('h3')?.textContent}`;
+      current = next;
+    }
+
+    function scheduleNext() {
+      window.clearTimeout(timer);
+      const focused = document.activeElement;
+      const keyboardFocus = featured.contains(focused) && focused !== autoplay && focused?.matches(':focus-visible');
+      if (!playing || !visible || hovered || document.hidden || keyboardFocus || slides[current].contains(focused)) return;
+
+      timer = window.setTimeout(() => {
+        showSlide((current + 1) % slides.length);
+        scheduleNext();
+      }, 6000);
+    }
+
+    function updateAutoplay() {
+      const label = playing ? 'Pausar rotação automática' : 'Iniciar rotação automática';
+      autoplay.setAttribute('aria-label', label);
+      autoplay.title = label;
+      pauseIcon.hidden = !playing;
+      playIcon.hidden = playing;
+      scheduleNext();
+    }
+
+    controls.addEventListener('click', event => {
+      const button = (event.target as Element).closest<HTMLButtonElement>('button');
+      if (!button) return;
+      if (button === autoplay) {
+        playing = !playing;
+        updateAutoplay();
+        return;
+      }
+
+      const next = button.dataset.index === undefined
+        ? (current + Number(button.dataset.step) + slides.length) % slides.length
+        : Number(button.dataset.index);
+      showSlide(next, true);
+      scheduleNext();
+    });
+
+    featured.addEventListener('pointerenter', event => {
+      if (event.pointerType === 'touch') return;
+      hovered = true;
+      scheduleNext();
+    });
+    featured.addEventListener('pointerleave', event => {
+      if (event.pointerType === 'touch') return;
+      hovered = false;
+      scheduleNext();
+    });
+    featured.addEventListener('focusin', scheduleNext);
+    featured.addEventListener('focusout', () => queueMicrotask(scheduleNext));
+    document.addEventListener('visibilitychange', scheduleNext);
+    reducedMotion.addEventListener('change', event => {
+      if (event.matches) playing = false;
+      updateAutoplay();
+    });
+
+    if ('IntersectionObserver' in window) {
+      const observer = new IntersectionObserver(([entry]) => {
+        visible = entry.isIntersecting;
+        scheduleNext();
+      });
+      observer.observe(featured);
+    }
+
+    updateAutoplay();
+    controls.hidden = false;
+  }
+</script>
+
 <style>
-  .blog-index { min-height: 65vh; padding-block: clamp(2.5rem, 7vw, 6rem); }
-  header { margin-bottom: clamp(1.5rem, 4vw, 2.5rem); }
-  h1 { font-family: var(--font-display); font-size: clamp(2.25rem, 6vw, 4rem); line-height: 1.1; text-wrap: balance; }
-  header p { max-width: 58ch; margin-top: .85rem; color: var(--muted); font-size: 1.0625rem; }
+  .blog-hero { min-height: 0; gap: clamp(2rem, 5vw, 5rem); padding-block: clamp(3rem, 6vw, 5.75rem); }
+  .blog-copy h1 { max-width: none; font-size: clamp(2.5rem, 5.6vw, 5.25rem); }
+  .blog-copy h1 em { display: block; }
+  .blog-copy .hero-description { max-width: 38ch; }
+
+  .featured { position: relative; min-width: 0; }
+  .featured::before {
+    position: absolute;
+    z-index: -1;
+    inset: -2.5rem -2.5rem -3rem;
+    background: radial-gradient(circle, color-mix(in srgb, var(--violet) 35%, transparent) 1px, transparent 1px) 0 0 / 15px 15px;
+    mask-image: radial-gradient(ellipse at center, #000 10%, transparent 74%);
+    pointer-events: none;
+    content: '';
+  }
+  .featured-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin-bottom: .75rem; }
+  .featured-header h2 { font-size: 1.375rem; }
+  .featured-controls { display: flex; gap: .25rem; }
+  .featured-controls button {
+    display: grid;
+    width: 2.25rem;
+    min-height: 2.5rem;
+    place-items: center;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    color: var(--text);
+    background: var(--surface);
+    font: 700 .8125rem var(--font-mono);
+    cursor: pointer;
+  }
+  .featured-controls button:hover { border-color: var(--accent); }
+  .featured-controls button[aria-pressed='true'] { border-color: var(--accent); color: var(--background); background: var(--accent); }
+  [data-step='-1'] :global(svg) { rotate: 90deg; }
+  [data-step='1'] :global(svg), .featured-action :global(svg) { rotate: -90deg; }
+
+  .featured-link {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    min-height: clamp(17rem, 28vw, 23rem);
+    align-items: end;
+    overflow: hidden;
+    padding: clamp(1rem, 3vw, 1.75rem);
+    border: 1px solid color-mix(in srgb, var(--violet) 32%, var(--line));
+    border-radius: 13px;
+    background: radial-gradient(ellipse at top right, #271f42, var(--surface) 70%);
+    box-shadow: 0 20px 48px #08070b66;
+  }
+  .featured-link:hover { border-color: var(--accent); }
+  .featured-cover, .featured-cover::after { position: absolute; inset: 0; }
+  .featured-cover { z-index: -1; }
+  .featured-cover::after { background: linear-gradient(180deg, #10101320, #101013bf 42%, var(--background) 85%); content: ''; }
+  .featured-cover :global(img) { width: 100%; height: 100%; }
+  .featured-copy { min-width: 0; overflow-wrap: anywhere; }
+  .featured-copy :global(time) { color: var(--muted); font-size: .8125rem; }
+  .featured-copy h3 { margin-top: .35rem; font-size: clamp(1.4rem, 2.6vw, 2rem); line-height: 1.15; text-wrap: pretty; }
+  .featured-action { display: inline-flex; align-items: center; gap: .25rem; margin-top: .8rem; color: var(--accent-hover); font-size: .9375rem; font-weight: 750; }
+  .featured-link:is(:hover, :focus-visible) .featured-action { text-decoration: underline; text-underline-offset: .2em; }
+
+  .blog-index { padding-block: clamp(2.5rem, 6vw, 5rem); }
+  .blog-index h2 { margin-bottom: 1.5rem; }
 </style>

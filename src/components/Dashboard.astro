@@ -10,21 +10,28 @@ const menu = [
 ] as const;
 
 const stats = [
-  { icon: 'users', label: 'Espectadores', value: '248' },
-  { icon: 'chat', label: 'Mensagens', value: '1.384' },
-  { icon: 'gift', label: 'Presentes', value: '56' },
+  { icon: 'users', label: 'Espectadores', value: 248 },
+  { icon: 'chat', label: 'Mensagens', value: 1384 },
+  { icon: 'gift', label: 'Presentes', value: 56 },
 ] as const;
 
 const activity = [
-  { icon: 'gift', name: 'Lua', text: 'enviou um presente', time: 'agora' },
-  { icon: 'users', name: 'Rafa', text: 'começou a seguir', time: 'há 1 min' },
-  { icon: 'chat', name: 'Nina', text: 'mandou uma mensagem', time: 'há 2 min' },
+  { icon: 'gift', name: 'Lua', text: 'enviou um presente' },
+  { icon: 'users', name: 'Rafa', text: 'começou a seguir' },
+  { icon: 'chat', name: 'Nina', text: 'mandou uma mensagem' },
+  { icon: 'chat', name: 'Bia', text: 'mandou uma mensagem' },
+  { icon: 'gift', name: 'Léo', text: 'enviou um presente' },
+  { icon: 'pulse', name: 'Mari', text: 'curtiu a live' },
+  { icon: 'users', name: 'Dani', text: 'começou a seguir' },
+  { icon: 'chat', name: 'Caio', text: 'mandou uma mensagem' },
+  { icon: 'gift', name: 'Iza', text: 'enviou um presente' },
 ] as const;
 
+const recentTimes = ['agora', 'há 4 s', 'há 8 s'];
+const formatNumber = new Intl.NumberFormat('pt-BR');
 const bars = [22, 28, 24, 35, 30, 38, 32, 47, 43, 58, 49, 63, 54, 59, 70, 63, 81, 72, 84, 77, 92, 83, 94, 85];
 ---
-<figure class="preview">
-  <figcaption class="sr-only">Prévia ilustrativa do painel do Streamer Space, com métricas e atividade de exemplo.</figcaption>
+<figure class="preview" data-live-preview>
   <div class="app-window" aria-hidden="true">
     <div class="window-bar">
       <span class="window-title"><img src={`${import.meta.env.BASE_URL.replace(/\/$/, '')}/streamer-space.png`} width="15" height="15" alt="" /> Streamer Space</span>
@@ -41,7 +48,7 @@ const bars = [22, 28, 24, 35, 30, 38, 32, 47, 43, 58, 49, 63, 54, 59, 70, 63, 81
           <span class="live-state"><i></i> Ao vivo</span>
         </div>
         <div class="stats">
-          {stats.map(({ icon, label, value }) => <div class="stat"><span><Icon name={icon} size={13} />{label}</span><strong>{value}</strong></div>)}
+          {stats.map(({ icon, label, value }) => <div class="stat"><span><Icon name={icon} size={13} />{label}</span><strong data-stat={icon} data-value={value}>{formatNumber.format(value)}</strong></div>)}
         </div>
         <div class="chart">
           <div><strong>Audiência</strong><span>Últimos 30 min</span></div>
@@ -49,10 +56,118 @@ const bars = [22, 28, 24, 35, 30, 38, 32, 47, 43, 58, 49, 63, 54, 59, 70, 63, 81
         </div>
         <div class="events">
           <strong>Atividade recente</strong>
-          {activity.map(({ icon, name, text, time }) => <div class="event"><span class="event-icon"><Icon name={icon} size={12} /></span><span><b>{name}</b> {text}</span><time>{time}</time></div>)}
+          <div data-live-feed>
+            {activity.map(({ icon, name, text }, index) => (
+              <div class="event" data-event={icon} hidden={index >= recentTimes.length}>
+                <span class="event-icon"><Icon name={icon} size={12} /></span>
+                <span><b>{name}</b> {text}</span>
+                <span class="event-time">{recentTimes[index]}</span>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </div>
   </div>
-  <p class="preview-caption" aria-hidden="true">Prévia ilustrativa do painel</p>
+  <figcaption class="preview-caption">
+    <span>Simulação de live</span>
+    <button class="preview-toggle" type="button" data-live-toggle hidden>Pausar simulação</button>
+  </figcaption>
 </figure>
+
+<script>
+  const preview = document.querySelector<HTMLElement>('[data-live-preview]')!;
+  const toggle = preview.querySelector<HTMLButtonElement>('[data-live-toggle]')!;
+  const feed = preview.querySelector<HTMLElement>('[data-live-feed]')!;
+  const events = [...feed.querySelectorAll<HTMLElement>('[data-event]')];
+  const recentEvents = events.filter(event => !event.hidden);
+  const eventTimes = recentEvents.map(event => event.querySelector('.event-time')!.textContent);
+  const viewerCount = preview.querySelector<HTMLElement>('[data-stat="users"]')!;
+  const messageCount = preview.querySelector<HTMLElement>('[data-stat="chat"]')!;
+  const giftCount = preview.querySelector<HTMLElement>('[data-stat="gift"]')!;
+  const bars = [...preview.querySelectorAll<HTMLElement>('.bars i')];
+  const heights = bars.map(bar => Number.parseFloat(bar.style.getPropertyValue('--height')));
+  const formatNumber = new Intl.NumberFormat('pt-BR');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const audienceChanges = [6, -4, 9, 3, -8, 5, -3, 2, -10];
+  let nextEvent = recentEvents.length;
+  let sample = 0;
+  let playing = !reducedMotion.matches;
+  let visible = !('IntersectionObserver' in window);
+  let timer: number | undefined;
+
+  function updateCount(stat: HTMLElement, change: number) {
+    const value = Number(stat.dataset.value) + change;
+    stat.dataset.value = String(value);
+    stat.textContent = formatNumber.format(value);
+    return value;
+  }
+
+  function advance() {
+    const event = events[nextEvent];
+    const viewers = updateCount(viewerCount, audienceChanges[sample]);
+    updateCount(messageCount, event.dataset.event === 'chat' ? 5 : 2);
+    if (event.dataset.event === 'gift') updateCount(giftCount, 1);
+
+    heights.shift();
+    heights.push(viewers / 3);
+    bars.forEach((bar, index) => bar.style.setProperty('--height', `${heights[index]}%`));
+
+    recentEvents[0].classList.remove('new-event');
+    recentEvents.pop()!.hidden = true;
+    recentEvents.unshift(event);
+    feed.prepend(event);
+    event.hidden = false;
+    event.classList.add('new-event');
+    recentEvents.forEach((row, index) => row.querySelector('.event-time')!.textContent = eventTimes[index]);
+
+    nextEvent = (nextEvent + 1) % events.length;
+    sample = (sample + 1) % audienceChanges.length;
+  }
+
+  function syncPlayback() {
+    toggle.textContent = playing ? 'Pausar simulação' : 'Iniciar simulação';
+    if (playing && visible && !document.hidden) {
+      timer ??= window.setInterval(advance, 4000);
+    } else if (timer !== undefined) {
+      window.clearInterval(timer);
+      timer = undefined;
+    }
+  }
+
+  toggle.addEventListener('click', () => {
+    playing = !playing;
+    syncPlayback();
+  });
+  document.addEventListener('visibilitychange', syncPlayback);
+  reducedMotion.addEventListener('change', event => {
+    if (event.matches) playing = false;
+    syncPlayback();
+  });
+
+  if ('IntersectionObserver' in window) {
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      syncPlayback();
+    });
+    observer.observe(preview);
+  }
+
+  syncPlayback();
+  toggle.hidden = false;
+</script>
+
+<style>
+  .preview-caption { display: flex; min-height: 2rem; flex-wrap: wrap; align-items: center; justify-content: end; gap: .25rem .75rem; margin-top: .5rem; color: var(--muted); font-size: .8125rem; }
+  .preview-toggle { min-height: 2rem; padding: .2rem .6rem; border: 1px solid var(--line); border-radius: 6px; color: var(--text); background: var(--surface); cursor: pointer; }
+  .preview-toggle:hover { border-color: var(--accent); }
+  .event-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .stat strong { font-variant-numeric: tabular-nums; }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .bars i { transition: height 500ms ease-out; }
+    .new-event { animation: event-in 350ms ease-out; }
+  }
+
+  @keyframes event-in { from { opacity: .4; translate: 0 4px; } }
+</style>

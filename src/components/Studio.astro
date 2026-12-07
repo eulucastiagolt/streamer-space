@@ -7,7 +7,7 @@ const widgets = [
   { id: 'track', icon: 'music', title: 'Música em reprodução', description: 'Mostre a faixa atual na tela com um widget que também pode fazer parte de uma cena.' },
 ] as const;
 ---
-<section class="studio-section section-band" id="estudio" aria-labelledby="studio-title">
+<section class="studio-section section-band" id="estudio" aria-labelledby="studio-title" data-parallax>
   <div class="shell">
     <div class="section-intro split-intro">
       <div>
@@ -19,7 +19,7 @@ const widgets = [
 
     <div class="widget-grid">
       {widgets.map(({ id, icon, title, description }) => (
-        <article class="widget-card">
+        <article class="widget-card" data-scroll-reveal>
           <div class:list={['widget-stage', id]} aria-hidden="true">
             {id === 'goal' && (
               <div class="widget-sample goal-sample">
@@ -51,3 +51,22 @@ const widgets = [
     <p class="example-caption">Exemplos ilustrativos de widgets.</p>
   </div>
 </section>
+
+<style>
+  .studio-section { position: relative; isolation: isolate; overflow: clip; background: #141418; }
+  .studio-section::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: radial-gradient(ellipse at top right, #221b31, transparent 65%);
+    pointer-events: none;
+    content: '';
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .studio-section::before {
+      inset-block: -3rem;
+      translate: 0 calc(var(--parallax, 0) * 6rem);
+    }
+  }
+</style>

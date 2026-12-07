@@ -1,7 +1,7 @@
 ---
 import Icon from './Icon.astro';
 import ReleaseNotes from './ReleaseNotes.astro';
-import { packages } from '../lib/downloads';
+import { macosPackages, packages } from '../lib/downloads';
 
 const feedback = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/feedback/`;
 const microsoftStoreProductId = '9nbnv1nzdc74';
@@ -10,7 +10,7 @@ const microsoftStoreUrl = `https://apps.microsoft.com/detail/${microsoftStorePro
 const platforms = [
   { label: 'Windows', architecture: 'x64', icon: 'windows', formats: ['windows', 'portable'] },
   { label: 'Linux', architecture: 'x64', icon: 'terminal', formats: ['appimage', 'deb', 'rpm'] },
-  { label: 'macOS', architecture: 'Apple Silicon e Intel', icon: 'monitor', formats: ['macosDmg', 'macos', 'macosIntelDmg', 'macosIntel', 'macosUniversalDmg', 'macosUniversal'] },
+  { label: 'macOS', architecture: 'Apple Silicon e Intel', icon: 'monitor', formats: macosPackages },
 ] as const;
 ---
 <section id="download" class="download-section" aria-labelledby="download-title">
@@ -45,9 +45,13 @@ const platforms = [
               <span class="recommended" data-platform={label} hidden>Para seu dispositivo</span>
             </div>
             {label === 'macOS' && (
-              <p class="platform-note">
-                <strong>Versão experimental.</strong> A equipe não tem um Mac para testar o aplicativo e depende dos relatos de quem usa macOS. <a href={feedback}>Conte como funcionou no seu Mac.</a>
-              </p>
+              <>
+                <p class="platform-note" id="macos-experimental-note" hidden>
+                  <strong>Versão experimental.</strong> A equipe não tem um Mac para testar o aplicativo e depende dos relatos de quem usa macOS. <a href={feedback}>Conte como funcionou no seu Mac.</a>
+                </p>
+                <p class="platform-note" id="macos-download-status" role="status" hidden></p>
+                <p class="macos-coming-soon" id="macos-coming-soon" role="status" hidden><span>Em breve</span></p>
+              </>
             )}
             {label === 'Windows' && (
               <div class="store-option">
@@ -82,6 +86,53 @@ const platforms = [
     color: var(--accent-hover);
   }
 
+  #download-macos:has(.macos-coming-soon:not([hidden])) {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    min-block-size: 16rem;
+    overflow: clip;
+    padding: 0;
+  }
+
+  #download-macos:has(.macos-coming-soon:not([hidden])) .platform-heading {
+    padding: var(--platform-padding);
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+  }
+
+  #download-macos:has(.macos-coming-soon:not([hidden])) ul { display: none; }
+
+  .macos-coming-soon {
+    display: grid;
+    place-items: center;
+    min-block-size: 8rem;
+    padding: var(--platform-padding);
+    background:
+      radial-gradient(ellipse at 36% 52%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 64%),
+      radial-gradient(ellipse at 78% 64%, color-mix(in srgb, var(--violet) 14%, transparent), transparent 60%),
+      var(--surface);
+    color: var(--accent-hover);
+    font-family: var(--font-display);
+    font-size: clamp(2rem, 3.6vw, 2.75rem);
+    font-weight: 780;
+    letter-spacing: -.05em;
+    line-height: 1.1;
+    text-align: center;
+  }
+
+  .macos-coming-soon > span { position: relative; }
+
+  .macos-coming-soon > span::before, .macos-coming-soon > span::after {
+    position: absolute;
+    width: .625rem;
+    aspect-ratio: 1;
+    clip-path: polygon(50% 0%, 64% 36%, 100% 50%, 64% 64%, 50% 100%, 36% 64%, 0% 50%, 36% 36%);
+    content: '';
+  }
+
+  .macos-coming-soon > span::before { top: -.5rem; left: -.7rem; background: var(--accent); }
+  .macos-coming-soon > span::after { right: -.75rem; bottom: -.25rem; background: var(--violet); }
+
   .store-option {
     display: grid;
     place-items: center;
@@ -115,13 +166,16 @@ const platforms = [
 <script is:inline type="module" src="https://get.microsoft.com/badge/ms-store-badge.bundled.js"></script>
 
 <script>
-  import { recommendedDownload, type Package } from '../lib/downloads';
+  import { macosPackages, recommendedDownload, type Package } from '../lib/downloads';
   import { getReleaseCatalog } from '../lib/release-catalog';
   import type { Channel } from '../lib/releases';
 
   const panel = document.getElementById('release-downloads')!;
   const status = document.getElementById('release-status')!;
   const retry = document.querySelector<HTMLButtonElement>('#release-retry')!;
+  const macosStatus = document.getElementById('macos-download-status')!;
+  const macosExperimentalNote = document.getElementById('macos-experimental-note')!;
+  const macosComingSoon = document.getElementById('macos-coming-soon')!;
   const hero = document.querySelector<HTMLAnchorElement>('[data-hero-download]')!;
   const links = panel.querySelectorAll<HTMLAnchorElement>('[data-package]');
   const channelSelect = document.querySelector<HTMLSelectElement>('#release-channel')!;
@@ -132,6 +186,9 @@ const platforms = [
     const id = ++requestId;
     const retryHadFocus = document.activeElement === retry;
     retry.hidden = true;
+    macosStatus.hidden = true;
+    macosExperimentalNote.hidden = true;
+    macosComingSoon.hidden = true;
     hero.href = '/#download';
     panel.querySelectorAll<HTMLElement>('[data-platform]').forEach(badge => badge.hidden = true);
     for (const link of links) {
@@ -146,7 +203,7 @@ const platforms = [
     status.textContent = 'Consultando a versão mais recente…';
 
     try {
-      const { downloads } = await getReleaseCatalog();
+      const { downloads, macosFallback } = await getReleaseCatalog();
       if (id !== requestId) return;
 
       const defaultChannel = !downloads.stable && downloads.beta ? 'beta' : 'stable';
@@ -159,12 +216,15 @@ const platforms = [
       channelSelect.disabled = !downloads.stable && !downloads.beta;
 
       const release = downloads[channel];
-      const recommended = release && await recommendedDownload(navigator, release.urls);
+      const hasSelectedMacosBuild = macosPackages.some(format => release?.urls[format]);
+      const fallback = hasSelectedMacosBuild ? undefined : macosFallback;
+      const urls = { ...release?.urls, ...fallback?.urls };
+      const recommended = release && await recommendedDownload(navigator, urls);
       if (id !== requestId) return;
 
       for (const link of links) {
         const format = link.dataset.package as Package;
-        const url = release?.urls[format];
+        const url = urls[format];
         const publishedRow = link.closest<HTMLElement>('[data-published-package]');
         const unavailable = panel.querySelector<HTMLElement>(`[data-unavailable="${format}"]`)!;
 
@@ -176,7 +236,17 @@ const platforms = [
         unavailable.textContent = 'Indisponível';
       }
 
-      if (!release || !Object.keys(release.urls).length) {
+      const hasMacosBuild = hasSelectedMacosBuild || Boolean(fallback);
+      macosExperimentalNote.hidden = !hasMacosBuild;
+      macosComingSoon.hidden = hasMacosBuild;
+
+      if (fallback) {
+        const fallbackChannel = fallback.channel === 'beta' ? 'Pré-release (beta)' : 'Versão estável';
+        macosStatus.textContent = `${fallbackChannel} disponível para macOS · v${fallback.version}`;
+        macosStatus.hidden = false;
+      }
+
+      if (!release || !Object.keys(urls).length) {
         status.textContent = `${channelLabel} · nenhum pacote publicado`;
         retry.hidden = false;
         return;
@@ -186,7 +256,7 @@ const platforms = [
 
       if (recommended) {
         const { platform, format } = recommended;
-        const directUrl = format && release.urls[format];
+        const directUrl = format && urls[format];
         const badge = panel.querySelector<HTMLElement>(`[data-platform="${platform}"]`)!;
         if (directUrl) {
           if (platform !== 'Windows') hero.href = directUrl;

@@ -1,6 +1,6 @@
 import { getStore } from '@netlify/blobs';
 import { z } from 'astro/zod';
-import { matchesPackage, packages, type Package } from './downloads';
+import { macosPackages, matchesPackage, packages, type Package } from './downloads';
 
 export const repository = 'eulucastiagolt/streamer-space';
 const releaseEndpoint = `https://api.github.com/repos/${repository}/releases`;
@@ -126,16 +126,26 @@ export async function getLatestRelease(channel: Channel) {
   return (await getReleases()).find(release => releaseChannel(release) === channel);
 }
 
-function releaseDownloads(release: Release | undefined) {
+function releaseDownloads(release: Release | undefined, formats: readonly Package[] = Object.keys(packages) as Package[]) {
   if (!release) return null;
 
   const version = versionFromTag(release.tag_name)!;
   const urls: Partial<Record<Package, string>> = {};
-  for (const key of Object.keys(packages) as Package[]) {
+  for (const key of formats) {
     const url = getReleaseAsset(release, matchesPackage(key, version));
     if (url) urls[key] = url;
   }
   return { version, urls };
+}
+
+function latestMacosDownloads(releases: Release[]) {
+  for (const release of releases) {
+    const downloads = releaseDownloads(release, macosPackages);
+    if (downloads && Object.keys(downloads.urls).length > 0) {
+      return { ...downloads, channel: releaseChannel(release)! };
+    }
+  }
+  return null;
 }
 
 export async function getReleaseCatalog() {
@@ -146,5 +156,6 @@ export async function getReleaseCatalog() {
       stable: releaseDownloads(releases.find(release => releaseChannel(release) === 'stable')),
       beta: releaseDownloads(releases.find(release => releaseChannel(release) === 'beta')),
     },
+    macosFallback: latestMacosDownloads(releases),
   };
 }
