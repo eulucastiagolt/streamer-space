@@ -1,8 +1,42 @@
+<article id="v0.109.0-beta.1">
+
+<h2><a href="#v0.109.0-beta.1">v0.109.0-beta.1</a></h2>
+
+<p class="release-meta"><span class="release-status">Beta</span> <span class="latest-release">Última publicação</span> <time datetime="2026-12-07">07/12/2026</time> <a href="https://github.com/eulucastiagolt/streamer-space/releases/tag/v0.109.0-beta.1">Ver no GitHub</a></p>
+
+### Atualizações no Windows
+
+- A edição instalada pelo instalador x64 pode baixar atualizações assinadas e aplicá-las pelo botão **Reiniciar e atualizar**. A instalação aguarda o fim da live e o fechamento do editor de overlays.
+- Instale esta beta uma vez para receber futuras versões assinadas pelo aplicativo.
+
+### Arch Linux
+
+- O empacotador gera o pacote x86_64 e a receita para o AUR.
+
+### Site
+
+- No Windows, o botão **Comece grátis** da página inicial abre a seção de downloads, onde você pode escolher o pacote.
+
+</article>
+
+<article id="v0.108.0-beta.1">
+
+<h2><a href="#v0.108.0-beta.1">v0.108.0-beta.1</a></h2>
+
+<p class="release-meta"><span class="release-status">Beta</span> <time datetime="2026-12-06">06/12/2026</time> <a href="https://github.com/eulucastiagolt/streamer-space/releases/tag/v0.108.0-beta.1">Ver no GitHub</a></p>
+
+### Editor de overlays no Windows
+
+- Corrige o empacotamento dos recursos do Chromium usados pelo Editor e pelo Preview.
+- Recupera a abertura automaticamente quando a navegação inicial é interrompida.
+
+</article>
+
 <article id="v0.107.0-beta.1">
 
 <h2><a href="#v0.107.0-beta.1">v0.107.0-beta.1</a></h2>
 
-<p class="release-meta"><span class="release-status">Beta</span> <span class="latest-release">Última publicação</span></p>
+<p class="release-meta"><span class="release-status">Beta</span> <time datetime="2026-12-06">06/12/2026</time> <a href="https://github.com/eulucastiagolt/streamer-space/releases/tag/v0.107.0-beta.1">Ver no GitHub</a></p>
 
 ### Chat TTS
 
