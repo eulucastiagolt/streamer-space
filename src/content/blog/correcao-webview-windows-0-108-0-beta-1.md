@@ -12,7 +12,7 @@ Depois da beta 0.107.0, publicamos a **0.108.0-beta.1** para corrigir falhas na 
 
 O pacote do Windows passou a incluir corretamente os recursos do Chromium usados pelas duas janelas. Se a primeira navegação do Editor ou do Preview for interrompida, o app também tenta abrir o conteúdo novamente de forma automática.
 
-## Como conferir no Windows 10
+## Como conferir no Windows
 
 1. Atualize para a **0.108.0-beta.1** pelo canal **Pré-release (beta)**.
 2. Abra o **Editor** de um overlay e depois clique em **Preview** para conferir se as duas janelas carregam.
