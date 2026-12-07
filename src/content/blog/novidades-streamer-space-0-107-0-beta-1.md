@@ -2,6 +2,8 @@
 title: "Novidades da 0.107.0-beta.1: overlays, automações e Chat TTS"
 description: Configure overlays para o TikTok LIVE Studio, monte fluxos com várias ações e ajuste como o narrador lê o chat.
 publishedAt: 2026-12-07
+cover: guia/imagens/painel-da-live.png
+audio: blog/audio/novidades-streamer-space-0-107-0-beta-1.mp3
 ---
 
 A **0.107.0-beta.1** trouxe o domínio local para overlays no Windows e no Linux, mais opções no editor de fluxos e novos controles de leitura do Chat TTS. A versão também ajustou a contagem de combos de presentes e a previsão dos pedidos de música. [Ver notas da versão](../../changelog/#v0.107.0-beta.1)

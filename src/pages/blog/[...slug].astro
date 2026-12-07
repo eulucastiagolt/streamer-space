@@ -1,6 +1,8 @@
 ---
 import type { GetStaticPaths } from 'astro';
 import { render, type CollectionEntry } from 'astro:content';
+import ArticleReader from '../../components/ArticleReader.astro';
+import BlogCover from '../../components/BlogCover.astro';
 import PostDate from '../../components/PostDate.astro';
 import SiteLayout from '../../layouts/SiteLayout.astro';
 import { blogUrl, getPublishedPosts } from '../../lib/blog';
@@ -15,7 +17,7 @@ interface Props {
 }
 
 const { post } = Astro.props;
-const { title, description, publishedAt } = post.data;
+const { title, description, publishedAt, cover, audio } = post.data;
 const { Content } = await render(post);
 ---
 <SiteLayout title={`${title} | Blog do Streamer Space`} description={description}>
@@ -23,10 +25,12 @@ const { Content } = await render(post);
     <a class="back-link" href={blogUrl}><span aria-hidden="true">←</span> Voltar ao blog</a>
     <header>
       <div class="post-date"><PostDate date={publishedAt} /></div>
-      <h1>{title}</h1>
+      <h1 data-reader-copy>{title}</h1>
       <p>{description}</p>
+      <ArticleReader audio={audio} />
     </header>
-    <div class="post-body">
+    {cover && <div class="post-cover"><BlogCover cover={cover} eager /></div>}
+    <div class="post-body" data-reader-copy>
       <Content />
     </div>
   </article>
@@ -41,6 +45,7 @@ const { Content } = await render(post);
   .post-date { color: var(--muted); font-size: .875rem; }
   header p { margin-top: 1rem; color: var(--muted); font-size: clamp(1.05rem, 2vw, 1.2rem); }
   .post-body { color: var(--muted); font-size: 1.0625rem; line-height: 1.7; }
+  .post-cover { overflow: hidden; margin-bottom: 2rem; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
   .post-body > :global(* + *) { margin-top: 1rem; }
   .post-body :global(h2), .post-body :global(h3) { margin-top: 1.8rem; color: var(--text); line-height: 1.25; }
   .post-body :global(h2) { font-size: clamp(1.4rem, 4vw, 1.85rem); }

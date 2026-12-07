@@ -1,6 +1,7 @@
 ---
 import type { CollectionEntry } from 'astro:content';
 import { blogUrl } from '../lib/blog';
+import BlogCover from './BlogCover.astro';
 import PostDate from './PostDate.astro';
 
 interface Props {
@@ -15,6 +16,7 @@ const { posts, heading: Heading = 'h2' } = Astro.props;
     {posts.map(({ id, data }) => (
       <li>
         <article class="post-card">
+          {data.cover && <div class="post-cover"><BlogCover cover={data.cover} /></div>}
           <div class="post-date"><PostDate date={data.publishedAt} /></div>
           <Heading><a href={`${blogUrl}${id}/`}>{data.title}</a></Heading>
           <p>{data.description}</p>
@@ -28,7 +30,8 @@ const { posts, heading: Heading = 'h2' } = Astro.props;
 
 <style>
   .post-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: 1rem; margin: 0; padding: 0; list-style: none; }
-  .post-card { position: relative; height: 100%; padding: clamp(1rem, 3vw, 1.5rem); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow-wrap: anywhere; }
+  .post-card { --card-padding: clamp(1rem, 3vw, 1.5rem); position: relative; height: 100%; padding: var(--card-padding); border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow-wrap: anywhere; }
+  .post-cover { overflow: hidden; margin: calc(-1 * var(--card-padding)) calc(-1 * var(--card-padding)) 1rem; border-bottom: 1px solid var(--line); border-radius: 11px 11px 0 0; }
   .post-card:is(:hover, :focus-within) { border-color: var(--accent); }
   .post-card :is(h2, h3) { margin-top: .65rem; font-size: clamp(1.25rem, 2.5vw, 1.5rem); line-height: 1.2; }
   .post-card a::after { position: absolute; inset: 0; content: ''; border-radius: 12px; }

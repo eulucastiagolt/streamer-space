@@ -2,6 +2,8 @@
 title: Conecte um jogo aos eventos da sua live
 description: Use a API de Eventos para testar como um jogo ou widget pode reagir ao chat, a curtidas e a presentes.
 publishedAt: 2026-12-04
+cover: guia/imagens/simulacao.png
+audio: blog/audio/conecte-um-jogo-aos-eventos-da-live.mp3
 ---
 
 A API de Eventos permite que um jogo, aplicativo ou widget receba eventos do Streamer Space por WebSocket. Você pode testar uma integração no mesmo computador antes de usá-la em uma transmissão.

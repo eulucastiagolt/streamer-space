@@ -1,0 +1,14 @@
+---
+interface Props {
+  cover: string;
+  eager?: boolean;
+}
+
+const { cover, eager = false } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+<img src={`${base}/${cover}`} alt="" width="1170" height="790" loading={eager ? 'eager' : 'lazy'} decoding="async" />
+
+<style>
+  img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; object-position: center 36%; }
+</style>

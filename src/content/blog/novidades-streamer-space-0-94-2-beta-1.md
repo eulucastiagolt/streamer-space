@@ -2,6 +2,8 @@
 title: O que mudou no Streamer Space até a versão 0.94.2 beta 1
 description: Veja como funciona a nova janela do YouTube Music e confira as melhorias no TikTok, nos pontos e no painel da live.
 publishedAt: 2026-12-05
+cover: guia/imagens/painel-da-live.png
+audio: blog/audio/novidades-streamer-space-0-94-2-beta-1.mp3
 ---
 
 Na **0.94.2 beta 1**, a fila e os pedidos manuais ficam na própria janela do YouTube Music. A versão também permite baixar imagens de presentes do TikTok e melhora a navegação pela galeria e pelo histórico de pontos.

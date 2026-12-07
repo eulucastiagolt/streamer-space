@@ -2,6 +2,8 @@
 title: Como adicionar overlays ao OBS
 description: Copie a URL de um widget ou cena do Streamer Space, adicione a fonte de navegador e confira o resultado antes da live.
 publishedAt: 2026-12-04
+cover: guia/imagens/widgets-obs.png
+audio: blog/audio/overlays-do-streamer-space-no-obs.mp3
 ---
 
 Você pode colocar um widget em uma cena do OBS ou montar várias camadas no Streamer Space e inserir o conjunto como uma única fonte.

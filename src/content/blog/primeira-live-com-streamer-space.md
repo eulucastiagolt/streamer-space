@@ -2,6 +2,8 @@
 title: Prepare sua primeira live com o Streamer Space
 description: Instale o aplicativo, teste interações sem estar ao vivo e conecte sua transmissão do TikTok.
 publishedAt: 2026-12-04
+cover: guia/imagens/simulacao.png
+audio: blog/audio/primeira-live-com-streamer-space.mp3
 ---
 
 Antes de abrir a live, use os eventos simulados do Streamer Space para conferir os alertas, as automações e os overlays que você preparou.
