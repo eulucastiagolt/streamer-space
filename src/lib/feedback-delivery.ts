@@ -1,4 +1,3 @@
-import { Buffer } from 'node:buffer';
 import type { APIContext } from 'astro';
 import { WEBHOOK_DISCORD } from 'astro:env/server';
 import { z } from 'astro/zod';
@@ -21,20 +20,20 @@ const feedbackSchema = z.object({
   log: z.string().optional(),
 });
 
-const diagnosticSchema = feedbackSchema.extend({
+export const diagnosticSchema = feedbackSchema.extend({
   category: z.literal('bug'),
   subject: z.string().trim().min(3).max(100),
   version: z.string().trim().min(1).max(40),
   system: z.string().trim().min(1).max(80),
   area: z.string().trim().min(1).max(80),
   log: z.string().max(256 * 1024)
-    .refine(log => Boolean(log.trim()) && Buffer.byteLength(log) <= 256 * 1024),
+    .refine(log => Boolean(log.trim()) && new TextEncoder().encode(log).byteLength <= 256 * 1024),
   details: z.string().trim().max(600).optional(),
   screenshot: z.string().min(1).max(maxScreenshotEncoded).nullish(),
   screenshots: z.array(z.string().min(1).max(maxScreenshotEncoded)).max(maxScreenshots).optional(),
 });
 
-const maxDiagnosticBodyBytes = 5 * 1024 * 1024;
+export const maxDiagnosticBodyBytes = 5 * 1024 * 1024;
 const windowMs = 60_000;
 const limits = new Map<string, { count: number; expiresAt: number }>();
 let nextCleanup = 0;
@@ -59,7 +58,7 @@ function canSubmit(address: string) {
   return true;
 }
 
-async function readBody(request: Request, maxBytes: number): Promise<string | null> {
+export async function readBody(request: Request, maxBytes: number): Promise<string | null> {
   if (Number(request.headers.get('content-length')) > maxBytes) return null;
   const reader = request.body?.getReader();
   if (!reader) return '';
@@ -84,8 +83,8 @@ async function readBody(request: Request, maxBytes: number): Promise<string | nu
   }
 }
 
-function error(message: string, status: number) {
-  return Response.json({ message }, { status });
+export function error(message: string, status: number, headers?: HeadersInit) {
+  return Response.json({ message }, { status, headers });
 }
 
 async function publishFeatureRequest(message: string) {
@@ -109,7 +108,7 @@ async function publishFeatureRequest(message: string) {
 
 function screenshotFile(encoded: string, index: number) {
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(encoded) || encoded.length % 4) return null;
-  const bytes = Uint8Array.from(Buffer.from(encoded, 'base64'));
+  const bytes = Uint8Array.from(atob(encoded), byte => byte.charCodeAt(0));
   if (bytes.length > maxScreenshotBytes) return null;
   const png = [137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => bytes[index] === byte);
   const jpg = bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255
@@ -119,12 +118,67 @@ function screenshotFile(encoded: string, index: number) {
   return null;
 }
 
-export async function deliverFeedback({ request, clientAddress }: APIContext, diagnostic = false) {
+export function feedbackRequestError(request: Request) {
   const site = request.headers.get('sec-fetch-site');
   if (site === 'cross-site' || site === 'same-site') return error('Origem inválida.', 403);
   if (request.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/json') {
     return error('Formato de envio inválido.', 415);
   }
+}
+
+export function diagnosticScreenshots(screenshots: string[]) {
+  const files: File[] = [];
+  let screenshotsBytes = 0;
+  for (const [index, encoded] of screenshots.entries()) {
+    const image = screenshotFile(encoded, index + 1);
+    if (!image) return error('Cada captura deve ser PNG ou JPEG e ter até 2 MiB.', 400);
+    screenshotsBytes += image.size;
+    if (screenshotsBytes > maxScreenshotsBytes) return error('As capturas podem somar até 3 MiB.', 413);
+    files.push(image);
+  }
+  return files;
+}
+
+export function feedbackFields(data: z.infer<typeof feedbackSchema> & { area?: string; details?: string }, subject: string) {
+  const { category, message, version, system, steps, expected, area, details } = data;
+
+  const fields: { name: string; value: string; inline?: boolean }[] = [
+    { name: 'Assunto', value: subject },
+    { name: 'Mensagem', value: message },
+  ];
+  if (version) fields.push({ name: 'Versão do app', value: version, inline: true });
+  if (system) fields.push({ name: 'Sistema', value: system, inline: true });
+  if (category === 'bug' && steps) fields.push({ name: 'Passos para reproduzir', value: steps });
+  if (category === 'bug' && expected) fields.push({ name: 'Resultado esperado', value: expected });
+  if (area) fields.push({ name: 'Área do aplicativo', value: area, inline: true });
+  if (details) fields.push({ name: 'Detalhes do usuário', value: details });
+  return fields;
+}
+
+export function sendDiscordFeedback(webhook: string | URL, title: string, fields: ReturnType<typeof feedbackFields>, files: File[]) {
+  const payload = JSON.stringify({
+    allowed_mentions: { parse: [] },
+    embeds: [{ title, color: 0xff843c, fields }],
+    ...(files.length ? { attachments: files.map(({ name }, id) => ({ id, filename: name })) } : {}),
+  });
+  const multipart = new FormData();
+  if (files.length) {
+    multipart.set('payload_json', payload);
+    files.forEach((file, index) => multipart.set(`files[${index}]`, file));
+  }
+
+  return fetch(webhook, {
+    method: 'POST',
+    headers: files.length ? undefined : { 'Content-Type': 'application/json' },
+    body: files.length ? multipart : payload,
+    redirect: 'error',
+    signal: AbortSignal.timeout(8000),
+  }).catch(() => undefined);
+}
+
+export async function deliverFeedback({ request, clientAddress }: APIContext, diagnostic = false) {
+  const requestError = feedbackRequestError(request);
+  if (requestError) return requestError;
   if (!canSubmit(clientAddress)) return error('Muitos envios em pouco tempo. Aguarde um minuto e tente novamente.', 429);
 
   let input: unknown;
@@ -138,66 +192,31 @@ export async function deliverFeedback({ request, clientAddress }: APIContext, di
     return error('Formato de envio inválido.', 400);
   }
 
-  const result = (diagnostic ? diagnosticSchema : feedbackSchema).safeParse(input);
+  const diagnosticResult = diagnostic ? diagnosticSchema.safeParse(input) : undefined;
+  const result = diagnosticResult ?? feedbackSchema.safeParse(input);
   if (!result.success) return error('Confira os campos e o tamanho dos anexos.', 400);
 
-  const { category, subject, message, version, system, steps, expected, website, log } = result.data;
+  const { category, subject, message, website, log } = result.data;
   if (website) return Response.json({ ok: true });
   const messageSubject = diagnostic || category === 'other' ? subject : feedbackCategories[category].label;
   if (!messageSubject || messageSubject.length < 3) return error('Digite pelo menos 3 caracteres no assunto.', 400);
 
-  const report = 'area' in result.data ? result.data : undefined;
+  const report = diagnosticResult?.data;
+  const images = diagnosticScreenshots(report?.screenshots ?? (report?.screenshot ? [report.screenshot] : []));
+  if (images instanceof Response) return images;
   const files: File[] = [];
   if (log?.trim()) {
-    const file = new File([log], diagnostic ? 'diagnostico-streamer-space.txt' : 'streamer-space.log.txt', {
+    files.push(new File([log], diagnostic ? 'diagnostico-streamer-space.txt' : 'streamer-space.log.txt', {
       type: 'text/plain;charset=utf-8',
-    });
-    files.push(file);
+    }));
   }
-  const screenshots = report?.screenshots ?? (report?.screenshot ? [report.screenshot] : []);
-  let screenshotsBytes = 0;
-  for (const [index, encoded] of screenshots.entries()) {
-    const image = screenshotFile(encoded, index + 1);
-    if (!image) return error('Cada captura deve ser PNG ou JPEG e ter até 2 MiB.', 400);
-    screenshotsBytes += image.size;
-    if (screenshotsBytes > maxScreenshotsBytes) return error('As capturas podem somar até 3 MiB.', 413);
-    files.push(image);
-  }
+  files.push(...images);
 
   if (!WEBHOOK_DISCORD) return error('O envio de feedback está temporariamente indisponível.', 503);
 
-  const fields: { name: string; value: string; inline?: boolean }[] = [
-    { name: 'Assunto', value: messageSubject },
-    { name: 'Mensagem', value: message },
-  ];
-  if (version) fields.push({ name: 'Versão do app', value: version, inline: true });
-  if (system) fields.push({ name: 'Sistema', value: system, inline: true });
-  if (category === 'bug' && steps) fields.push({ name: 'Passos para reproduzir', value: steps });
-  if (category === 'bug' && expected) fields.push({ name: 'Resultado esperado', value: expected });
-  if (report) fields.push({ name: 'Área do aplicativo', value: report.area, inline: true });
-  if (report?.details) fields.push({ name: 'Detalhes do usuário', value: report.details });
-
-  const payload = JSON.stringify({
-    allowed_mentions: { parse: [] },
-    embeds: [{ title: diagnostic ? 'Diagnóstico · Streamer Space' : 'Feedback · Streamer Space', color: 0xff843c, fields }],
-    ...(files.length ? { attachments: files.map(({ name }, id) => ({ id, filename: name })) } : {}),
-  });
-  const multipart = new FormData();
-  if (files.length) {
-    multipart.set('payload_json', payload);
-    files.forEach((file, index) => multipart.set(`files[${index}]`, file));
-  }
-
-  const discordDelivery = fetch(WEBHOOK_DISCORD, {
-    method: 'POST',
-    headers: files.length ? undefined : { 'Content-Type': 'application/json' },
-    body: files.length ? multipart : payload,
-    redirect: 'error',
-    signal: AbortSignal.timeout(8000),
-  }).then(response => response.ok, () => false);
-
   const [discordDelivered, published] = await Promise.all([
-    discordDelivery,
+    sendDiscordFeedback(WEBHOOK_DISCORD, diagnostic ? 'Diagnóstico · Streamer Space' : 'Feedback · Streamer Space',
+      feedbackFields(report ?? result.data, messageSubject), files).then(response => response?.ok),
     category === 'feature' ? publishFeatureRequest(message) : undefined,
   ]);
 
