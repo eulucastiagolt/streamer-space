@@ -7,11 +7,18 @@ interface Props {
   title: string;
   description: string;
   documentation?: boolean;
+  shareImage?: string;
+  shareImageAlt?: string;
+  shareType?: 'website' | 'article';
 }
 
-const { title, description, documentation = false } = Astro.props;
+const { title, description, documentation = false, shareImage, shareImageAlt, shareType = 'website' } = Astro.props;
 const home = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
 const logo = `${home}streamer-space.png`;
+const siteUrl = Astro.site ?? Astro.url;
+const canonicalUrl = new URL(Astro.url.pathname, siteUrl);
+const imageUrl = new URL(shareImage || logo, new URL(home, siteUrl));
+const imageAlt = shareImage ? (shareImageAlt || title) : 'Logo do Streamer Space';
 const docs = `${home}documentacao/api-de-eventos/`;
 const blog = `${home}blog/`;
 const currentPath = `${Astro.url.pathname.replace(/\/$/, '')}/`;
@@ -32,6 +39,20 @@ const navigation = [
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#101013" />
     <meta name="description" content={description} />
+    <link rel="canonical" href={canonicalUrl.href} />
+    <meta property="og:site_name" content="Streamer Space" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:type" content={shareType} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl.href} />
+    <meta property="og:image" content={imageUrl.href} />
+    <meta property="og:image:alt" content={imageAlt} />
+    <meta name="twitter:card" content={shareImage ? 'summary_large_image' : 'summary'} />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={imageUrl.href} />
+    <meta name="twitter:image:alt" content={imageAlt} />
     <link rel="icon" href={logo} type="image/png" />
     <title>{title}</title>
   </head>

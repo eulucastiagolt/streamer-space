@@ -20,7 +20,7 @@ const { post } = Astro.props;
 const { title, description, publishedAt, cover, audio } = post.data;
 const { Content } = await render(post);
 ---
-<SiteLayout title={`${title} | Blog do Streamer Space`} description={description}>
+<SiteLayout title={`${title} | Blog do Streamer Space`} description={description} shareImage={cover} shareImageAlt={title} shareType="article">
   <article class="shell blog-post">
     <a class="back-link" href={blogUrl}><span aria-hidden="true">←</span> Voltar ao blog</a>
     <header>

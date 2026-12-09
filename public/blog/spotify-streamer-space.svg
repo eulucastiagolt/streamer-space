@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="title desc">
+<title id="title">Spotify no Streamer Space</title>
+<desc id="desc">Capa editorial sobre a integração em desenvolvimento, com o ícone do Streamer Space e uma onda de áudio ilustrativa.</desc>
+<defs>
+ <linearGradient id="base" x2="1" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#111218"/><stop offset="1" stop-color="#141c22"/></linearGradient>
+ <radialGradient id="halo"><stop stop-color="#46cda9" stop-opacity=".2"/><stop offset="1" stop-color="#46cda9" stop-opacity="0"/></radialGradient>
+ <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M48 0H0V48" fill="none" stroke="#b8cacc" stroke-opacity=".07"/></pattern>
+</defs>
+<rect width="1280" height="720" fill="url(#base)"/>
+<rect width="1280" height="720" fill="url(#grid)"/>
+<ellipse cx="1040" cy="345" rx="390" ry="350" fill="url(#halo)"/>
+<path d="M105 136h66" stroke="#ff843c" stroke-width="4" stroke-linecap="round"/>
+<path d="M193 136h982M105 584h1070" stroke="#344048" stroke-width="1"/>
+<g font-family="DejaVu Sans, sans-serif">
+ <image x="103" y="176" width="52" height="52" href="data:image/png;base64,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"/>
+ <text x="173" y="210" fill="#f5f5f6" font-size="26" font-weight="700">Streamer Space</text>
+ <text x="102" y="343" fill="#faf9f8" font-size="106" font-weight="700" letter-spacing="-4">Spotify</text>
+ <text x="105" y="416" fill="#f3f0eb" font-size="50" font-weight="600" letter-spacing="-1">nos pedidos de música</text>
+ <rect x="105" y="478" width="295" height="51" rx="25.5" fill="#271e1c" stroke="#a75c35"/>
+ <circle cx="133" cy="503.5" r="5" fill="#ff843c"/>
+ <text x="151" y="510" fill="#ffc9a8" font-size="18" font-weight="700" letter-spacing="1">EM DESENVOLVIMENTO</text>
+ <rect x="722" y="187" width="453" height="342" rx="29" fill="#151e24" stroke="#42645f" stroke-width="2"/>
+ <circle cx="760" cy="226" r="5" fill="#ff843c"/><circle cx="779" cy="226" r="5" fill="#52625f"/><circle cx="798" cy="226" r="5" fill="#52625f"/>
+ <path d="M745 249h407M745 450h407" stroke="#34434a" stroke-width="1"/>
+ <path d="M755 349h387" stroke="#546960" stroke-width="1" opacity=".5"/>
+ <rect x="772" y="335.5" width="8" height="27" rx="4" fill="#ff843c" opacity="0.34"/><rect x="792" y="323.5" width="8" height="51" rx="4" fill="#ff843c" opacity="0.34"/><rect x="812" y="311" width="8" height="76" rx="4" fill="#ff843c" opacity="0.88"/><rect x="832" y="328" width="8" height="42" rx="4" fill="#ff843c" opacity="0.88"/><rect x="852" y="297" width="8" height="104" rx="4" fill="#ff843c" opacity="0.88"/><rect x="872" y="278" width="8" height="142" rx="4" fill="#ff843c" opacity="0.88"/><rect x="892" y="304" width="8" height="90" rx="4" fill="#ff843c" opacity="0.88"/><rect x="912" y="321" width="8" height="56" rx="4" fill="#ff843c" opacity="0.88"/><rect x="932" y="291" width="8" height="116" rx="4" fill="#70e0c0" opacity="0.88"/><rect x="952" y="269" width="8" height="160" rx="4" fill="#70e0c0" opacity="0.88"/><rect x="972" y="299" width="8" height="100" rx="4" fill="#70e0c0" opacity="0.88"/><rect x="992" y="315" width="8" height="68" rx="4" fill="#70e0c0" opacity="0.88"/><rect x="1012" y="288.5" width="8" height="121" rx="4" fill="#70e0c0" opacity="0.88"/><rect x="1032" y="309" width="8" height="80" rx="4" fill="#70e0c0" opacity="0.88"/><rect x="1052" y="325" width="8" height="48" rx="4" fill="#70e0c0" opacity="0.88"/><rect x="1072" y="305.5" width="8" height="87" rx="4" fill="#70e0c0" opacity="0.88"/><rect x="1092" y="322.5" width="8" height="53" rx="4" fill="#70e0c0" opacity="0.34"/><rect x="1112" y="334.5" width="8" height="29" rx="4" fill="#70e0c0" opacity="0.34"/>
+ <circle cx="776" cy="488" r="20" fill="#223832"/>
+ <path d="M771 480l13 8-13 8z" fill="#a4e9d4"/>
+ <rect x="815" y="484" width="311" height="7" rx="3.5" fill="#33494a"/><rect x="815" y="484" width="169" height="7" rx="3.5" fill="#70e0c0"/>
+ <circle cx="984" cy="487.5" r="6" fill="#a4e9d4"/>
+</g>
+</svg>

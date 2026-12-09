@@ -9,11 +9,13 @@ interface Props {
   intro?: string;
   sections: readonly { id: string; label: string }[];
   eventApi?: boolean;
+  shareImage?: string;
+  shareImageAlt?: string;
 }
 
-const { title, description, intro = description, sections, eventApi = false } = Astro.props;
+const { title, description, intro = description, sections, eventApi = false, shareImage, shareImageAlt } = Astro.props;
 ---
-<SiteLayout title={`${title} · Documentação do Streamer Space`} description={description} documentation={eventApi}>
+<SiteLayout title={`${title} · Documentação do Streamer Space`} description={description} documentation={eventApi} shareImage={shareImage} shareImageAlt={shareImageAlt}>
   <header class="docs-hero">
     <div class="shell">
       <p class="eyebrow"><Icon name={eventApi ? 'terminal' : 'monitor'} size={18} /> DOCUMENTAÇÃO</p>

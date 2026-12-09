@@ -4,6 +4,7 @@ import react from '@astrojs/react';
 import { defineConfig, envField } from 'astro/config';
 
 export default defineConfig({
+  site: 'https://streamerspace.com.br',
   adapter: process.env.NETLIFY === 'true' ? netlify() : node({ mode: 'standalone' }),
   integrations: [react()],
   env: {

@@ -10,7 +10,7 @@ const description = 'Guias para configurar overlays, automatizar interações e 
 const posts = await getPublishedPosts();
 const featuredPosts = posts.slice(0, 3);
 ---
-<SiteLayout title="Blog | Streamer Space" description={description}>
+<SiteLayout title="Blog | Streamer Space" description={description} shareImage={featuredPosts[0]?.data.cover} shareImageAlt={featuredPosts[0]?.data.title}>
   <section class="hero" aria-labelledby="blog-title">
     <div class="shell hero-inner blog-hero">
       <div class="blog-copy">
