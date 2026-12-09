@@ -3,6 +3,7 @@ title: "Spotify no Streamer Space: integração em desenvolvimento"
 description: Estamos trabalhando para incluir o Spotify entre as opções de reprodução dos pedidos de música da sua live.
 publishedAt: 2026-12-09
 cover: blog/spotify-streamer-space.png
+audio: blog/audio/spotify-no-streamer-space-em-desenvolvimento.mp3
 ---
 
 Se você já deixa o Spotify aberto durante a live, estamos trabalhando para que ele seja uma das opções de reprodução dos pedidos de música no Streamer Space. O YouTube Music continua como opção.
