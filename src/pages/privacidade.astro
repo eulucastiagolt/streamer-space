@@ -33,6 +33,19 @@ const home = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
     <p>Programas conectados à API de Eventos local podem receber dados da live em tempo real. Webhooks configurados pelo criador podem enviar eventos a endereços externos escolhidos por ele. Os serviços que recebem esses dados têm práticas próprias de tratamento.</p>
   </section>
 
+  <section id="youtube">
+    <h2>Captura direta de chats públicos do YouTube</h2>
+    <p>Quando você ativa a captura direta para uma live pública do YouTube, o Streamer Space Desktop consulta a YouTube Data API v3, parte dos Serviços de API do YouTube. O aplicativo usa uma chave de API para fazer essas consultas ao Google sem solicitar acesso à sua Conta do Google.</p>
+    <p>O aplicativo consulta o título da live, o nome do canal, os identificadores do vídeo e do chat e a contagem de espectadores simultâneos, quando disponível. Do chat, recebe o texto, o identificador e o horário das mensagens, avisos de exclusão e dados públicos dos autores, como o identificador do canal, o nome de exibição, a foto de perfil e a indicação de proprietário, moderador ou membro. Quando o YouTube disponibiliza eventos de monetização, o aplicativo pode receber avisos de Super Chat, Super Stickers e assinaturas do canal, inclusive assinaturas presenteadas, além dos comentários públicos e valores exibidos nesses eventos, quando informados.</p>
+    <p>O aplicativo usa esses dados para mostrar a atividade da live no Multichat, executar as automações e os comandos habilitados e alimentar os overlays configurados. Os dados são processados no computador do criador. Conforme a configuração, os overlays podem exibir mensagens e dados públicos dos autores para o público da transmissão. Automações com webhooks podem enviar dados dos eventos para os endereços escolhidos pelo criador, e programas conectados à API de Eventos local podem receber eventos em tempo real. Quando uma mensagem é usada como pedido de música, o serviço de música configurado pode receber o texto da busca.</p>
+    <p>As consultas à API e o carregamento de imagens de perfil podem enviar ao Google dados técnicos da conexão, como o endereço IP. Consulte a <a href="https://policies.google.com/privacy?hl=pt-BR">Política de Privacidade do Google</a> para entender como o Google trata esses dados.</p>
+
+    <h3>O que fica armazenado no desktop</h3>
+    <p>O histórico recente do Multichat mantém em memória até 100 mensagens e 50 eventos recentes de atividade, em limites compartilhados entre as plataformas. O aplicativo remove as entradas mais antigas conforme chegam novas. Uma mensagem em destaque pode ficar em memória pelo tempo configurado ou até ser retirada quando o destaque é sem duração. Encerrar a captura interrompe as consultas e retira a contagem de audiência da fonte, mas as mensagens recentes podem continuar visíveis até serem substituídas, removidas ou até o aplicativo ser encerrado.</p>
+    <p>O aplicativo salva localmente o endereço da live e as preferências da fonte até você removê-la. Quando o sistema de pontos está habilitado, ele pode manter no banco local o identificador do autor, o nome de exibição e os registros de saldo e transações. Certos comandos também usam o identificador da mensagem para evitar operações duplicadas. Pedidos de música podem gravar no computador o identificador de quem pediu, o texto usado na busca e os dados do pedido, na fila e no histórico. O aplicativo não aplica prazo automático de expiração aos registros de pontos nem um prazo fixo em dias aos pedidos de música.</p>
+    <p>Você pode parar a captura ou remover a fonte pelo Multichat. Para solicitar a exclusão de dados mantidos pelo Streamer Space ou tirar dúvidas sobre essa integração, use o <a href="#seus-direitos">canal de privacidade</a> abaixo. A exclusão de uma cópia local não exclui os dados mantidos pelo YouTube.</p>
+  </section>
+
   <section>
     <h2>Bases legais</h2>
     <ul>
