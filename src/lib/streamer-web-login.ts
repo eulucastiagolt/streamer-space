@@ -89,7 +89,7 @@ export const callback: APIRoute = async context => {
       id: access.id, name: identity.name,
       expiresAt,
     } satisfies Account, { ttl: Math.max(1, Math.ceil((expiresAt - Date.now()) / 1000)) });
-    return go(accountPath);
+    return go(accountPath + '?sessao=iniciada');
   } catch {
     return go(accountPath + '?erro=indisponivel');
   }

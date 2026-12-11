@@ -275,7 +275,7 @@ test('fontes Kick por conta pelo adaptador Netlify', { timeout: 15000 }, async t
   assert.equal(missingSession.headers.get('location'), '/conta/?erro=login');
   const callbackPath = '/api/auth/callback?code=fake&state=' + state;
   const callback = await web(callbackPath, { headers: { Cookie: firstCookie } });
-  assert.equal(callback.headers.get('location'), '/conta/');
+  assert.equal(callback.headers.get('location'), '/conta/?sessao=iniciada');
   const authenticatedCookie = sessionCookie(callback);
   assert.notEqual(authenticatedCookie, firstCookie);
   const accountPage = await web('/conta/', { headers: { Cookie: authenticatedCookie } });
