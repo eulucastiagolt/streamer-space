@@ -1,15 +1,15 @@
-import { createHash, createPublicKey, timingSafeEqual, verify, type KeyObject } from 'node:crypto';
-import { getStore, type Store } from '@netlify/blobs';
+import { createPublicKey, verify, type KeyObject } from 'node:crypto';
+import { kickChatEvent } from './kick-provider';
+import { kickDeliveryAccess, kickDeliveryStatus, kickRegistry, kickStore } from './kick-sources';
 
-const eventType = 'chat.message.sent';
 const eventIdPattern = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/;
-const tokenPattern = /^[a-f0-9]{64}$/;
 const timestampPattern = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 const replayWindow = 5 * 60_000;
 const futureSkew = 30_000;
 const messageLifetime = 2 * 60_000;
 const maxBodySize = 64 * 1024;
-const maxRecentIds = 1000;
+const maxRecentIds = 5000;
+const maxMessages = 250;
 const batchSize = 50;
 const keyLifetime = 5 * 60_000;
 const keyRefreshInterval = 30_000;
@@ -17,7 +17,7 @@ const keyRefreshInterval = 30_000;
 type Message = { id: string; author: string; body: string };
 type Delivery = { eventId: string; sentAt: number; receivedAt: number; sequence: number; message?: Message };
 type Inbox = { sequence: number; deliveries: Delivery[] };
-type InboxStore = Pick<Store, 'getWithMetadata' | 'setJSON'>;
+type InboxStore = Pick<ReturnType<typeof kickStore>, 'getWithMetadata' | 'setJSON'>;
 
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -31,38 +31,13 @@ function channelId(value: unknown) {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? String(value) : '';
 }
 
-function digest(token: string) {
-  return createHash('sha256').update(token).digest();
-}
-
-function configuredChannels() {
-  const raw = process.env.KICK_CHAT_CHANNELS;
-  if (!raw) return new Map<string, Buffer>();
-  const channels = new Map<string, Buffer>();
-  const usedHashes = new Set<string>();
-  const data = JSON.parse(raw) as unknown;
-  if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Configuração de canais Kick inválida');
-  for (const [id, hash] of Object.entries(data)) {
-    if (channelId(Number(id)) !== id || typeof hash !== 'string' || !tokenPattern.test(hash) || usedHashes.has(hash)) {
-      throw new Error('Configuração de canais Kick inválida');
-    }
-    channels.set(id, Buffer.from(hash, 'hex'));
-    usedHashes.add(hash);
-  }
-  return channels;
-}
-
-function inboxStore(): InboxStore {
-  return getStore({
-    name: 'kick-chat',
-    consistency: 'strong',
-    fetch: (input, options) => fetch(input, { ...options, signal: AbortSignal.timeout(2000) }),
-  });
-}
-
-function response(status: number, payload?: unknown) {
+export function kickResponse(status: number, payload?: unknown) {
   const headers = { 'Cache-Control': 'private, no-store' };
   return payload === undefined ? new Response(null, { status, headers }) : Response.json(payload, { status, headers });
+}
+
+export function kickError(status: number, code: string) {
+  return kickResponse(status, { error: { code } });
 }
 
 function kickPublicKey() {
@@ -88,8 +63,8 @@ function kickPublicKey() {
   };
 }
 
-async function rawBody(request: Request) {
-  if (!request.body || Number(request.headers.get('content-length')) > maxBodySize) return null;
+export async function rawKickBody(request: Request, limit = maxBodySize) {
+  if (!request.body || Number(request.headers.get('content-length')) > limit) return null;
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let bytes = 0;
@@ -98,7 +73,7 @@ async function rawBody(request: Request) {
       const { done, value } = await reader.read();
       if (done) return Buffer.concat(chunks, bytes);
       bytes += value.byteLength;
-      if (bytes > maxBodySize) {
+      if (bytes > limit) {
         void reader.cancel().catch(() => {});
         return null;
       }
@@ -112,8 +87,11 @@ async function rawBody(request: Request) {
 function activeInbox(inbox: Inbox, now: number): Inbox {
   return {
     sequence: inbox.sequence,
-    deliveries: inbox.deliveries.filter(delivery => delivery.sentAt >= now - replayWindow).map(delivery =>
-      delivery.message && delivery.receivedAt <= now - messageLifetime ? { ...delivery, message: undefined } : delivery),
+    deliveries: inbox.deliveries.flatMap(delivery => {
+      if (delivery.message && delivery.receivedAt > now - messageLifetime &&
+        delivery.sequence > inbox.sequence - maxMessages) return [delivery];
+      return delivery.sentAt >= now - replayWindow ? [{ ...delivery, message: undefined }] : [];
+    }),
   };
 }
 
@@ -134,32 +112,34 @@ async function append(store: InboxStore, id: string, eventId: string, sentAt: nu
   throw new Error('Caixa de entrada do Kick concorrida');
 }
 
-export function createKickChat(store = inboxStore, publicKey = kickPublicKey()) {
+function createKickChat(publicKey = kickPublicKey()) {
   return {
     async receive(request: Request) {
       const eventId = request.headers.get('kick-event-message-id') ?? '';
       const timestamp = request.headers.get('kick-event-message-timestamp') ?? '';
       const signature = request.headers.get('kick-event-signature') ?? '';
       if (!eventIdPattern.test(eventId) || !timestampPattern.test(timestamp) || signature.length > 1024 ||
-        !/^[A-Za-z0-9+/]+={0,2}$/.test(signature)) return response(401);
+        !/^[A-Za-z0-9+/]+={0,2}$/.test(signature)) return kickResponse(401);
       const sentAt = Date.parse(timestamp);
-      if (!Number.isFinite(sentAt) || sentAt > Date.now() + futureSkew) return response(401);
+      if (!Number.isFinite(sentAt) || sentAt > Date.now() + futureSkew) return kickResponse(401);
 
       try {
-        const body = await rawBody(request);
-        if (!body) return response(413);
+        const body = await rawKickBody(request);
+        if (!body) return kickResponse(413);
         const signed = Buffer.concat([Buffer.from(eventId + '.' + timestamp + '.'), body]);
         const decoded = Buffer.from(signature, 'base64');
         if (!verify('sha256', signed, await publicKey(), decoded) &&
-          !verify('sha256', signed, await publicKey(true), decoded)) return response(401);
-        if (sentAt < Date.now() - replayWindow || request.headers.get('kick-event-type') !== eventType ||
-          request.headers.get('kick-event-version') !== '1') return response(204);
+          !verify('sha256', signed, await publicKey(true), decoded)) return kickResponse(401);
+        if (sentAt < Date.now() - replayWindow || request.headers.get('kick-event-type') !== kickChatEvent ||
+          request.headers.get('kick-event-version') !== '1') return kickResponse(204);
+        const subscription = request.headers.get('kick-event-subscription-id') ?? '';
+        if (!eventIdPattern.test(subscription)) return kickResponse(400);
 
         let payload: Record<string, unknown>;
         try {
           payload = record(JSON.parse(body.toString('utf8')));
         } catch {
-          return response(400);
+          return kickResponse(400);
         }
         const channel = channelId(record(payload.broadcaster).user_id);
         const sender = record(payload.sender);
@@ -168,37 +148,44 @@ export function createKickChat(store = inboxStore, publicKey = kickPublicKey()) 
           author: sender.is_anonymous === true ? 'Anônimo' : text(sender.username, 140),
           body: text(payload.content, 2000),
         };
-        if (!channel || !message.id || !message.author || !message.body) return response(400);
-        const channels = configuredChannels();
-        if (!channels.size) return response(503);
-        if (channels.has(channel)) await append(store(), channel, eventId, sentAt, message);
-        return response(204);
+        if (!channel || !message.id || !message.author || !message.body) return kickResponse(400);
+        const status = kickDeliveryStatus((await kickRegistry())[channel], subscription);
+        if (status === 'pending') return kickResponse(503);
+        if (status === 'accepted') {
+          await append(kickStore(), channel, eventId, sentAt, message);
+        }
+        return kickResponse(204);
       } catch {
-        return response(503);
+        return kickResponse(503);
       }
     },
 
-    async poll(request: Request, channel: string) {
-      const token = /^Bearer ([a-f0-9]{64})$/i.exec(request.headers.get('authorization') ?? '')?.[1];
-      if (!token) return response(401);
-      const after = new URL(request.url).searchParams.get('after');
-      const cursor = Number(after);
-      if (after !== null && (!/^\d+$/.test(after) || !Number.isSafeInteger(cursor))) return response(400);
-      try {
-        const hash = configuredChannels().get(channel);
-        if (!hash || !timingSafeEqual(hash, digest(token))) return response(403);
-        const entry = await store().getWithMetadata(channel, { type: 'json' });
-        const inbox = activeInbox(entry?.data ?? { sequence: 0, deliveries: [] }, Date.now());
-        if (cursor > inbox.sequence) return response(409);
-        const deliveries = inbox.deliveries.filter(delivery => delivery.sequence > cursor && delivery.message);
-        const batch = deliveries.slice(0, batchSize);
-        return response(200, {
-          cursor: deliveries.length > batchSize ? batch.at(-1)!.sequence : inbox.sequence,
-          events: batch.map(delivery => ({ eventId: delivery.eventId, ...delivery.message })),
-        });
-      } catch {
-        return response(503);
-      }
+    async poll(request: Request, channel: string, owner: string) {
+      const access = kickDeliveryAccess((await kickRegistry())[channel], owner);
+      if (access === null) return kickError(404, 'source_not_found');
+      if (!access) return kickError(409, 'source_inactive');
+      const cursor = new URL(request.url).searchParams.get('cursor');
+      const parsed = cursor?.match(/^([0-9a-f-]{36}):(\d{1,16})$/);
+      const sequence = Number(parsed?.[2] ?? 0);
+      if (cursor !== null && (!parsed || !Number.isSafeInteger(sequence))) return kickError(400, 'invalid_cursor');
+      if (parsed && parsed[1] !== access.generation) return kickError(410, 'cursor_expired');
+
+      const entry = await kickStore().getWithMetadata(channel, { type: 'json' });
+      const inbox = activeInbox(entry?.data ?? { sequence: 0, deliveries: [] }, Date.now());
+      const latestAccess = kickDeliveryAccess((await kickRegistry())[channel], owner);
+      if (latestAccess === null) return kickError(404, 'source_not_found');
+      if (!latestAccess || latestAccess.generation !== access.generation) return kickError(409, 'source_inactive');
+      const available = inbox.deliveries.filter(delivery => delivery.message);
+      const floor = (available[0]?.sequence ?? inbox.sequence + 1) - 1;
+      if (parsed && (sequence > inbox.sequence || sequence < floor)) return kickError(410, 'cursor_expired');
+      const deliveries = available.filter(delivery =>
+        delivery.sentAt >= access.since && delivery.receivedAt >= access.since && delivery.sequence > sequence);
+      const batch = deliveries.slice(0, batchSize);
+      const next = deliveries.length > batchSize ? batch.at(-1)!.sequence : inbox.sequence;
+      return kickResponse(200, {
+        cursor: access.generation + ':' + next,
+        events: batch.map(delivery => ({ eventId: delivery.eventId, ...delivery.message })),
+      });
     },
   };
 }

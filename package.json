@@ -16,7 +16,11 @@
     "@netlify/blobs": "11.1.12",
     "astro": "^7.4.14",
     "feedbackland-react": "^2.12.1",
+    "jose": "^6.3.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8"
   }
 }
