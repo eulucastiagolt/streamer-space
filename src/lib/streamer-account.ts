@@ -4,8 +4,16 @@ import { createRemoteJWKSet, errors, jwtVerify } from 'jose';
 let verifier: { issuer: string; audience: string; url: string; keys: ReturnType<typeof createRemoteJWKSet> } | undefined;
 
 export async function streamerAccount(request: Request) {
+  return (await streamerIdentity(request))?.id ?? null;
+}
+
+export async function streamerIdentity(request: Request) {
   const token = /^Bearer ([A-Za-z0-9_.-]{1,8192})$/i.exec(request.headers.get('authorization') ?? '')?.[1];
   if (!token) return null;
+  return verifyStreamerToken(token);
+}
+
+export async function verifyStreamerToken(token: string, login?: { clientId: string; nonce: string }) {
   const issuer = process.env.STREAMER_AUTH_ISSUER?.trim();
   const audience = process.env.STREAMER_AUTH_AUDIENCE?.trim();
   const url = process.env.STREAMER_AUTH_JWKS_URL?.trim();
@@ -17,10 +25,16 @@ export async function streamerAccount(request: Request) {
   }
   try {
     const { payload } = await jwtVerify(token, verifier.keys, {
-      issuer, audience, algorithms: ['RS256', 'ES256'], requiredClaims: ['sub', 'exp'],
+      issuer, audience: login?.clientId ?? audience,
+      algorithms: ['RS256', 'ES256'], requiredClaims: ['sub', 'exp'],
     });
-    if (!payload.sub || payload.sub.length > 255) return null;
-    return createHash('sha256').update(JSON.stringify([issuer, payload.sub])).digest('hex');
+    if (!payload.sub || payload.sub.length > 255 || typeof payload.exp !== 'number' ||
+      (login && (payload.nonce !== login.nonce || (payload.azp !== undefined && payload.azp !== login.clientId)))) return null;
+    return {
+      id: createHash('sha256').update(JSON.stringify([issuer, payload.sub])).digest('hex'),
+      expiresAt: payload.exp * 1000,
+      name: login && typeof payload.name === 'string' ? payload.name.slice(0, 160) : undefined,
+    };
   } catch (error) {
     if (error instanceof errors.JOSEError && [
       'ERR_JWT_EXPIRED', 'ERR_JWT_CLAIM_VALIDATION_FAILED', 'ERR_JWS_SIGNATURE_VERIFICATION_FAILED',
@@ -29,3 +43,5 @@ export async function streamerAccount(request: Request) {
     throw error;
   }
 }
+
+export const freePlan = { id: 'free', name: 'Grátis' } as const;
