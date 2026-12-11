@@ -39,3 +39,15 @@ Os erros retornam `{"error":{"code":"..."}}`. Em falhas transitórias, repita a 
 Configure `STREAMER_AUTH_ISSUER`, `STREAMER_AUTH_AUDIENCE` e `STREAMER_AUTH_JWKS_URL` com os valores do provedor de login. A audiência deve identificar a API do Streamer Space. Use `KICK_CLIENT_ID` e `KICK_CLIENT_SECRET` no ambiente de execução do servidor. Configure no app Kick a entrega de eventos para `https://streamerspace.com.br/api/kick/webhook`.
 
 O cadastro de canais passa pelas rotas autenticadas. A função agendada reprocessa alterações pendentes na Kick após uma falha transitória. Os limites por plano estão fora deste contrato.
+
+## Captura direta
+
+O desktop usa `GET https://streamerspace.com.br/api/v1/integrations/kick/events?channel=gaules` com o mesmo token Bearer de `GET /api/v1/account/me`. Antes da primeira consulta, cadastre e ative a fonte da conta nas operações acima. Se a ativação estiver pendente, consulte o estado da fonte até ficar ativa.
+
+A resposta JSON tem `{ cursor, live, viewerCount, events }` e inclui até 30 eventos por lote, em ordem de recebimento no site, com até 256 KiB no total. Cada evento contém `{ id, type, payload }` e `payload.broadcaster.channel_slug`. O estado da live e a audiência vêm da API oficial da Kick. A audiência pode ser `null`.
+
+A primeira consulta sem cursor acompanha os eventos a partir da posição atual. Em lotes vazios, a consulta aguarda até 25 segundos e devolve um cursor. Guarde o último cursor por conta e canal, inclusive ao renovar o access token. Em `410 cursor_expired`, retome sem cursor. Use o ID do evento para descartar repetições locais. Ao parar, cancele a consulta e desative a fonte com `PUT /api/v1/kick/sources/{id}`.
+
+A rota retorna `401 authentication_required` para sessão inválida, `403 channel_forbidden` quando a conta não tem uma fonte ativa no canal e `404 channel_not_found` para canal inexistente. As respostas incluem `Cache-Control: no-store`.
+
+A inscrição usa `chat.message.sent`, `channel.followed`, `channel.subscription.new`, `channel.subscription.renewal`, `channel.subscription.gifts` e `kicks.gifted`. [Tipos oficiais de eventos](https://github.com/KickEngineering/KickDevDocs/blob/main/events/event-types.md)
