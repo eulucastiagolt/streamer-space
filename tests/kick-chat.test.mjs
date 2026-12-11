@@ -5,7 +5,7 @@ import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 
-test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 30000 }, async t => {
+test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 65000 }, async t => {
   const entries = new Map();
   let version = 0;
   const storage = createServer(async (request, response) => {
@@ -16,6 +16,7 @@ test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 30000 }, 
     if (request.method === 'GET') {
       const entry = entries.get(request.url);
       if (!entry) return response.writeHead(404).end();
+      if (request.headers['if-none-match'] === entry.etag) return response.writeHead(304, { ETag: entry.etag }).end();
       return response.writeHead(200, { ETag: entry.etag }).end(entry.body);
     }
     const chunks = [];
@@ -49,6 +50,8 @@ test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 30000 }, 
   })).toString('base64');
 
   const eventType = 'chat.message.sent';
+  const eventTypes = [eventType, 'channel.followed', 'channel.subscription.new', 'channel.subscription.renewal',
+    'channel.subscription.gifts', 'kicks.gifted'];
   const channels = { alpha: 123, beta: 456 };
   const subscriptions = new Map();
   const creates = [];
@@ -112,36 +115,40 @@ test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 30000 }, 
     assert.equal(options.headers.Authorization, 'Bearer app-token');
     if (url.pathname.endsWith('/channels')) {
       const slug = url.searchParams.get('slug');
-      return Response.json({ data: channels[slug] ? [{ slug, broadcaster_user_id: channels[slug] }] : [] });
+      return Response.json({ data: channels[slug] ? [{ slug, broadcaster_user_id: channels[slug], stream: { is_live: slug === 'alpha', viewer_count: 42 } }] : [] });
     }
     assert.ok(url.pathname.endsWith('/events/subscriptions'));
     if (options.method === 'POST') {
       const body = JSON.parse(options.body);
-      assert.deepEqual(body.events, [{ name: eventType, version: 1 }]);
       assert.equal(body.method, 'webhook');
       const channel = body.broadcaster_user_id;
       if (channel === failChannel) return Response.json({}, { status: 403 });
-      assert.equal(subscriptions.has(channel), false);
-      const id = '01MD3HTP3EGS5MK5B0DEQ' + String(creates.length + 1).padStart(5, '0');
+      const saved = subscriptions.get(channel) ?? new Map();
+      assert.deepEqual(body.events, eventTypes.filter(type => !saved.has(type)).map(name => ({ name, version: 1 })));
+      const data = body.events.map(({ name }, index) => {
+        const id = '01MD3HTP3EGS5MK5B0DEQ' + String(creates.length * 10 + index + 1).padStart(5, '0');
+        saved.set(name, id);
+        return { name, version: 1, subscription_id: id };
+      });
       creates.push(channel);
-      subscriptions.set(channel, id);
-      return Response.json({ data: [{ name: eventType, version: 1, subscription_id: id }] });
+      subscriptions.set(channel, saved);
+      return Response.json({ data });
     }
     if (options.method === 'DELETE') {
       if (failDelete) return Response.json({}, { status: 500 });
-      const id = url.searchParams.get('id');
+      const ids = url.searchParams.getAll('id');
       for (const [channel, current] of subscriptions) {
-        if (current === id) {
+        for (const [type, id] of current) if (ids.includes(id)) current.delete(type);
+        if (!current.size) {
           subscriptions.delete(channel);
           removals.push(channel);
-          return new Response(null, { status: 204 });
         }
       }
-      return new Response(null, { status: 404 });
+      return new Response(null, { status: 204 });
     }
     const channel = Number(url.searchParams.get('broadcaster_user_id'));
-    const id = subscriptions.get(channel);
-    return Response.json({ data: id ? [{ id, broadcaster_user_id: channel, event: eventType, version: 1, method: 'webhook' }] : [] });
+    return Response.json({ data: [...(subscriptions.get(channel) ?? [])].map(([event, id]) =>
+      ({ id, broadcaster_user_id: channel, event, version: 1, method: 'webhook' })) });
   });
 
   const { createHandler } = await import('../.netlify/build/entry.mjs');
@@ -159,11 +166,12 @@ test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 30000 }, 
     return { status: response.status, data: response.status === 204 ? null : await response.json() };
   }
 
-  function webhook(channel, number, { alter = false, subscription = subscriptions.get(channel) } = {}) {
+  function webhook(channel, number, { alter = false, type = eventType,
+    subscription = subscriptions.get(channel)?.get(type), payload = {} } = {}) {
     const eventId = '01MD3HTP3EGS5MK5B0DEQ' + String(number).padStart(5, '0');
     const timestamp = new Date().toISOString();
     const body = JSON.stringify({ broadcaster: { user_id: channel }, sender: { username: 'Teste' },
-      message_id: String(number), content: 'olá ' + channel }, null, 2) + '\n';
+      message_id: String(number), content: 'olá ' + channel, ...payload }, null, 2) + '\n';
     const signature = sign('sha256', Buffer.from(eventId + '.' + timestamp + '.' + body), eventKey.privateKey).toString('base64');
     return new Request(site + '/api/kick/webhook', {
       method: 'POST',
@@ -172,7 +180,7 @@ test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 30000 }, 
         'kick-event-subscription-id': subscription,
         'kick-event-message-timestamp': timestamp,
         'kick-event-signature': signature,
-        'kick-event-type': eventType,
+        'kick-event-type': type,
         'kick-event-version': '1',
       },
       body: alter ? body.trim() : body,
@@ -199,6 +207,7 @@ test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 30000 }, 
   ]);
   assert.ok(starts.every(result => [200, 202].includes(result.status)));
   assert.equal((await call(ana)).data.sources[0].status, 'active');
+  assert.equal(subscriptions.get(123).size, 6);
   assert.deepEqual(creates, [123]);
 
   failChannel = 456;
@@ -211,7 +220,7 @@ test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 30000 }, 
   assert.equal((await send(webhook(123, 1, { alter: true }))).status, 401);
   const first = webhook(123, 1);
   assert.deepEqual((await Promise.all([send(first.clone()), send(first)])).map(response => response.status), [204, 204]);
-  assert.equal((await send(webhook(456, 2, { subscription: subscriptions.get(123) }))).status, 204);
+  assert.equal((await send(webhook(456, 2, { subscription: subscriptions.get(123).get(eventType) }))).status, 204);
   assert.equal((await send(webhook(456, 3))).status, 204);
   const a = await call(ana, '/123/events');
   const b = await call(bia, '/123/events');
@@ -221,7 +230,82 @@ test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 30000 }, 
   assert.equal((await call(ana, '/456/events')).status, 404);
   assert.deepEqual((await call(ana, '/123/events?cursor=' + a.data.cursor)).data.events, []);
 
+  async function relay(token, channel, cursor, signal) {
+    const query = new URLSearchParams();
+    if (channel !== undefined) query.set('channel', channel);
+    if (cursor !== undefined) query.set('cursor', cursor);
+    const response = await send(new Request(site + '/api/v1/integrations/kick/events?' + query, {
+      headers: token ? { Authorization: 'Bearer ' + token } : undefined, signal,
+    }));
+    assert.match(response.headers.get('content-type'), /^application\/json/);
+    assert.match(response.headers.get('cache-control'), /no-store/);
+    const body = await response.text();
+    assert.ok(Buffer.byteLength(body) <= 256 * 1024);
+    return { status: response.status, data: JSON.parse(body) };
+  }
+
+  assert.equal((await relay(null, 'alpha')).status, 401);
+  assert.equal((await relay(wrongAudience, 'alpha')).status, 401);
+  assert.equal((await relay(ana)).status, 400);
+  assert.equal((await relay(ana, 'missing')).status, 404);
+  assert.equal((await relay(ana, 'beta')).status, 403);
+
+  async function openRelay(token, channel, watched, event) {
+    const pending = relay(token, channel);
+    await new Promise(resolve => setTimeout(resolve, 150));
+    assert.equal((await send(webhook(watched, event))).status, 204);
+    return pending;
+  }
+  const initial = await openRelay(ana, 'alpha', 123, 10);
+  assert.equal(initial.status, 200);
+  assert.equal(initial.data.live, true);
+  assert.equal(initial.data.viewerCount, 42);
+  assert.match(initial.data.cursor, /^[A-Za-z0-9._~-]{1,512}$/);
+  assert.deepEqual(initial.data.events.map(event => event.payload.message_id), ['10']);
+  assert.equal(initial.data.events[0].payload.broadcaster.channel_slug, 'alpha');
+  assert.equal((await relay(bia, 'alpha', initial.data.cursor)).status, 410);
+  assert.equal((await relay(bia, 'beta', initial.data.cursor)).status, 410);
+  assert.equal((await relay(ana, 'alpha', initial.data.cursor + 'a')).status, 410);
+
+  assert.equal((await send(webhook(123, 11, {
+    type: 'channel.followed', subscription: subscriptions.get(123).get(eventType),
+  }))).status, 204);
+  for (const [index, type] of eventTypes.entries()) {
+    const event = webhook(123, 12 + index, { type, payload: { content: 'Olá [emote:42:Teste]' } });
+    assert.equal((await send(event.clone())).status, 204);
+    assert.equal((await send(event)).status, 204);
+  }
+  for (let number = 18; number < 48; number++) assert.equal((await send(webhook(123, number))).status, 204);
+  const renewed = await jwt(anaSubject, 'streamer-api', '10m');
+  const page = await relay(renewed, 'alpha', initial.data.cursor);
+  assert.equal(page.status, 200);
+  assert.equal(page.data.events.length, 30);
+  assert.deepEqual(page.data.events.slice(0, 6).map(event => event.type), eventTypes);
+  assert.equal(page.data.events[0].payload.content, 'Olá [emote:42:Teste]');
+  const rest = await relay(renewed, 'alpha', page.data.cursor);
+  const combined = [...page.data.events, ...rest.data.events];
+  assert.deepEqual(combined.map(event => Number(event.id.slice(-5))), Array.from({ length: 36 }, (_, index) => index + 12));
+
+  for (let number = 48; number < 54; number++) {
+    assert.equal((await send(webhook(123, number, { type: 'kicks.gifted', payload: { gift: { message: 'á'.repeat(28000) } } }))).status, 204);
+  }
+  const large = await relay(ana, 'alpha', rest.data.cursor);
+  assert.equal(large.data.events.length, 4);
+  assert.equal((await relay(ana, 'alpha', large.data.cursor)).data.events.length, 2);
+  const offline = await openRelay(bia, 'beta', 456, 54);
+  assert.equal(offline.data.live, false);
+  assert.equal(offline.data.viewerCount, null);
+
+  const quietStarted = performance.now();
+  const quiet = relay(bia, 'beta', offline.data.cursor).then(result => {
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.data.events, []);
+    assert.match(result.data.cursor, /^[A-Za-z0-9._~-]{1,512}$/);
+    assert.ok(performance.now() - quietStarted >= 24_000);
+  });
+
   assert.equal((await call(ana, '/123', 'PUT', { active: false })).status, 200);
+  assert.equal((await relay(ana, 'alpha', rest.data.cursor)).status, 403);
   assert.ok(subscriptions.has(123));
   assert.deepEqual(removals, []);
   assert.equal((await send(webhook(123, 4))).status, 204);
@@ -229,7 +313,7 @@ test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 30000 }, 
     { status: 409, data: { error: { code: 'source_inactive' } } });
   const continuing = await call(bia, '/123/events?cursor=' + b.data.cursor);
   assert.equal(continuing.status, 200);
-  assert.deepEqual(continuing.data.events.map(message => message.id), ['4']);
+  assert.equal(continuing.data.events.at(-1).id, '4');
   assert.equal((await call(ana, '/123', 'PUT', { active: true })).status, 200);
   assert.equal((await call(ana, '/123/events?cursor=' + a.data.cursor)).status, 410);
   assert.deepEqual((await call(ana, '/123/events')).data.events, []);
@@ -244,6 +328,7 @@ test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 30000 }, 
   assert.deepEqual((await call(bia)).data.sources.map(source => source.id), ['456']);
   failDelete = false;
   assert.equal((await call(bia, '/123', 'DELETE')).status, 204);
+  await quiet;
   assert.equal((await call(bia, '/456', 'DELETE')).status, 204);
   assert.equal(subscriptions.size, 0);
   assert.deepEqual(removals, [123, 456]);

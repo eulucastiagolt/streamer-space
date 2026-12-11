@@ -1,4 +1,14 @@
 export const kickChatEvent = 'chat.message.sent';
+export const kickEventTypes = [
+  kickChatEvent, 'channel.followed', 'channel.subscription.new',
+  'channel.subscription.renewal', 'channel.subscription.gifts', 'kicks.gifted',
+] as const;
+export type KickEventType = typeof kickEventTypes[number];
+export type KickSubscriptions = Partial<Record<KickEventType, string>>;
+
+export function isKickEventType(type: unknown): type is KickEventType {
+  return kickEventTypes.some(event => event === type);
+}
 const api = 'https://api.kick.com/public/v1/';
 const subscriptionPath = 'events/subscriptions';
 const slugPattern = /^[a-z0-9_][a-z0-9_-]{0,24}$/;
@@ -61,50 +71,56 @@ export async function resolveKickChannel(slug: string) {
   const channel = data.find(item => item?.slug?.toLowerCase() === slug);
   const id = channel?.broadcaster_user_id;
   if (!Number.isSafeInteger(id) || id <= 0) throw new KickChannelUnavailable();
-  return { id: String(id), slug };
+  const live = channel.stream?.is_live === true;
+  const viewers = channel.stream?.viewer_count;
+  return { id: String(id), slug, live, viewerCount: live && Number.isSafeInteger(viewers) && viewers >= 0 ? viewers as number : null };
 }
 
-async function findSubscription(id: string) {
+async function findSubscriptions(id: string): Promise<KickSubscriptions> {
   const response = await kickRequest(subscriptionPath + '?broadcaster_user_id=' + id);
   if (!response.ok) throw new Error('Consulta de inscrições da Kick indisponível');
   const { data } = await response.json();
   if (!Array.isArray(data)) throw new Error('Resposta de inscrições da Kick inválida');
-  return data.find(item => item?.broadcaster_user_id === Number(id) && item.event === kickChatEvent &&
-    item.method === 'webhook' && item.version === 1 && typeof item.id === 'string' && subscriptionPattern.test(item.id))?.id as string | undefined;
+  return Object.fromEntries(data.filter(item => item?.broadcaster_user_id === Number(id) &&
+    isKickEventType(item.event) && item.method === 'webhook' && item.version === 1 &&
+    typeof item.id === 'string' && subscriptionPattern.test(item.id)).map(item => [item.event, item.id]));
 }
 
-export async function syncKickSubscription(id: string, active: boolean, known?: string) {
-  const existing = await findSubscription(id);
+export async function syncKickSubscriptions(id: string, active: boolean, known: KickSubscriptions) {
+  const existing = await findSubscriptions(id);
   if (!active) {
-    const subscription = existing ?? known;
-    if (subscription) {
-      const response = await kickRequest(subscriptionPath + '?id=' + encodeURIComponent(subscription), { method: 'DELETE' });
-      if (![204, 404].includes(response.status)) throw new Error('Remoção da inscrição da Kick indisponível');
+    const subscriptions = new Set([...Object.values(existing), ...Object.values(known)]);
+    if (subscriptions.size) {
+      const query = new URLSearchParams([...subscriptions].map(subscription => ['id', subscription]));
+      const response = await kickRequest(subscriptionPath + '?' + query, { method: 'DELETE' });
+      if (![204, 404].includes(response.status)) throw new Error('Remoção das inscrições da Kick indisponível');
     }
     return;
   }
-  if (existing) return existing;
+
+  const missing = kickEventTypes.filter(event => !existing[event]);
+  if (!missing.length) return existing;
   const response = await kickRequest(subscriptionPath, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ broadcaster_user_id: Number(id), method: 'webhook', events: [{ name: kickChatEvent, version: 1 }] }),
+    body: JSON.stringify({ broadcaster_user_id: Number(id), method: 'webhook',
+      events: missing.map(name => ({ name, version: 1 })) }),
   });
-  if ([400, 403, 404, 409, 422].includes(response.status)) {
-    const concurrent = await findSubscription(id);
-    if (concurrent) return concurrent;
-    if ([403, 404, 422].includes(response.status)) throw new KickChannelUnavailable();
+  if (response.ok) {
+    const { data } = await response.json();
+    if (!Array.isArray(data)) throw new Error('Resposta de criação da Kick inválida');
+    for (const item of data) {
+      if (isKickEventType(item?.name) && missing.includes(item.name) && item.version === 1 && !item.error &&
+        typeof item.subscription_id === 'string' && subscriptionPattern.test(item.subscription_id)) {
+        existing[item.name] = item.subscription_id;
+      }
+    }
+    if (kickEventTypes.every(event => existing[event])) return existing;
+  } else if (![400, 403, 404, 409, 422].includes(response.status)) {
+    throw new Error('Criação das inscrições da Kick indisponível');
   }
-  if (!response.ok) throw new Error('Criação da inscrição da Kick indisponível');
-  const { data } = await response.json();
-  if (!Array.isArray(data)) throw new Error('Resposta de criação da Kick inválida');
-  const created = data.find(item => item?.name === kickChatEvent && item.version === 1);
-  if (created?.error) {
-    const concurrent = await findSubscription(id);
-    if (concurrent) return concurrent;
-    throw new KickChannelUnavailable();
-  }
-  if (typeof created?.subscription_id !== 'string' || !subscriptionPattern.test(created.subscription_id)) {
-    throw new Error('Kick não retornou o ID da inscrição');
-  }
-  return created.subscription_id as string;
+
+  const current = await findSubscriptions(id);
+  if (kickEventTypes.every(event => current[event])) return current;
+  throw new KickChannelUnavailable();
 }

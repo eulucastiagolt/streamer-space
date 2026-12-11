@@ -1,5 +1,5 @@
 import type { APIContext, APIRoute } from 'astro';
-import { kickChat, kickError, kickResponse, rawKickBody } from './kick-chat';
+import { kickChat, kickError, kickIntegrationEvents, kickResponse, rawKickBody } from './kick-chat';
 import { KickChannelUnavailable, kickChannelInput, resolveKickChannel } from './kick-provider';
 import {
   addKickSource, changeKickSource, kickRegistry, kickSource, reconcileKickChannel, sourceIdPattern,
@@ -80,3 +80,5 @@ export const pollKickEvents = accountRoute(async ({ request, params }, owner) =>
   if (!sourceIdPattern.test(id)) return kickError(404, 'source_not_found');
   return kickChat.poll(request, id, owner);
 });
+
+export const pollKickIntegration = accountRoute(({ request }, owner) => kickIntegrationEvents(request, owner));

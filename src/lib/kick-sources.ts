@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { getStore } from '@netlify/blobs';
-import { KickChannelUnavailable, syncKickSubscription } from './kick-provider';
+import { KickChannelUnavailable, kickChatEvent, kickEventTypes, syncKickSubscriptions, type KickEventType, type KickSubscriptions } from './kick-provider';
 
 export const sourceIdPattern = /^[1-9]\d{0,15}$/;
 type Activation = { generation: string; since: number };
@@ -10,6 +10,7 @@ type Channel = {
   slug: string;
   sources: Record<string, Source>;
   subscription?: string;
+  subscriptions?: KickSubscriptions;
   pending?: true;
   failure?: Failure;
   attemptedAt?: number;
@@ -55,11 +56,19 @@ function wanted(channel: Channel) {
   return Object.values(channel.sources).some(source => source.activation !== null);
 }
 
+function channelSubscriptions(channel: Channel): KickSubscriptions {
+  return channel.subscriptions ?? (channel.subscription ? { [kickChatEvent]: channel.subscription } : {});
+}
+
+function needsSubscriptions(channel: Channel) {
+  return wanted(channel) && !kickEventTypes.every(event => channel.subscriptions?.[event]);
+}
+
 export function kickSource(id: string, channel: Channel, owner: string) {
   const source = channel.sources[owner];
   if (!source || source.removed) return null;
   const status = !source.activation ? 'stopped' : channel.failure ? 'error' :
-    channel.subscription && !channel.pending ? 'active' : 'activating';
+    channelSubscriptions(channel)[kickChatEvent] && !channel.pending ? 'active' : 'activating';
   return { id, channel: channel.slug, status, ...(status === 'error' && { error: channel.failure }) };
 }
 
@@ -86,7 +95,7 @@ export function changeKickSource(owner: string, id: string, active: boolean | nu
       source.activation = null;
       if (active === null) source.removed = true;
     }
-    if (wanted(channel) !== before) {
+    if (wanted(channel) !== before || (active && needsSubscriptions(channel))) {
       channel.pending = true;
       delete channel.failure;
     }
@@ -99,27 +108,27 @@ function prune(registry: Registry, id: string, channel: Channel) {
   for (const [owner, source] of Object.entries(channel.sources)) {
     if (source.removed) delete channel.sources[owner];
   }
-  if (!Object.keys(channel.sources).length && !channel.subscription) delete registry[id];
+  if (!Object.keys(channel.sources).length && !Object.keys(channelSubscriptions(channel)).length) delete registry[id];
 }
 
 export async function reconcileKickChannel(id: string): Promise<Reconciliation> {
   for (let attempt = 0; attempt < 2; attempt++) {
     const lock = randomUUID();
-    const claim = await changeRegistry<{ active: boolean; subscription?: string } | 'busy' | null>(registry => {
+    const claim = await changeRegistry<{ active: boolean; subscriptions: KickSubscriptions } | 'busy' | null>(registry => {
       const channel = registry[id];
-      if (!channel?.pending) return { value: null };
+      if (!channel || (!channel.pending && !needsSubscriptions(channel))) return { value: null };
       if (channel.lease && channel.lease.expiresAt > Date.now()) return { value: 'busy' as const };
       channel.lease = { id: lock, expiresAt: Date.now() + 45_000 };
       channel.attemptedAt = Date.now();
-      return { value: { active: wanted(channel), subscription: channel.subscription }, write: true };
+      return { value: { active: wanted(channel), subscriptions: channelSubscriptions(channel) }, write: true };
     });
     if (!claim) return {};
     if (claim === 'busy') return { pending: true };
 
-    let subscription: string | undefined;
+    let subscriptions: KickSubscriptions | undefined;
     let failure: Failure | undefined;
     try {
-      subscription = await syncKickSubscription(id, claim.active, claim.subscription);
+      subscriptions = await syncKickSubscriptions(id, claim.active, claim.subscriptions);
     } catch (error) {
       failure = error instanceof KickChannelUnavailable ? 'channel_unavailable' : 'kick_unavailable';
     }
@@ -128,7 +137,10 @@ export async function reconcileKickChannel(id: string): Promise<Reconciliation> 
       if (channel?.lease?.id !== lock) return { value: { pending: true } as Reconciliation };
       delete channel.lease;
       const current = wanted(channel) === claim.active;
-      if (!failure) channel.subscription = subscription;
+      if (!failure) {
+        channel.subscriptions = subscriptions;
+        delete channel.subscription;
+      }
       channel.failure = current ? failure : undefined;
       channel.pending = failure || !current ? true : undefined;
       if (!channel.pending) prune(registry, id, channel);
@@ -142,7 +154,7 @@ export async function reconcileKickChannel(id: string): Promise<Reconciliation> 
 export async function retryKickChannels() {
   const now = Date.now();
   const pending = Object.entries(await kickRegistry())
-    .filter(([, channel]) => channel.pending && channel.failure !== 'channel_unavailable' &&
+    .filter(([, channel]) => (channel.pending || needsSubscriptions(channel)) && channel.failure !== 'channel_unavailable' &&
       (!channel.lease || channel.lease.expiresAt <= now))
     .sort(([, first], [, second]) => (first.attemptedAt ?? 0) - (second.attemptedAt ?? 0))
     .slice(0, 4);
@@ -152,12 +164,12 @@ export async function retryKickChannels() {
 export function kickDeliveryAccess(channel: Channel | undefined, owner: string) {
   const source = channel?.sources[owner];
   if (!source || source.removed) return null;
-  return !channel.pending && channel.subscription && source.activation ? source.activation : false;
+  return channelSubscriptions(channel)[kickChatEvent] && source.activation ? source.activation : false;
 }
 
-export function kickDeliveryStatus(channel: Channel | undefined, subscription: string) {
+export function kickDeliveryStatus(channel: Channel | undefined, type: KickEventType, subscription: string) {
   if (!channel || !wanted(channel)) return 'ignored';
-  if (channel.subscription === subscription) return 'accepted';
-  return channel.pending && !channel.subscription && channel.lease && channel.lease.expiresAt > Date.now()
-    ? 'pending' : 'ignored';
+  const expected = channelSubscriptions(channel)[type];
+  if (expected === subscription) return 'accepted';
+  return !expected && channel.lease && channel.lease.expiresAt > Date.now() ? 'pending' : 'ignored';
 }
