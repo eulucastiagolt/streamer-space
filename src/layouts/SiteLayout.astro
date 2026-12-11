@@ -1,5 +1,6 @@
 ---
 import Icon from '../components/Icon.astro';
+import AccountActions from '../components/AccountActions.astro';
 import SiteFooter from '../components/SiteFooter.astro';
 import '../styles/site.css';
 
@@ -10,9 +11,10 @@ interface Props {
   shareImage?: string;
   shareImageAlt?: string;
   shareType?: 'website' | 'article';
+  signedIn?: boolean;
 }
 
-const { title, description, documentation = false, shareImage, shareImageAlt, shareType = 'website' } = Astro.props;
+const { title, description, documentation = false, shareImage, shareImageAlt, shareType = 'website', signedIn } = Astro.props;
 const home = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
 const logo = `${home}streamer-space.png`;
 const siteUrl = Astro.site ?? Astro.url;
@@ -21,15 +23,13 @@ const imageUrl = new URL(shareImage || logo, new URL(home, siteUrl));
 const imageAlt = shareImage ? (shareImageAlt || title) : 'Logo do Streamer Space';
 const docs = `${home}documentacao/api-de-eventos/`;
 const blog = `${home}blog/`;
+const account = `${home}conta/`;
 const currentPath = `${Astro.url.pathname.replace(/\/$/, '')}/`;
 const onHome = Astro.url.pathname === home;
 const landing = onHome ? '' : home;
 const navigation = [
   { label: 'Recursos', href: `${landing}#recursos` },
-  { label: 'Overlays', href: `${landing}#estudio` },
-  { label: 'Como começar', href: `${landing}#primeiros-passos` },
   { label: 'Planos', href: `${landing}#planos` },
-  { label: 'Dúvidas', href: `${landing}#duvidas` },
 ] as const;
 ---
 <!doctype html>
@@ -70,6 +70,10 @@ const navigation = [
           <a href={docs} aria-current={documentation ? 'page' : undefined}>API de Eventos</a>
           <a href={blog} aria-current={currentPath === blog ? 'page' : undefined}>Blog</a>
           <a class="header-download" href={`${landing}#download`}><Icon name="download" size={17} /> Comece grátis</a>
+          <div class="header-account" data-account-session={signedIn === undefined ? `${home}api/auth/me` : undefined}>
+            <a class="header-account-link" href={account} aria-current={currentPath === account ? 'page' : undefined} hidden={!signedIn}>Minha conta</a>
+            <div class="account-actions" hidden={signedIn}><AccountActions home={home} /></div>
+          </div>
         </nav>
       </div>
     </header>
@@ -109,6 +113,28 @@ const navigation = [
   });
 
   toggle.hidden = false;
+
+  const headerAccount = navigation.querySelector<HTMLElement>('[data-account-session]');
+  if (headerAccount?.dataset.accountSession) {
+    const endpoint = headerAccount.dataset.accountSession;
+    const accountLink = headerAccount.querySelector<HTMLAnchorElement>('.header-account-link')!;
+    const guestActions = headerAccount.querySelector<HTMLElement>('.account-actions')!;
+
+    async function updateAccount() {
+      try {
+        const result = await fetch(endpoint, { cache: 'no-store' });
+        if (!result.ok) return;
+        const { authenticated } = await result.json();
+        accountLink.hidden = authenticated !== true;
+        guestActions.hidden = authenticated === true;
+      } catch {}
+    }
+
+    void updateAccount();
+    window.addEventListener('pageshow', event => {
+      if (event.persisted) void updateAccount();
+    });
+  }
 
   const revealTargets = document.querySelectorAll('[data-scroll-reveal]');
 

@@ -1,0 +1,10 @@
+---
+interface Props {
+  home: string;
+}
+
+const { home } = Astro.props;
+const login = `${home}api/auth/login`;
+---
+<a class="account-login" href={login}>Entrar</a>
+<a class="account-signup" href={`${login}?modo=cadastro`}>Criar conta</a>

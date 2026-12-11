@@ -1,0 +1,45 @@
+---
+import SiteLayout from '../../layouts/SiteLayout.astro';
+import AccountActions from '../../components/AccountActions.astro';
+import { freePlan } from '../../lib/streamer-account';
+import { currentWebAccount } from '../../lib/streamer-web-login';
+
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+Astro.response.headers.set('X-Robots-Tag', 'noindex');
+let account: Awaited<ReturnType<typeof currentWebAccount>> = null;
+let unavailable = Astro.url.searchParams.get('erro') === 'indisponivel';
+try {
+  account = await currentWebAccount(Astro.session);
+} catch {
+  unavailable = true;
+}
+const loginError = Astro.url.searchParams.get('erro') === 'login';
+const home = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
+---
+<SiteLayout title="Minha conta · Streamer Space" description="Acesse sua conta Streamer Space." signedIn={!!account}>
+  <section class="shell account" aria-labelledby="account-title">
+    <h1 id="account-title">Minha conta</h1>
+    {unavailable && <p role="alert">O login está indisponível no momento. Tente novamente mais tarde.</p>}
+    {loginError && <p role="alert">Não foi possível concluir o acesso à conta. Tente novamente.</p>}
+    {account ? (
+      <>
+        <p>{account.name ? `Olá, ${account.name}.` : 'Você entrou na sua conta Streamer Space.'}</p>
+        <dl><dt>Plano atual</dt><dd>{freePlan.name}</dd></dl>
+        <form method="post" action={`${home}api/auth/logout`}>
+          <button class="account-login" type="submit">Sair da conta</button>
+        </form>
+      </>
+    ) : (
+      <div class="account-actions"><AccountActions home={home} /></div>
+    )}
+  </section>
+</SiteLayout>
+
+<style>
+  .account { display: grid; justify-items: start; gap: 1.25rem; padding-block: clamp(3rem, 9vw, 7rem); }
+  h1 { font-family: var(--font-display); font-size: clamp(2.25rem, 6vw, 4rem); line-height: 1.1; }
+  p, dt { color: var(--muted); }
+  dl { border: 1px solid var(--line); border-radius: .75rem; padding: 1rem 1.5rem; }
+  dd { font-size: 1.25rem; font-weight: 650; }
+</style>

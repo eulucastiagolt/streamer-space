@@ -61,11 +61,30 @@ section[id] { scroll-margin-top: 2rem; }
 .header-inner { display: flex; align-items: center; justify-content: space-between; gap: clamp(.75rem, 2.8vw, 2rem); min-height: 74px; }
 .menu-toggle { display: none; }
 .brand { display: inline-flex; align-items: center; gap: .625rem; font-size: 1rem; font-weight: 750; letter-spacing: -.035em; }
-.site-header nav { display: flex; align-items: center; gap: clamp(.75rem, 2.8vw, 2rem); color: var(--muted); font-size: .875rem; font-weight: 550; }
+.site-header nav { display: flex; align-items: center; gap: clamp(.75rem, 2vw, 2rem); color: var(--muted); font-size: .875rem; font-weight: 550; }
 .site-header nav a:hover { color: var(--text); }
 .site-header nav a[aria-current="page"] { color: var(--accent-hover); }
 .header-download { display: inline-flex; align-items: center; gap: .5rem; padding: .55rem .875rem; border: 1px solid var(--line); border-radius: 8px; color: var(--text); }
 .header-download:hover { border-color: var(--accent); }
+.account-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.account-login, .account-signup {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: .55rem .875rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.account-login { color: var(--text); background: var(--surface); }
+.account-login:hover { border-color: var(--accent); }
+.account-signup, .site-header nav .account-signup:hover { color: #221108; }
+.account-signup { border-color: transparent; background: var(--accent); }
+.account-signup:hover { background: var(--accent-hover); }
+.header-account-link { white-space: nowrap; }
 
 .hero { position: relative; isolation: isolate; overflow: hidden; border-bottom: 1px solid var(--line); }
 .hero::before {
@@ -295,8 +314,10 @@ h2 { font-size: clamp(1.85rem, 3.7vw, 3rem); line-height: 1.14; }
     background: var(--background);
   }
   .menu-toggle:not([hidden]) + nav a { padding: .7rem .875rem; border-radius: 8px; }
-  .menu-toggle:not([hidden]) + nav a:hover { background: var(--surface); }
+  .menu-toggle:not([hidden]) + nav a:not(.account-signup):hover { background: var(--surface); }
   .site-header nav .header-download { width: fit-content; margin-top: .25rem; }
+  .header-account { margin-top: .5rem; }
+  .header-account-link { display: inline-flex; }
 }
 
 @media (max-width: 780px) {
