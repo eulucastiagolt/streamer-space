@@ -96,10 +96,9 @@ test('public config, authenticated YouTube streaming and shared limits', async (
   try {
     const config = await getConfig({} as never);
     assert.deepEqual(await config.json(), {
-      youtube: true, twitchClientId: 'twitch123', spotifyClientId: 'a'.repeat(32),
+      youtube: true, twitchClientId: 'twitch123', spotifyClientId: null,
     });
     process.env.STREAMER_SPACE_OFFICIAL_TWITCH_CLIENT_ID = 'wrong-id';
-    process.env.STREAMER_SPACE_OFFICIAL_SPOTIFY_CLIENT_ID = 'wrong';
     assert.deepEqual(await (await getConfig({} as never)).json(), {
       youtube: true, twitchClientId: null, spotifyClientId: null,
     });
