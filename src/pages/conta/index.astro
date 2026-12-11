@@ -3,33 +3,143 @@ import SiteLayout from '../../layouts/SiteLayout.astro';
 import AccountActions from '../../components/AccountActions.astro';
 import { freePlan } from '../../lib/streamer-account';
 import { currentWebAccount } from '../../lib/streamer-web-login';
+import { getProfile } from '../../lib/streamer-profile';
 
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 Astro.response.headers.set('X-Robots-Tag', 'noindex');
+
 let account: Awaited<ReturnType<typeof currentWebAccount>> = null;
-let unavailable = Astro.url.searchParams.get('erro') === 'indisponivel';
+let profile: Awaited<ReturnType<typeof getProfile>> | null = null;
+let loginUnavailable = Astro.url.searchParams.get('erro') === 'indisponivel';
 try {
   account = await currentWebAccount(Astro.session);
 } catch {
-  unavailable = true;
+  loginUnavailable = true;
 }
+
+const tabs = { perfil: 'Perfil', seguranca: 'Segurança', faturamento: 'Plano e faturamento' } as const;
+type Tab = keyof typeof tabs;
+const requestedTab = Astro.url.searchParams.get('secao');
+const tab: Tab = requestedTab && Object.hasOwn(tabs, requestedTab) ? requestedTab as Tab : 'perfil';
+if (account) {
+  try {
+    profile = await getProfile(account.id, account.name);
+  } catch {
+    if (tab === 'perfil') Astro.response.status = 503;
+  }
+}
+
+const feedback = {
+  'perfil-salvo': 'Perfil atualizado.',
+  'avatar-salvo': 'Foto atualizada.',
+  'avatar-removido': 'Foto removida.',
+  'nome-invalido': 'Informe um nome de até 100 caracteres.',
+  'avatar-invalido': 'Escolha uma imagem PNG, JPEG ou WebP de até 1 MB.',
+  'senha-enviada': 'Enviamos um link para redefinir a senha ao e-mail de login.',
+  'senha-indisponivel': 'Entre com e-mail e senha e confirme seu endereço de e-mail para solicitar a troca.',
+  'aguarde': 'Muitas tentativas. Aguarde alguns minutos e tente novamente.',
+  'indisponivel': 'Não foi possível concluir a solicitação. Tente novamente.',
+} as const;
+const result = Astro.url.searchParams.get('resultado');
+const message = result && Object.hasOwn(feedback, result) ? feedback[result as keyof typeof feedback] : null;
+const success = result && ['perfil-salvo', 'avatar-salvo', 'avatar-removido', 'senha-enviada'].includes(result);
 const loginError = Astro.url.searchParams.get('erro') === 'login';
+const name = profile?.display_name || account?.name || 'Minha conta';
+const initials = name.trim().split(/\s+/u).slice(0, 2).map(word => Array.from(word)[0]).join('').toLocaleUpperCase('pt-BR');
 const home = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
+const endpoint = `${home}api/account/profile`;
 ---
-<SiteLayout title="Minha conta · Streamer Space" description="Acesse sua conta Streamer Space." signedIn={!!account}>
+
+<SiteLayout title="Minha conta · Streamer Space" description="Gerencie seu perfil, a segurança e o plano da sua conta Streamer Space." signedIn={!!account}>
   <section class="shell account" aria-labelledby="account-title">
     <h1 id="account-title">Minha conta</h1>
-    {unavailable && <p role="alert">O login está indisponível no momento. Tente novamente mais tarde.</p>}
+    {loginUnavailable && <p role="alert">O login está indisponível no momento. Tente novamente mais tarde.</p>}
     {loginError && <p role="alert">Não foi possível concluir o acesso à conta. Tente novamente.</p>}
     {account ? (
-      <>
-        <p>{account.name ? `Olá, ${account.name}.` : 'Você entrou na sua conta Streamer Space.'}</p>
-        <dl><dt>Plano atual</dt><dd>{freePlan.name}</dd></dl>
-        <form method="post" action={`${home}api/auth/logout`}>
-          <button class="account-login" type="submit">Sair da conta</button>
-        </form>
-      </>
+      <div class="account-layout">
+        <aside class="account-sidebar">
+          <div class="account-summary">
+            <span class="avatar" aria-hidden="true">
+              {profile?.has_avatar ? <img src={`${endpoint}?arquivo=avatar`} alt="" width="48" height="48" /> : initials}
+            </span>
+            <div><strong>{name}</strong><span>Plano {freePlan.name}</span></div>
+          </div>
+          <nav aria-label="Configurações da conta">
+            {Object.entries(tabs).map(([key, label]) => (
+              <a href={`${home}conta/?secao=${key}`} aria-current={tab === key ? 'page' : undefined}>{label}</a>
+            ))}
+          </nav>
+          <form method="post" action={`${home}api/auth/logout`}>
+            <button class="account-login" type="submit">Sair da conta</button>
+          </form>
+        </aside>
+        <article class="account-panel" aria-labelledby="section-title">
+          <h2 id="section-title">{tabs[tab]}</h2>
+          {message && <p class:list={['account-feedback', { success }]} role={success ? 'status' : 'alert'}>{message}</p>}
+          {tab === 'perfil' && (profile ? (
+            <>
+              <section class="account-section" aria-labelledby="photo-title">
+                <h3 id="photo-title">Foto de perfil</h3>
+                <div class="photo-controls">
+                  <span class="avatar avatar-large" aria-hidden="true">
+                    {profile.has_avatar ? <img src={`${endpoint}?arquivo=avatar`} alt="" width="80" height="80" /> : initials}
+                  </span>
+                  <div class="photo-input">
+                    <form method="post" enctype="multipart/form-data" action={`${endpoint}?acao=avatar`}>
+                      <label class="sr-only" for="avatar">Nova foto de perfil</label>
+                      <input type="file" id="avatar" name="avatar" accept="image/png,image/jpeg,image/webp" aria-describedby="avatar-help" required />
+                      <button class="account-login" type="submit">Atualizar foto</button>
+                    </form>
+                    {profile.has_avatar && <form method="post" action={`${endpoint}?acao=remover-avatar`}><button class="account-login" type="submit">Remover foto</button></form>}
+                    <p id="avatar-help">PNG, JPEG ou WebP de até 1 MB.</p>
+                  </div>
+                </div>
+              </section>
+              <section class="account-section" aria-labelledby="identity-title">
+                <h3 id="identity-title">Informações pessoais</h3>
+                <form class="profile-fields" method="post" action={`${endpoint}?acao=nome`}>
+                  <label>Nome de exibição<input name="nome" autocomplete="nickname" maxlength="100" value={profile.display_name} required /></label>
+                  <label>E-mail de login<input type="text" value={account.email ?? 'Disponível após entrar novamente'} readonly /></label>
+                  <button class="account-signup" type="submit">Salvar perfil</button>
+                </form>
+              </section>
+            </>
+          ) : <p role="alert">Não foi possível acessar o perfil. Recarregue a página para tentar novamente.</p>)}
+          {tab === 'seguranca' && (
+            <>
+              <section class="account-section" aria-labelledby="password-title">
+                <h3 id="password-title">Senha</h3>
+                {account.provider === 'auth0' && account.email && account.emailVerified ? (
+                  <form method="post" action={`${endpoint}?acao=senha`}>
+                    <p>Enviaremos um link de redefinição para {account.email}.</p>
+                    <button class="account-signup" type="submit">Alterar senha</button>
+                  </form>
+                ) : account.provider === 'google-oauth2' ? (
+                  <a class="account-login" href="https://myaccount.google.com/security">Gerenciar senha no Google</a>
+                ) : (
+                  <p>{account.provider === 'auth0' ? 'Confirme seu e-mail de login antes de solicitar a troca de senha.' : 'Entre novamente para consultar as opções de senha da sua conta.'}</p>
+                )}
+              </section>
+              <section class="account-section" aria-labelledby="privacy-title">
+                <h3 id="privacy-title">Dados da conta</h3>
+                <a class="account-login" href={`${home}privacidade/#seus-direitos`}>Solicitar acesso ou exclusão dos dados</a>
+              </section>
+            </>
+          )}
+          {tab === 'faturamento' && (
+            <section class="account-section" aria-labelledby="plan-title">
+              <h3 id="plan-title">Plano atual</h3>
+              <dl class="billing-details">
+                <div><dt>Plano</dt><dd>{freePlan.name}</dd></div>
+                <div><dt>Forma de pagamento</dt><dd>Dispensada no plano Grátis</dd></div>
+                <div><dt>Histórico de faturas</dt><dd>Você ainda não tem faturas</dd></div>
+              </dl>
+              <a class="account-login" href={`${home}planos/comparar/`}>Comparar planos</a>
+            </section>
+          )}
+        </article>
+      </div>
     ) : (
       <div class="account-actions"><AccountActions home={home} /></div>
     )}
@@ -37,9 +147,45 @@ const home = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
 </SiteLayout>
 
 <style>
-  .account { display: grid; justify-items: start; gap: 1.25rem; padding-block: clamp(3rem, 9vw, 7rem); }
-  h1 { font-family: var(--font-display); font-size: clamp(2.25rem, 6vw, 4rem); line-height: 1.1; }
-  p, dt { color: var(--muted); }
-  dl { border: 1px solid var(--line); border-radius: .75rem; padding: 1rem 1.5rem; }
-  dd { font-size: 1.25rem; font-weight: 650; }
+  .account { display: grid; gap: 1.75rem; padding-block: clamp(2rem, 6vw, 5rem); }
+  h1, h2, h3 { font-family: var(--font-display); line-height: 1.2; margin: 0; }
+  h1 { font-size: clamp(2rem, 5vw, 3.25rem); }
+  h2 { font-size: clamp(1.5rem, 3vw, 2rem); }
+  h3 { font-size: 1.075rem; }
+  p, dt { color: var(--muted); margin: 0; }
+  .account-layout { display: grid; grid-template-columns: 16rem minmax(0, 1fr); align-items: start; gap: 1rem; }
+  .account-sidebar, .account-panel { min-width: 0; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); }
+  .account-sidebar { padding: 1rem; display: grid; gap: 1rem; }
+  .account-panel { padding: clamp(1.25rem, 4vw, 2.25rem); display: grid; gap: 1.5rem; }
+  .account-summary { display: flex; align-items: center; gap: .75rem; min-width: 0; padding: .5rem; }
+  .account-summary div { display: grid; min-width: 0; gap: .2rem; overflow-wrap: anywhere; }
+  .account-summary div span { font-size: .875rem; color: var(--muted); }
+  .account-sidebar nav { display: grid; gap: .25rem; }
+  .account-sidebar nav a { padding: .65rem .75rem; border-radius: .5rem; color: var(--muted); font-weight: 600; text-decoration: none; }
+  .account-sidebar nav a:hover, .account-sidebar nav a[aria-current] { background: var(--panel); color: var(--accent); }
+  .account-sidebar > form { border-top: 1px solid var(--line); padding-top: 1rem; }
+  .account-section { border-top: 1px solid var(--line); padding-top: 1.25rem; display: grid; justify-items: start; gap: 1rem; min-width: 0; }
+  .avatar { display: inline-grid; place-items: center; flex: none; width: 3rem; aspect-ratio: 1; overflow: hidden; border-radius: 50%; background: var(--panel); color: var(--accent); font-weight: 700; }
+  .avatar-large { width: 5rem; font-size: 1.25rem; }
+  .avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .photo-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+  .photo-input { display: grid; gap: .5rem; }
+  .photo-input form { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+  input[type="file"] { max-width: 100%; }
+  input::file-selector-button { color: var(--text); background: var(--panel); border: 1px solid var(--line); padding: .45rem; border-radius: .4rem; cursor: pointer; }
+  .profile-fields { display: grid; width: 100%; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .profile-fields label { display: grid; gap: .45rem; font-weight: 600; }
+  .profile-fields input { width: 100%; min-width: 0; padding: .65rem .75rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--panel); color: var(--text); font: inherit; }
+  .profile-fields input[readonly] { color: var(--muted); }
+  .profile-fields button { grid-column: 1 / -1; justify-self: start; }
+  .account-section form > p { margin-bottom: .75rem; overflow-wrap: anywhere; }
+  .billing-details { display: grid; gap: .75rem; margin: 0; }
+  .billing-details dd { margin: .2rem 0 0; font-weight: 600; }
+  .account-feedback { padding: .75rem 1rem; border: 1px solid var(--line); border-radius: .5rem; color: var(--text); }
+  .account-feedback.success { border-color: var(--accent); }
+  :is(a, button, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  @media (max-width: 760px) {
+    .account-layout, .profile-fields { grid-template-columns: 1fr; }
+    .account-sidebar nav { grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); }
+  }
 </style>

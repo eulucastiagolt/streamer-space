@@ -8,7 +8,14 @@ const accountPath = '/conta/';
 const maxSessionAge = 8 * 60 * 60_000;
 
 type Transaction = { state: string; nonce: string; verifier: string; expiresAt: number };
-type Account = { id: string; expiresAt: number; name?: string };
+type Account = {
+  id: string;
+  expiresAt: number;
+  name?: string;
+  email?: string;
+  emailVerified?: boolean;
+  provider?: string;
+};
 
 function authConfig({ site, url }: APIContext) {
   const issuer = process.env.STREAMER_AUTH_ISSUER?.trim();
@@ -42,7 +49,7 @@ export const login: APIRoute = async context => {
     session.set(transactionKey, transaction, { ttl: 600 });
     config.authorize.search = new URLSearchParams({
       response_type: 'code', client_id: config.clientId, redirect_uri: config.callback,
-      audience: config.audience, scope: 'openid profile', prompt: 'login', state: transaction.state, nonce: transaction.nonce,
+      audience: config.audience, scope: 'openid profile email', prompt: 'login', state: transaction.state, nonce: transaction.nonce,
       code_challenge: createHash('sha256').update(transaction.verifier).digest('base64url'),
       code_challenge_method: 'S256',
     }).toString();
@@ -86,7 +93,8 @@ export const callback: APIRoute = async context => {
     await session.regenerate();
     const expiresAt = Math.min(access.expiresAt, identity.expiresAt, Date.now() + maxSessionAge);
     session.set(accountKey, {
-      id: access.id, name: identity.name,
+      id: access.id, name: identity.name?.toLowerCase() === identity.email?.toLowerCase() ? undefined : identity.name,
+      email: identity.email, emailVerified: identity.emailVerified, provider: identity.provider,
       expiresAt,
     } satisfies Account, { ttl: Math.max(1, Math.ceil((expiresAt - Date.now()) / 1000)) });
     return go(accountPath + '?sessao=iniciada');
@@ -102,9 +110,29 @@ export async function currentWebAccount(session: APIContext['session']) {
 }
 
 export const logout: APIRoute = context => {
-  const { session, request, site, url } = context;
-  const origin = import.meta.env.DEV ? url.origin : site?.origin;
-  if (!origin || request.headers.get('origin') !== origin) return new Response(null, { status: 403 });
-  session?.destroy();
+  if (!sameWebOrigin(context)) return new Response(null, { status: 403 });
+  context.session?.destroy();
   return go(accountPath);
 };
+
+export function sameWebOrigin({ request, site, url }: APIContext) {
+  const origin = import.meta.env.DEV ? url.origin : site?.origin;
+  return !!origin && request.headers.get('origin') === origin;
+}
+
+export async function sendPasswordReset(context: APIContext, email: string) {
+  const config = authConfig(context);
+  if (!config) throw new Error('Redefinição de senha indisponível');
+  const response = await fetch(new URL('/dbconnections/change_password', config.token), {
+    method: 'POST',
+    redirect: 'error',
+    signal: AbortSignal.timeout(7500),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      client_id: config.clientId,
+      email,
+      connection: process.env.STREAMER_AUTH_DATABASE_CONNECTION?.trim() || 'Username-Password-Authentication',
+    }),
+  });
+  return response.status;
+}

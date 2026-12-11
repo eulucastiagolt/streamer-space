@@ -34,6 +34,9 @@ export async function verifyStreamerToken(token: string, login?: { clientId: str
       id: createHash('sha256').update(JSON.stringify([issuer, payload.sub])).digest('hex'),
       expiresAt: payload.exp * 1000,
       name: login && typeof payload.name === 'string' ? payload.name.slice(0, 160) : undefined,
+      email: login && typeof payload.email === 'string' && payload.email.length <= 320 ? payload.email : undefined,
+      emailVerified: !!login && payload.email_verified === true,
+      provider: login ? payload.sub.split('|', 1)[0] : undefined,
     };
   } catch (error) {
     if (error instanceof errors.JOSEError && [

@@ -7,12 +7,14 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "start": "node --env-file-if-exists=.env --env-file-if-exists=.env.local ./dist/server/entry.mjs"
+    "start": "node --env-file-if-exists=.env --env-file-if-exists=.env.local ./dist/server/entry.mjs",
+    "accounts:migrate": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/migrate-accounts.mjs"
   },
   "dependencies": {
     "@astrojs/netlify": "^8.2.14",
     "@astrojs/node": "^11.1.15",
     "@astrojs/react": "^7.1.9",
+    "@neondatabase/serverless": "^1.2.2",
     "@netlify/blobs": "11.1.12",
     "astro": "^7.4.14",
     "feedbackland-react": "^2.12.1",

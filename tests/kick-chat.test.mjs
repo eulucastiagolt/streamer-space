@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { createHash, generateKeyPairSync, sign } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 
-test('fontes Kick por conta pelo adaptador Netlify', { timeout: 15000 }, async t => {
+test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 30000 }, async t => {
   const entries = new Map();
   let version = 0;
   const storage = createServer(async (request, response) => {
@@ -56,17 +56,20 @@ test('fontes Kick por conta pelo adaptador Netlify', { timeout: 15000 }, async t
   const eventKey = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const loginKey = await generateKeyPair('RS256', { extractable: true });
   const jwk = { ...await exportJWK(loginKey.publicKey), kid: 'login-key', alg: 'RS256' };
+  const anaSubject = 'auth0|' + randomUUID();
+  const biaSubject = 'google-oauth2|' + randomUUID();
   const jwt = (sub, audience = 'streamer-api', expiry = '5m') => new SignJWT({})
     .setProtectedHeader({ alg: 'RS256', kid: 'login-key' })
     .setIssuer(issuer).setSubject(sub).setAudience(audience).setExpirationTime(expiry).sign(loginKey.privateKey);
   const [ana, bia, wrongAudience, expired] = await Promise.all([
-    jwt('ana'), jwt('bia'), jwt('ana', 'desktop'), jwt('bia', 'streamer-api', '1 minute ago'),
+    jwt(anaSubject), jwt(biaSubject), jwt(anaSubject, 'desktop'), jwt(biaSubject, 'streamer-api', '1 minute ago'),
   ]);
   let failDelete = false;
   let failChannel;
   let loginFields;
   let wrongNonce = false;
   let tokenRequests = 0;
+  let passwordRequests = 0;
 
   const fetchLocal = globalThis.fetch;
   t.mock.method(globalThis, 'fetch', async (input, options = {}) => {
@@ -80,11 +83,22 @@ test('fontes Kick por conta pelo adaptador Netlify', { timeout: 15000 }, async t
       assert.equal(options.body.get('grant_type'), 'authorization_code');
       const challenge = createHash('sha256').update(options.body.get('code_verifier')).digest('base64url');
       assert.equal(challenge, loginFields.get('code_challenge'));
+      const isBia = options.body.get('code') === 'bia';
       const idToken = await new SignJWT({
-        nonce: wrongNonce ? 'wrong' : loginFields.get('nonce'), name: 'Ana da live',
+        nonce: wrongNonce ? 'wrong' : loginFields.get('nonce'),
+        name: isBia ? 'Bia da live' : 'Ana da live',
+        email: isBia ? 'bia@example.test' : 'ana@example.test', email_verified: true,
       }).setProtectedHeader({ alg: 'RS256', kid: 'login-key' }).setIssuer(issuer)
-        .setSubject('ana').setAudience('streamer-web').setExpirationTime('5m').sign(loginKey.privateKey);
-      return Response.json({ access_token: ana, id_token: idToken });
+        .setSubject(isBia ? biaSubject : anaSubject)
+        .setAudience('streamer-web').setExpirationTime('5m').sign(loginKey.privateKey);
+      return Response.json({ access_token: isBia ? bia : ana, id_token: idToken });
+    }
+    if (url.href === issuer + 'dbconnections/change_password') {
+      passwordRequests++;
+      assert.deepEqual(JSON.parse(options.body), {
+        email: 'ana@example.test', connection: 'Username-Password-Authentication', client_id: 'streamer-web',
+      });
+      return new Response('OK');
     }
     if (url.hostname === 'id.kick.com') {
       assert.equal(options.body.get('client_secret'), 'fixture-secret');
@@ -240,7 +254,7 @@ test('fontes Kick por conta pelo adaptador Netlify', { timeout: 15000 }, async t
   const credentials = await web('/api/v1/account/me', { headers: { Authorization: 'Bearer ' + ana } });
   assert.equal(credentials.status, 200);
   const profile = await credentials.json();
-  assert.equal(profile.account.id, createHash('sha256').update(JSON.stringify([issuer, 'ana'])).digest('hex'));
+  assert.equal(profile.account.id, createHash('sha256').update(JSON.stringify([issuer, anaSubject])).digest('hex'));
   assert.deepEqual(profile, { account: { id: profile.account.id, expiresAt: profile.account.expiresAt } });
   assert.ok(Number.isSafeInteger(profile.account.expiresAt) && profile.account.expiresAt > Date.now());
   assert.equal((await web('/api/v1/account/me')).status, 401);
@@ -265,6 +279,7 @@ test('fontes Kick por conta pelo adaptador Netlify', { timeout: 15000 }, async t
   const firstCookie = sessionCookie(firstLogin);
   loginFields = new URL(firstLogin.headers.get('location')).searchParams;
   assert.equal(loginFields.get('audience'), 'streamer-api');
+  assert.equal(loginFields.get('scope'), 'openid profile email');
   assert.equal(loginFields.get('code_challenge_method'), 'S256');
   assert.equal(loginFields.has('screen_hint'), false);
   const state = loginFields.get('state');
@@ -281,7 +296,9 @@ test('fontes Kick por conta pelo adaptador Netlify', { timeout: 15000 }, async t
   const accountPage = await web('/conta/', { headers: { Cookie: authenticatedCookie } });
   assert.equal(accountPage.headers.get('cache-control'), 'private, no-store');
   const signedInAccount = await accountPage.text();
-  assert.match(signedInAccount, /Olá, Ana da live/);
+  const liveProfile = Boolean(process.env.STREAMER_ACCOUNTS_DATABASE_URL);
+  assert.equal(accountPage.status, liveProfile ? 200 : 503);
+  assert.match(signedInAccount, /Ana da live/);
   assert.match(signedInAccount, /class="account-actions" hidden/);
   assert.match(signedInAccount, /class="header-account-link" href="\/conta\/" aria-current="page">Minha conta/);
   assert.deepEqual(await (await web('/api/auth/me', {
@@ -290,6 +307,46 @@ test('fontes Kick por conta pelo adaptador Netlify', { timeout: 15000 }, async t
   const replay = await web(callbackPath, { headers: { Cookie: firstCookie } });
   assert.equal(replay.headers.get('location'), '/conta/?erro=login');
   assert.equal(tokenRequests, 1);
+  const action = (name, { cookie = authenticatedCookie, origin = site, body } = {}) => web('/api/account/profile?acao=' + name, {
+    method: 'POST', headers: { Cookie: cookie, Origin: origin }, body,
+  });
+  const avatarPath = '/api/account/profile?arquivo=avatar';
+  assert.equal((await web(avatarPath)).status, 401);
+  assert.equal((await action('nome', { origin: 'https://example.test' })).status, 403);
+  assert.match((await action('nome', { body: new URLSearchParams({ nome: '' }) })).headers.get('location'), /nome-invalido/);
+  const planPage = await web('/conta/?secao=faturamento', { headers: { Cookie: authenticatedCookie } });
+  assert.equal(planPage.status, 200);
+  assert.match(await planPage.text(), /Dispensada no plano Grátis/);
+  assert.match((await action('senha')).headers.get('location'), /senha-enviada/);
+  assert.equal(passwordRequests, 1);
+
+  if (liveProfile) {
+    const name = 'Perfil teste ' + Date.now();
+    assert.match((await action('nome', { body: new URLSearchParams({ nome: name }) })).headers.get('location'), /perfil-salvo/);
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aFV0AAAAASUVORK5CYII=', 'base64');
+    const form = new FormData();
+    form.append('avatar', new Blob([png], { type: 'image/png' }), 'avatar.png');
+    assert.match((await action('avatar', { body: form })).headers.get('location'), /avatar-salvo/);
+    const ownPage = await web('/conta/', { headers: { Cookie: authenticatedCookie } });
+    assert.match(await ownPage.text(), new RegExp(name));
+    const ownAvatar = await web(avatarPath, { headers: { Cookie: authenticatedCookie } });
+    assert.equal(ownAvatar.headers.get('content-type'), 'image/png');
+    assert.deepEqual(Buffer.from(await ownAvatar.arrayBuffer()), png);
+
+    const biaLogin = await web('/api/auth/login');
+    loginFields = new URL(biaLogin.headers.get('location')).searchParams;
+    const biaCallback = await web('/api/auth/callback?code=bia&state=' + loginFields.get('state'), {
+      headers: { Cookie: sessionCookie(biaLogin) },
+    });
+    const biaCookie = sessionCookie(biaCallback);
+    const otherPage = await web('/conta/?id=' + profile.account.id, { headers: { Cookie: biaCookie } });
+    assert.doesNotMatch(await otherPage.text(), new RegExp(name));
+    assert.equal((await web(avatarPath + '&id=' + profile.account.id, { headers: { Cookie: biaCookie } })).status, 404);
+    assert.match((await action('senha', { cookie: biaCookie })).headers.get('location'), /senha-indisponivel/);
+    assert.equal(passwordRequests, 1);
+    assert.match((await action('remover-avatar')).headers.get('location'), /avatar-removido/);
+    assert.equal((await web(avatarPath, { headers: { Cookie: authenticatedCookie } })).status, 404);
+  }
   assert.equal((await web('/api/auth/logout', { method: 'POST', headers: {
     Cookie: authenticatedCookie, Origin: 'https://example.test',
   } })).status, 403);
@@ -297,7 +354,7 @@ test('fontes Kick por conta pelo adaptador Netlify', { timeout: 15000 }, async t
     Cookie: authenticatedCookie, Origin: site,
   } })).status, 303);
   const loggedOut = await web('/conta/', { headers: { Cookie: authenticatedCookie } });
-  assert.doesNotMatch(await loggedOut.text(), /Olá, Ana da live/);
+  assert.doesNotMatch(await loggedOut.text(), /Ana da live/);
   assert.deepEqual(await (await web('/api/auth/me', {
     headers: { Cookie: authenticatedCookie },
   })).json(), { authenticated: false });
