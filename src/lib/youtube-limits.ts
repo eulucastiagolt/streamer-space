@@ -1,12 +1,11 @@
-import { randomUUID } from 'node:crypto';
 import { neon } from '@neondatabase/serverless';
 
-export async function reserveYoutubeRequest(accountId: string, videoId: string, stream: boolean) {
-  const connection = process.env.STREAMER_ACCOUNTS_DATABASE_URL;
+export async function reserveYoutubeRequest(accountId: string, videoId: string, stream: boolean, env = process.env) {
+  const connection = env.STREAMER_ACCOUNTS_DATABASE_URL;
   if (!connection) throw new Error('Limites do YouTube indisponíveis');
 
   const sql = neon(connection);
-  const id = randomUUID();
+  const id = crypto.randomUUID();
   const [, , reserved] = await sql.transaction([
     sql`SELECT pg_advisory_xact_lock(1952800, 1)`,
     sql`DELETE FROM streamer_youtube_requests WHERE expires_at <= statement_timestamp()`,

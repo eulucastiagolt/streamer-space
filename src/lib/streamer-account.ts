@@ -7,16 +7,16 @@ export async function streamerAccount(request: Request) {
   return (await streamerIdentity(request))?.id ?? null;
 }
 
-export async function streamerIdentity(request: Request) {
+export async function streamerIdentity(request: Request, env = process.env) {
   const token = /^Bearer ([A-Za-z0-9_.-]{1,8192})$/i.exec(request.headers.get('authorization') ?? '')?.[1];
   if (!token) return null;
-  return verifyStreamerToken(token);
+  return verifyStreamerToken(token, undefined, env);
 }
 
-export async function verifyStreamerToken(token: string, login?: { clientId: string; nonce: string }) {
-  const issuer = process.env.STREAMER_AUTH_ISSUER?.trim();
-  const audience = process.env.STREAMER_AUTH_AUDIENCE?.trim();
-  const url = process.env.STREAMER_AUTH_JWKS_URL?.trim();
+export async function verifyStreamerToken(token: string, login?: { clientId: string; nonce: string }, env = process.env) {
+  const issuer = env.STREAMER_AUTH_ISSUER?.trim();
+  const audience = env.STREAMER_AUTH_AUDIENCE?.trim();
+  const url = env.STREAMER_AUTH_JWKS_URL?.trim();
   if (!issuer || !audience || !url || new URL(url).protocol !== 'https:' || new URL(issuer).protocol !== 'https:') {
     throw new Error('Autenticação do Streamer Space indisponível');
   }

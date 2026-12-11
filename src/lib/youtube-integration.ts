@@ -1,5 +1,5 @@
-import { streamerIdentity } from './streamer-account';
-import { reserveYoutubeRequest } from './youtube-limits';
+import { streamerIdentity } from './streamer-account.ts';
+import { reserveYoutubeRequest } from './youtube-limits.ts';
 
 const noStore = { 'Cache-Control': 'no-store' };
 const provider = 'https://youtube.googleapis.com/youtube/v3/';
@@ -122,20 +122,20 @@ function relayChat(body: ReadableStream<Uint8Array>, controller: AbortController
   return new Response(stream, { headers: { ...noStore, 'Content-Type': 'application/json; charset=utf-8' } });
 }
 
-export async function youtubeIntegration(request: Request, operation: YoutubeOperation) {
+export async function youtubeIntegration(request: Request, operation: YoutubeOperation, env = process.env) {
   try {
-    const account = await streamerIdentity(request);
+    const account = await streamerIdentity(request, env);
     if (!account) throw new YoutubeError(401, 'UNAUTHENTICATED', ['authenticationRequired']);
 
     const { videoId, liveChatId, pageToken } = parseQuery(request, operation);
-    const key = process.env.STREAMER_SPACE_OFFICIAL_YOUTUBE_API_KEY?.trim();
+    const key = env.STREAMER_SPACE_OFFICIAL_YOUTUBE_API_KEY?.trim();
     if (!key) throw providerUnavailable('youtubeCredentialsUnavailable');
     const remainingSession = account.expiresAt - Date.now();
     if (remainingSession <= 0) throw new YoutubeError(401, 'UNAUTHENTICATED', ['authenticationRequired']);
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(Math.min(remainingSession, 32_000))]);
     signal.throwIfAborted();
 
-    const reservation = await reserveYoutubeRequest(account.id, videoId, operation === 'stream');
+    const reservation = await reserveYoutubeRequest(account.id, videoId, operation === 'stream', env);
     if (!reservation) throw new YoutubeError(429, 'RESOURCE_EXHAUSTED', ['rateLimitExceeded'], '5');
 
     let relaying = false;
