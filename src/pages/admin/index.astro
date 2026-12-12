@@ -1,0 +1,7 @@
+---
+import AdminDashboard from '../../components/AdminDashboard.astro';
+import { loadAdminDashboard } from '../../lib/admin-dashboard';
+export const prerender = false;
+const dashboard = await loadAdminDashboard(Astro);
+---
+<AdminDashboard dashboard={dashboard} />

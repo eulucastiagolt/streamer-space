@@ -1,10 +1,14 @@
 ---
+import { routes } from '../lib/site-locales';
 import Icon from './Icon.astro';
 
 const compareUrl = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/planos/comparar/`;
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
-const monthly = 2990;
-const annually = 29900;
+import { proPlans } from '../lib/pro-plans';
+import { localBilling } from '../lib/test-billing';
+const sandbox = localBilling(Astro.url, import.meta.env.DEV);
+const monthly = proPlans.monthly.price;
+const annually = proPlans.annual.price;
 const formatPrice = (cents: number) => currency.format(cents / 100);
 const savings = formatPrice(monthly * 12 - annually);
 const proFeatures = ['Tudo do Grátis', 'Telas e fluxos ilimitados', 'Chat TTS com Cadu e Faber', 'Pontos para espectadores', 'Jogos interativos com interações ilimitadas'];
@@ -25,7 +29,7 @@ const plans = [
     icon: 'gift',
     price: formatPrice(annually / 12),
     description: 'Economize em um ano de lives com todos os recursos Pro.',
-    note: `Pagando no anual, o total é ${formatPrice(annually)}`,
+    note: sandbox ? `${formatPrice(annually)} à vista ou em até 12x no cartão` : `Pagando no anual, o total é ${formatPrice(annually)}`,
     features: proFeatures,
   },
   {
@@ -40,7 +44,7 @@ const plans = [
 ] as const;
 
 const questions = [
-  { question: 'Mensal e anual têm os mesmos recursos?', answer: 'Sim. Os dois períodos dão acesso aos mesmos recursos Pro. No anual, o valor é cobrado de uma vez e cobre 12 meses.' },
+  { question: 'Mensal e anual têm os mesmos recursos?', answer: 'Sim. Os dois períodos dão acesso aos mesmos recursos Pro. A cobrança anual cobre 12 meses.' },
   { question: 'Como funcionariam a renovação e o cancelamento?', answer: 'A proposta é renovar a assinatura ao fim de cada período. Se você cancelar a renovação, o acesso Pro continua até o fim do período pago.' },
   { question: 'O que acontece com minhas telas e meus fluxos quando o Pro termina?', answer: 'A proposta é preservar suas configurações e deixar você escolher quais telas e fluxos ficam ativos dentro dos limites do Grátis.' },
 ] as const;
@@ -66,9 +70,15 @@ const questions = [
           <p class="plan-note">{note}</p>
           <div class="plan-action">
             {id === 'free' ? (
-              <a class="primary-button" href="#download"><Icon name="download" size={17} /> Comece grátis</a>
+              <a class="primary-button" href={routes.download}><Icon name="download" size={17} /> Comece grátis</a>
             ) : (
-              <button class="primary-button" type="button" disabled aria-label={`${name} em breve`}>Em breve</button>
+              sandbox ? (
+                <form action="/api/account/subscribe" method="post" data-subscribe>
+                  <input type="hidden" name="plan" value={id} />
+                  <button class="primary-button" type="submit">Testar {name}</button>
+                  <p class="plan-note" role="status"></p>
+                </form>
+              ) : <button class="primary-button" type="button" disabled aria-label={`${name} em breve`}>Em breve</button>
             )}
           </div>
           <ul class="plan-features" role="list">
@@ -78,7 +88,7 @@ const questions = [
       ))}
     </div>
 
-    <p class="pricing-notice">Preços e limites em avaliação. As assinaturas ainda não estão disponíveis.</p>
+    <p class="pricing-notice">{sandbox ? 'Modo de teste da AbacatePay. Entre na sua conta e use apenas dados fictícios no checkout. Nenhuma cobrança real será feita.' : 'Preços e limites em avaliação. As assinaturas ainda não estão disponíveis.'}</p>
 
     <a class="comparison-link text-button" href={compareUrl}>Comparar Grátis e Pro <Icon name="chevron" size={18} /></a>
 
@@ -96,6 +106,9 @@ const questions = [
   </div>
 </section>
 
+<script>
+  import '../lib/subscribe-form';
+</script>
 <style>
   .pricing {
     padding-block: clamp(3rem, 6.5vw, 6rem);

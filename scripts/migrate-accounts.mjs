@@ -7,7 +7,7 @@ if (!connection || new URL(connection).hostname.includes('-pooler')) {
 }
 
 const sql = neon(connection);
-const migrations = ['001-streamer-accounts.sql', '002-youtube-requests.sql'];
+const migrations = ['001-streamer-accounts.sql', '002-youtube-requests.sql', '003-partnerships.sql', '004-partner-edit.sql', '005-agencies.sql', '006-benefits.sql', '007-agency-google.sql', '008-agency-delete.sql', '009-desktop.sql'];
 for (const filename of migrations) {
   const migration = await readFile(new URL('../db/migrations/' + filename, import.meta.url), 'utf8');
   await sql.transaction([sql.query(migration)]);

@@ -1,0 +1,40 @@
+---
+import SiteLayout from '../layouts/SiteLayout.astro';
+import Icon from '../components/Icon.astro';
+import { routes } from '../lib/site-locales';
+
+const questions = [
+  { question: 'Preciso do OBS para usar o Streamer Space?', answer: 'Você pode acompanhar a atividade da live, configurar pontos e gerenciar pedidos de música pelo aplicativo. Use o OBS para exibir overlays e widgets na transmissão.' },
+  { question: 'Consigo testar antes de abrir uma live?', answer: 'Sim. No painel do aplicativo, use Simular para gerar exemplos de chat, curtidas, presentes e combos. Assim você pode conferir as prévias e as ações configuradas para esses eventos.' },
+  { question: 'O Chat TTS precisa de uma chave de API?', answer: 'O Chat TTS usa processamento local e inclui a voz brasileira Cadu. Na primeira leitura, o modelo pode levar alguns segundos para carregar.' },
+  { question: 'Onde ficam os pontos dos espectadores?', answer: 'Os saldos e as transações ficam em um banco SQLite na pasta de dados do aplicativo. Feche o Streamer Space antes de copiar esse banco para outro computador.' },
+  { question: 'Qual pacote devo baixar no Linux?', answer: 'O AppImage é a opção recomendada para a maioria das distribuições em x64. No Debian e no Ubuntu, você também pode usar o .deb. No Fedora e no openSUSE, use o .rpm.' },
+  { question: 'Qual pacote devo baixar no Mac?', answer: 'No menu Apple, abra Sobre Este Mac para identificar o processador. Na página de download, procure o pacote correspondente ao seu Mac, Apple Silicon ou Intel. Abra o DMG ou extraia o ZIP e mova o Streamer Space para a pasta Aplicativos.' },
+  { question: 'Qual é a diferença entre o instalador e a versão portátil?', answer: 'O instalador configura o aplicativo no Windows. Para usar a versão portátil, extraia o ZIP em uma pasta própria e abra streamer-space-desktop.exe. Os dados da versão portátil ficam na pasta data ao lado do executável.' },
+] as const;
+---
+<SiteLayout title="Dúvidas frequentes · Streamer Space" description="Tire suas dúvidas sobre instalação, OBS, simulação de lives, pontos e Chat TTS no Streamer Space.">
+  <section class="faq-section shell" id="duvidas" aria-labelledby="faq-title">
+    <div>
+      <h1 id="faq-title">Dúvidas frequentes</h1>
+      <p>Precisa de mais ajuda?</p>
+      <a class="text-button" href={routes.feedback}>Enviar uma pergunta →</a>
+    </div>
+    <div>
+      {questions.map(({ question, answer }) => (
+        <details>
+          <summary>{question}<Icon name="chevron" size={19} /></summary>
+          <p>{answer}</p>
+        </details>
+      ))}
+      <a class="text-button" href={routes.download}>Baixar o aplicativo →</a>
+    </div>
+  </section>
+
+</SiteLayout>
+<style>
+  h1 { font-size: clamp(2.25rem, 4vw, 3.75rem); line-height: 1.08; }
+  h1 + p, details + a { margin-top: 1.75rem; }
+  h1 + p { color: var(--muted); }
+  a { display: inline-flex; color: var(--accent-hover); }
+</style>

@@ -1,0 +1,10 @@
+---
+import AccountPage from '../../components/AccountPage.astro';
+
+import { loadAccountPage } from '../../lib/account-page';
+
+export const prerender = false;
+const section = 'perfil';
+const data = await loadAccountPage(Astro, section);
+---
+<AccountPage section={section} {...data} />

@@ -26,4 +26,4 @@ No **Chat TTS**, ajuste a expressividade da voz e escolha como ler abreviações
 
 A biblioteca ganhou cards para áudios, GIFs, imagens e vídeos, com opções para ouvir ou abrir as mídias. Nos alertas de tela, você pode usar um GIF ou uma imagem estática como animação e escolher uma imagem separada para o alerta. No YouTube Music, o painel acompanha o tempo da faixa atual, e o widget estima quando os próximos pedidos começam enquanto o player está tocando.
 
-Se encontrar um problema ao testar, use **Reportar erro** no aplicativo para revisar o diagnóstico e anexar uma captura de tela. Para instalar a beta mais recente, selecione **Pré-release (beta)** na seção de downloads. [Baixar Streamer Space](../../#download)
+Se encontrar um problema ao testar, use **Reportar erro** no aplicativo para revisar o diagnóstico e anexar uma captura de tela. Para instalar a beta mais recente, selecione **Pré-release (beta)** na página de download. [Baixar Streamer Space](../../download/)

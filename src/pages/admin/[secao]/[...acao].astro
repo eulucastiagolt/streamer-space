@@ -1,0 +1,16 @@
+---
+import AdminDashboard from '../../../components/AdminDashboard.astro';
+import { createLabels, type AdminSection } from '../../../lib/admin-routes';
+import { loadAdminDashboard } from '../../../lib/admin-dashboard';
+
+export const prerender = false;
+const section = Astro.params.secao as AdminSection;
+const route = Astro.params.acao ?? '';
+const creating = route === 'cadastro' && Object.hasOwn(createLabels, section);
+const partner = section === 'parceiros' && /^([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(?:\/editar)?$/.exec(route);
+if (!creating && !partner) return new Response('Página não encontrada', {status:404});
+const partnerId = partner ? partner[1] : undefined;
+const dashboard = await loadAdminDashboard(Astro);
+if (partnerId && dashboard.data && !dashboard.data.partners.some(p=>p.id===partnerId)) Astro.response.status=404;
+---
+<AdminDashboard section={section} dashboard={dashboard} formPage={creating || route.endsWith('/editar')} partnerId={partnerId} />

@@ -4,6 +4,7 @@ declare const Netlify: { env: { get(name: string): string | undefined } };
 
 export default async (request: Request) => {
   const env = {
+    STREAMER_ACCOUNT_ALIASES: Netlify.env.get('STREAMER_ACCOUNT_ALIASES'),
     STREAMER_AUTH_ISSUER: Netlify.env.get('STREAMER_AUTH_ISSUER'),
     STREAMER_AUTH_AUDIENCE: Netlify.env.get('STREAMER_AUTH_AUDIENCE'),
     STREAMER_AUTH_JWKS_URL: Netlify.env.get('STREAMER_AUTH_JWKS_URL'),

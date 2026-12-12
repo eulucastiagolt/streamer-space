@@ -1,138 +1,174 @@
-import { createHash, randomBytes } from 'node:crypto';
+import './local-env';
+import { localDesktop } from './local-desktop';
 import type { APIContext, APIRoute } from 'astro';
-import { verifyStreamerToken } from './streamer-account';
+import { accountId } from './streamer-account';
 
-const transactionKey = 'streamer-web-login';
-const accountKey = 'streamer-web-account';
-const accountPath = '/conta/';
-const maxSessionAge = 8 * 60 * 60_000;
+const key = 'neon-google-session';
+const pending = 'neon-google-challenge';
+const verifierName = 'neon_auth_session_verifier';
+const cookieName = '__Secure-neon-auth.session_token';
+type Login = { section?: 'perfil' | 'seguranca' | 'faturamento'; desktop?: boolean; agency?: boolean; invite?: string; cookie: string; origin: string; base: string; issuer: string; until: number };
 
-type Transaction = { state: string; nonce: string; verifier: string; expiresAt: number };
-type Account = {
-  id: string;
-  expiresAt: number;
-  name?: string;
-  email?: string;
-  emailVerified?: boolean;
-  provider?: string;
-};
-
-function authConfig({ site, url }: APIContext) {
-  const issuer = process.env.STREAMER_AUTH_ISSUER?.trim();
-  const audience = process.env.STREAMER_AUTH_AUDIENCE?.trim();
-  const clientId = process.env.STREAMER_AUTH_WEB_CLIENT_ID?.trim();
-  const secret = process.env.STREAMER_AUTH_WEB_CLIENT_SECRET?.trim();
-  if (!issuer || !audience || !clientId || !secret || new URL(issuer).protocol !== 'https:') return null;
-  const origin = import.meta.env.DEV ? url.origin : site?.origin;
-  if (!origin) return null;
-  return { authorize: new URL('/authorize', issuer), token: new URL('/oauth/token', issuer),
-    audience, clientId, secret, callback: new URL('/api/auth/callback', origin).href };
+function originOf({ site, url }: APIContext) {
+  return import.meta.env.DEV ? url.origin : site?.origin;
 }
 
-function go(location: string | URL) {
+export function sameWebOrigin(context: APIContext) {
+  return context.request.headers.get('origin') === originOf(context);
+}
+
+function validEndpoint(value?: string) {
+  if (!value || !URL.canParse(value)) return false;
+  const url = new URL(value);
+  return url.protocol === 'https:' && !url.username && !url.password && !url.search && !url.hash;
+}
+
+export function localLoginHint(url: URL) {
+  if (!import.meta.env.DEV) return '';
+  const invalid = ['NEON_AUTH_BASE_URL', 'STREAMER_AUTH_ISSUER']
+    .filter(name => !validEndpoint(process.env[name]?.trim()));
+  if (invalid.length) {
+    return `Configure ${invalid.join(' e ')} com URLs HTTPS em .env.local e reinicie o servidor de desenvolvimento.`;
+  }
+  if (url.searchParams.get('erro') === 'neon-endpoint') {
+    return 'O Neon não encontrou o servidor de autenticação. Confira se a branch ainda existe e se a URL do Neon Auth em .env.local está atualizada.';
+  }
+  return 'Não foi possível acessar o Neon Auth. Tente novamente em instantes.';
+}
+
+function config() {
+  const base = process.env.NEON_AUTH_BASE_URL?.trim().replace(/\/+$/, '');
+  const issuer = process.env.STREAMER_AUTH_ISSUER?.trim();
+  if (!base || !issuer || !validEndpoint(base) || !validEndpoint(issuer)) {
+    throw new Error('Neon Auth indisponível');
+  }
+  return { base, issuer };
+}
+
+function go(query = '', location = '/conta/perfil/' + query) {
   return new Response(null, { status: 303, headers: {
-    Location: String(location), 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer',
+    Location: location, 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer',
   } });
 }
 
+function neon(origin: string, path: string, body?: object, cookie = '') {
+  return fetch(config().base + '/' + path, {
+    method: body ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(7500),
+    headers: { Origin: origin, Cookie: cookie, 'Content-Type': 'application/json', 'x-neon-auth-middleware': 'true' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+}
+
+function sessionCookie(response: Response) {
+  return response.headers.getSetCookie().find(value => value.startsWith(cookieName + '='))?.split(';')[0];
+}
+
 export const login: APIRoute = async context => {
-  const session = context.session;
+  if (!sameWebOrigin(context)) return new Response(null, { status: 403, headers: { 'Cache-Control': 'no-store' } });
+  const { session } = context;
+  const origin = originOf(context);
+  if (!session || !origin) return go('?erro=indisponivel');
   try {
-    const config = authConfig(context);
-    if (!config || !session) return go(accountPath + '?erro=indisponivel');
-    const transaction: Transaction = {
-      state: randomBytes(32).toString('base64url'),
-      nonce: randomBytes(32).toString('base64url'),
-      verifier: randomBytes(48).toString('base64url'),
-      expiresAt: Date.now() + 10 * 60_000,
-    };
-    session.set(transactionKey, transaction, { ttl: 600 });
-    config.authorize.search = new URLSearchParams({
-      response_type: 'code', client_id: config.clientId, redirect_uri: config.callback,
-      audience: config.audience, scope: 'openid profile email', prompt: 'login', state: transaction.state, nonce: transaction.nonce,
-      code_challenge: createHash('sha256').update(transaction.verifier).digest('base64url'),
-      code_challenge_method: 'S256',
-    }).toString();
-    if (context.url.searchParams.get('modo') === 'cadastro') {
-      config.authorize.searchParams.set('screen_hint', 'signup');
+    const form = await context.request.formData().catch(() => null);
+    const requested = form?.get('section');
+    const section = requested === 'seguranca' || requested === 'faturamento' ? requested : 'perfil';
+    const agency = form?.get('agency') === 'yes';
+    const desktop = localDesktop(context.url) && !agency && form?.get('desktop') === 'yes';
+    const token = String(form?.get('invite') ?? '');
+    const invite = agency && /^[a-f0-9]{64}$/.test(token) ? token : undefined;
+    const { base, issuer } = config();
+    const response = await neon(origin, 'sign-in/social', {
+      provider: 'google', callbackURL: origin + '/api/auth/callback',
+      errorCallbackURL: origin + (desktop ? '/conta/desktop/?erro=login' : '/conta/perfil/?erro=login'),
+    });
+    if (!response.ok) {
+      if (import.meta.env.DEV) console.warn('[Neon Auth] sign-in/social HTTP', response.status, origin);
+      if (import.meta.env.DEV && response.status === 404) {
+        const failure = await response.json().catch(() => null);
+        if (failure?.cause?.error === 'endpoint not found') return go('?erro=neon-endpoint');
+      }
+      return go('?erro=indisponivel');
     }
-    return go(config.authorize);
+    const target = new URL((await response.json()).url);
+    if (target.origin !== 'https://accounts.google.com' && target.origin !== new URL(base).origin) {
+      return go('?erro=login');
+    }
+    // Neon used both spellings during its OAuth cookie migration.
+    const challenge = response.headers.getSetCookie()
+      .map(value => value.split(';')[0])
+      .find(value => /^__Secure-neon-auth\.session_chall[ea]nge=.+/.test(value));
+    if (!challenge) {
+      if (import.meta.env.DEV) console.warn('[Neon Auth] Resposta sem cookie de desafio OAuth.');
+      return go('?erro=indisponivel');
+    }
+    session.set(pending, { section, desktop, agency, invite, base, issuer, origin, cookie: challenge, until: Date.now() + 600000 } satisfies Login, { ttl: 600 });
+    return go('', target.href);
   } catch {
-    return go(accountPath + '?erro=indisponivel');
+    return go('?erro=indisponivel');
   }
 };
 
-export const callback: APIRoute = async context => {
-  const { session, url } = context;
+export const callback: APIRoute = async ({ session, url }) => {
+  const verifier = url.searchParams.get(verifierName);
+  if (!session || !verifier || verifier.length > 4096 || url.searchParams.has('error')) return go('?erro=login');
   try {
-    const config = authConfig(context);
-    if (!config || !session) return go(accountPath + '?erro=indisponivel');
-    const code = url.searchParams.get('code');
-    const state = url.searchParams.get('state');
-    const transaction = await session.get(transactionKey) as Transaction | undefined;
-    if (!transaction || transaction.expiresAt < Date.now() || state !== transaction.state) {
-      return go(accountPath + '?erro=login');
-    }
-    session.delete(transactionKey);
-    if (!code || code.length > 4096 || url.searchParams.has('error')) return go(accountPath + '?erro=login');
-    const response = await fetch(config.token, {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(7500),
-      body: new URLSearchParams({
-        grant_type: 'authorization_code', client_id: config.clientId, client_secret: config.secret,
-        code, redirect_uri: config.callback, code_verifier: transaction.verifier,
-      }),
-    });
-    if (!response.ok) return go(accountPath + '?erro=login');
-    const { access_token: accessToken, id_token: idToken } = await response.json();
-    if (typeof accessToken !== 'string' || typeof idToken !== 'string') return go(accountPath + '?erro=login');
-    const [access, identity] = await Promise.all([
-      verifyStreamerToken(accessToken),
-      verifyStreamerToken(idToken, { clientId: config.clientId, nonce: transaction.nonce }),
-    ]);
-    if (!identity || !access || identity.id !== access.id) return go(accountPath + '?erro=login');
+    const transaction = await session.get(pending) as Login | undefined;
+    if (!transaction || transaction.until <= Date.now() || transaction.base !== config().base ||
+        transaction.issuer !== config().issuer) return go('?erro=login');
+    session.delete(pending);
+    const query = new URLSearchParams({ [verifierName]: verifier });
+    const response = await neon(transaction.origin, 'get-session?' + query, undefined, transaction.cookie);
+    const cookie = sessionCookie(response);
+    if (!response.ok || !cookie) return go('?erro=login');
     await session.regenerate();
-    const expiresAt = Math.min(access.expiresAt, identity.expiresAt, Date.now() + maxSessionAge);
-    session.set(accountKey, {
-      id: access.id, name: identity.name?.toLowerCase() === identity.email?.toLowerCase() ? undefined : identity.name,
-      email: identity.email, emailVerified: identity.emailVerified, provider: identity.provider,
-      expiresAt,
-    } satisfies Account, { ttl: Math.max(1, Math.ceil((expiresAt - Date.now()) / 1000)) });
-    return go(accountPath + '?sessao=iniciada');
+    const { section, desktop, agency, invite, ...login } = transaction;
+    session.set(key, { ...login, cookie, until: Date.now() + 28800000 }, { ttl: 28800 });
+    if (desktop && localDesktop(url) && transaction.origin === url.origin) return go('', '/conta/desktop/');
+    if (agency) return go('', invite ? '/agencia/ativar/#' + invite : '/agencia/');
+    return go('', '/conta/' + (section ?? 'perfil') + '/?sessao=iniciada');
   } catch {
-    return go(accountPath + '?erro=indisponivel');
+    return go('?erro=indisponivel');
   }
 };
+
+function googlePhoto(value: unknown) {
+  if (typeof value !== 'string' || !URL.canParse(value)) return;
+  const url = new URL(value);
+  if (url.protocol === 'https:' && /^lh[0-9]+\.googleusercontent\.com$/.test(url.hostname) &&
+      !url.port && !url.username && !url.password) return url.href;
+}
 
 export async function currentWebAccount(session: APIContext['session']) {
-  const account = await session?.get(accountKey) as Account | undefined;
-  if (!account || account.expiresAt <= Date.now()) return null;
-  return account;
+  const login = await session?.get(key) as Login | undefined;
+  if (!login || login.until <= Date.now() || login.base !== config().base || login.issuer !== config().issuer) return null;
+  const response = await neon(login.origin, 'get-session', undefined, login.cookie);
+  if (response.status === 401) return null;
+  if (!response.ok) throw new Error('Sessão indisponível');
+  const data = await response.json();
+  const user = data?.user;
+  if (!user?.id || user.id !== data.session?.userId || !(Date.parse(data.session.expiresAt) > Date.now())) return null;
+  const cookie = sessionCookie(response);
+  if (cookie && cookie !== login.cookie) {
+    session?.set(key, { ...login, cookie }, { ttl: Math.max(1, Math.ceil((login.until - Date.now()) / 1000)) });
+  }
+  return {
+    id: accountId(login.issuer, user.id), name: user.name === user.email ? undefined : user.name,
+    email: user.email, emailVerified: user.emailVerified === true, photo: googlePhoto(user.image),
+  };
 }
 
-export const logout: APIRoute = context => {
+export const logout: APIRoute = async context => {
   if (!sameWebOrigin(context)) return new Response(null, { status: 403 });
-  context.session?.destroy();
-  return go(accountPath);
+  try {
+    const login = await context.session?.get(key) as Login | undefined;
+    if (login && login.base === config().base) {
+      const response = await neon(login.origin, 'sign-out', {}, login.cookie);
+      if (!response.ok) return go('?erro=indisponivel');
+    }
+    return go();
+  } catch {
+    return go('?erro=indisponivel');
+  } finally {
+    context.session?.destroy();
+  }
 };
-
-export function sameWebOrigin({ request, site, url }: APIContext) {
-  const origin = import.meta.env.DEV ? url.origin : site?.origin;
-  return !!origin && request.headers.get('origin') === origin;
-}
-
-export async function sendPasswordReset(context: APIContext, email: string) {
-  const config = authConfig(context);
-  if (!config) throw new Error('Redefinição de senha indisponível');
-  const response = await fetch(new URL('/dbconnections/change_password', config.token), {
-    method: 'POST',
-    redirect: 'error',
-    signal: AbortSignal.timeout(7500),
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      client_id: config.clientId,
-      email,
-      connection: process.env.STREAMER_AUTH_DATABASE_CONNECTION?.trim() || 'Username-Password-Authentication',
-    }),
-  });
-  return response.status;
-}

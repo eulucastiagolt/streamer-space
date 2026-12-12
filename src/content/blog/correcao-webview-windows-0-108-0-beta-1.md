@@ -18,4 +18,4 @@ O pacote do Windows passou a incluir corretamente os recursos do Chromium usados
 2. Abra o **Editor** de um overlay e depois clique em **Preview** para conferir se as duas janelas carregam.
 3. Copie o link do mesmo overlay e confirme se ele abre em uma **Fonte de navegador** no OBS Studio.
 
-Se uma das janelas ainda falhar, use **Reportar erro** no aplicativo e indique qual etapa falhou. Você pode revisar o diagnóstico e anexar uma captura antes de enviar. [Baixar a atualização](../../#download)
+Se uma das janelas ainda falhar, use **Reportar erro** no aplicativo e indique qual etapa falhou. Você pode revisar o diagnóstico e anexar uma captura antes de enviar. [Baixar a atualização](../../download/)

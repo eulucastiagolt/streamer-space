@@ -1,0 +1,64 @@
+---
+import { activeLanguage, languages, languageUrl } from '../lib/site-locales';
+import Icon from './Icon.astro';
+---
+<details class="language-picker">
+  <summary aria-label={'Idioma atual: ' + activeLanguage.label}>
+    <i class={activeLanguage.flag}></i>{activeLanguage.short}
+    <Icon name="chevron" size={14} />
+  </summary>
+  <div class="language-list account-options">
+    {languages.map(language => {
+      const href = languageUrl(language.prefix, Astro.url.pathname);
+      return href ? (
+        <a href={href} hreflang={language.code} aria-current={language.code === activeLanguage.code ? 'true' : undefined}>
+          <i class={language.flag}></i><span lang={language.code}>{language.label}</span>
+          {language.code === activeLanguage.code && <span aria-hidden="true">✓</span>}
+        </a>
+      ) : (
+        <div class="pending"><i class={language.flag}></i><span lang={language.code}>{language.label}</span><small>Em breve</small></div>
+      );
+    })}
+  </div>
+</details>
+<style>
+  details { position: relative; font-size: .875rem; }
+  summary, .pending { display: flex; align-items: center; gap: .5rem; }
+  summary { min-height: 44px; cursor: pointer; list-style: none; padding-inline: .35rem; font-weight: 650; }
+  summary::-webkit-details-marker { display: none; }
+  summary:hover, details[open] summary, a span:last-child { color: var(--accent-hover); }
+  details[open] summary :global(svg) { transform: rotate(180deg); }
+  .language-list { width: min(15rem, 100vw - 2rem); }
+  a[aria-current] { color: var(--text); background: #ffffff0d; }
+  .pending { gap: .75rem; padding: .7rem .8rem; }
+  small, a span:last-child { margin-left: auto; }
+  small { font-size: .72rem; }
+  i { width: 20px; height: 20px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px #ffffff20; }
+  .br { background: radial-gradient(circle, #2147a0 25%, transparent 28%), linear-gradient(45deg, #ffdf00, #ffdf00) center / 62% 62% no-repeat, #009c3b; transform: rotate(45deg); }
+  .us { background: linear-gradient(#294484,#294484) top left / 55% 52% no-repeat, repeating-linear-gradient(#d1223c 0 2px, white 2px 4px); }
+  .es { background: linear-gradient(#bc151c 25%, #ffc400 25% 75%, #bc151c 75%); }
+  @media (max-width: 860px) {
+    details { position: static; margin-left: auto; }
+  }
+  @media (max-width: 540px) {
+    summary { padding: 0; gap: .3rem; font-size: .8rem; }
+    summary :global(svg) { display: none; }
+  }
+</style>
+<script>
+  const picker = document.querySelector<HTMLDetailsElement>('.language-picker')!;
+  document.addEventListener('click', event => {
+    if (event.target instanceof Node && !picker.contains(event.target)) picker.open = false;
+  });
+  picker.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && picker.open) {
+      picker.open = false;
+      picker.querySelector('summary')!.focus();
+    }
+  });
+  picker.querySelector('[aria-current]')?.addEventListener('click', event => {
+    event.preventDefault();
+    picker.open = false;
+    picker.querySelector('summary')!.focus();
+  });
+</script>

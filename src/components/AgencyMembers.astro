@@ -1,0 +1,34 @@
+---
+interface Props {
+  members: { email: string; joined_at: string }[];
+  editable: boolean;
+  id?: string;
+}
+const { members, editable, id } = Astro.props;
+---
+<section class="agency-card" aria-labelledby="agency-members">
+  <h2 id="agency-members">Associados</h2>
+  {editable && <form method="post" action="/api/account/agencies" class="agency-fields">
+    <input type="hidden" name="action" value="member-add" />
+    {id && <><input type="hidden" name="scope" value="admin" /><input type="hidden" name="id" value={id} /></>}
+    <label>E-mail Google do associado<input name="email" type="email" required maxlength="254" /></label>
+    <button class="primary-button">Adicionar associado</button>
+  </form>}
+  {!members.length && <p>Nenhum associado cadastrado.</p>}
+  {members.map(member => <div class="agency-row">
+    <span>{member.email}</span>
+    {editable && <form method="post" action="/api/account/agencies" data-remove-member>
+      <input type="hidden" name="action" value="member-remove" />
+      <input type="hidden" name="email" value={member.email} />
+      {id && <><input type="hidden" name="scope" value="admin" /><input type="hidden" name="id" value={id} /></>}
+      <button class="account-login">Remover</button>
+    </form>}
+  </div>)}
+</section>
+<script>
+  for (const form of document.querySelectorAll('form[data-remove-member]')) {
+    form.addEventListener('submit', event => {
+      if (!window.confirm('Remover o associado e encerrar o acesso concedido pela agência?')) event.preventDefault();
+    });
+  }
+</script>

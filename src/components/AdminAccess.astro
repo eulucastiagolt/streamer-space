@@ -1,0 +1,32 @@
+---
+interface Props { allowed: boolean; signedIn: boolean }
+const { allowed, signedIn } = Astro.props;
+---
+    <section class="access" aria-labelledby="access-title">
+      <div class="access-card">
+        <div class="access-symbol" aria-hidden="true">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            {allowed ? <path d="M12 3 2 21h20L12 3Zm0 7v4m0 3v.1"/> : <path d="M7 10V7a5 5 0 0 1 10 0v3M5 10h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Zm7 4v3"/>}
+          </svg>
+        </div>
+        {allowed && <span class="eyebrow">Erro 503</span>}
+        <h1 id="access-title">{allowed ? 'Painel indisponível' : 'Acesso restrito'}</h1>
+        {allowed && <p>Não foi possível carregar o painel. Tente novamente em alguns instantes.</p>}
+        <div class="access-actions">
+          {!signedIn ? <button class="primary-button" type="button" data-login aria-haspopup="dialog" aria-controls="login-dialog">Entrar</button>
+            : <a class="primary-button" href={allowed ? Astro.url.pathname + Astro.url.search : '/conta/perfil/'}>{allowed ? 'Tentar novamente' : 'Minha conta'}</a>}
+          <a class="text-button" href="/">Voltar ao início</a>
+        </div>
+      </div>
+    </section>
+<style>
+  .access { min-height:65svh; display:grid; place-items:center; padding:clamp(2rem,6vw,5rem) 1rem; background:radial-gradient(ellipse at top right,#221b31,transparent 65%),#141418; }
+  .access-card { width:min(100%,32rem); display:grid; justify-items:center; gap:1rem; padding:clamp(1.5rem,5vw,3rem); text-align:center; border:var(--card-border); border-radius:var(--card-radius); background:var(--surface); }
+  .access-symbol { display:grid; place-items:center; width:4rem; height:4rem; color:var(--violet); background:#b698ff19; border-radius:var(--card-radius); }
+  .access-card h1 { font-size:clamp(1.75rem,4vw,2.5rem); }
+  .access-card p { max-width:36ch; font-size:1rem; }
+  .access-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:.5rem 1.5rem; margin-top:.5rem; }
+  .access-actions .primary-button { color:var(--background); border:none; min-width:8rem; }
+  .access-actions .text-button { color:var(--text); }
+  .access-actions .text-button:hover { color:var(--accent-hover); }
+</style>

@@ -1,19 +1,38 @@
 import { createHash } from 'node:crypto';
-import { createRemoteJWKSet, errors, jwtVerify } from 'jose';
+import { createRemoteJWKSet, decodeProtectedHeader, errors, jwtVerify } from 'jose';
+import { desktopIdentity, desktopType } from './desktop-jwt.ts';
+import { localDesktop } from './local-desktop.ts';
 
 let verifier: { issuer: string; audience: string; url: string; keys: ReturnType<typeof createRemoteJWKSet> } | undefined;
+
+export function accountId(issuer: string, subject: string, env = process.env) {
+  const id = createHash('sha256').update(JSON.stringify([issuer, subject])).digest('hex');
+  const aliases = JSON.parse(env.STREAMER_ACCOUNT_ALIASES || '{}');
+  if (!Object.hasOwn(aliases, id)) return id;
+  const legacy = aliases[id];
+  if (typeof legacy !== 'string' || !/^[0-9a-f]{64}$/.test(legacy) ||
+      Object.values(aliases).filter(value => value === legacy).length !== 1 || Object.hasOwn(aliases, legacy)) {
+    throw new Error('Vínculo de conta inválido');
+  }
+  return legacy;
+}
 
 export async function streamerAccount(request: Request) {
   return (await streamerIdentity(request))?.id ?? null;
 }
 
-export async function streamerIdentity(request: Request, env = process.env) {
+export async function streamerIdentity(request: Request, env = process.env, dev = import.meta.env?.DEV === true) {
   const token = /^Bearer ([A-Za-z0-9_.-]{1,8192})$/i.exec(request.headers.get('authorization') ?? '')?.[1];
   if (!token) return null;
-  return verifyStreamerToken(token, undefined, env);
+  try {
+    if (decodeProtectedHeader(token).typ === desktopType) {
+      return localDesktop(new URL(request.url), dev) ? desktopIdentity(token, env) : null;
+    }
+  } catch { return null; }
+  return verifyStreamerToken(token, env);
 }
 
-export async function verifyStreamerToken(token: string, login?: { clientId: string; nonce: string }, env = process.env) {
+export async function verifyStreamerToken(token: string, env = process.env) {
   const issuer = env.STREAMER_AUTH_ISSUER?.trim();
   const audience = env.STREAMER_AUTH_AUDIENCE?.trim();
   const url = env.STREAMER_AUTH_JWKS_URL?.trim();
@@ -25,18 +44,13 @@ export async function verifyStreamerToken(token: string, login?: { clientId: str
   }
   try {
     const { payload } = await jwtVerify(token, verifier.keys, {
-      issuer, audience: login?.clientId ?? audience,
-      algorithms: ['RS256', 'ES256'], requiredClaims: ['sub', 'exp'],
+      issuer, audience,
+      algorithms: ['RS256', 'ES256', 'EdDSA'], requiredClaims: ['sub', 'exp'],
     });
-    if (!payload.sub || payload.sub.length > 255 || typeof payload.exp !== 'number' ||
-      (login && (payload.nonce !== login.nonce || (payload.azp !== undefined && payload.azp !== login.clientId)))) return null;
+    if (typeof payload.sub !== 'string' || !payload.sub || payload.sub.length > 255 || typeof payload.exp !== 'number') return null;
     return {
-      id: createHash('sha256').update(JSON.stringify([issuer, payload.sub])).digest('hex'),
+      id: accountId(issuer, payload.sub, env),
       expiresAt: payload.exp * 1000,
-      name: login && typeof payload.name === 'string' ? payload.name.slice(0, 160) : undefined,
-      email: login && typeof payload.email === 'string' && payload.email.length <= 320 ? payload.email : undefined,
-      emailVerified: !!login && payload.email_verified === true,
-      provider: login ? payload.sub.split('|', 1)[0] : undefined,
     };
   } catch (error) {
     if (error instanceof errors.JOSEError && [

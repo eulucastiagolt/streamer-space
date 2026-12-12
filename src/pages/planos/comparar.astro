@@ -1,4 +1,5 @@
 ---
+import { localBilling } from '../../lib/test-billing';
 import Icon from '../../components/Icon.astro';
 import SiteLayout from '../../layouts/SiteLayout.astro';
 
@@ -71,8 +72,10 @@ const groups = [
       </div>
 
       <div class="comparison-actions">
-        <p>Recursos e limites em avaliação. As assinaturas ainda não estão disponíveis.</p>
-        <a class="primary-button" href={`${home}#download`}><Icon name="download" size={18} /> Comece grátis</a>
+        {localBilling(Astro.url, import.meta.env.DEV)
+          ? <a href={`${home}#planos`}>Testar assinaturas sem cobrança real</a>
+          : <p>Recursos e limites em avaliação. As assinaturas ainda não estão disponíveis.</p>}
+        <a class="primary-button" href={`${home}download/`}><Icon name="download" size={18} /> Comece grátis</a>
       </div>
     </div>
   </div>

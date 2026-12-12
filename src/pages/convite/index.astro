@@ -1,0 +1,46 @@
+---
+import SiteLayout from '../../layouts/SiteLayout.astro';
+import { currentWebAccount } from '../../lib/streamer-web-login';
+export const prerender = false;
+Astro.response.headers.set('Cache-Control','private, no-store');
+Astro.response.headers.set('X-Robots-Tag','noindex');
+const account = await currentWebAccount(Astro.session).catch(() => null);
+---
+<SiteLayout title="Convite Pro · Streamer Space" description="Ative seu benefício de parceria." signedIn={!!account} accountName={account?.name} accountPhoto={account?.photo} accountEmail={account?.email}>
+  <section id="partner-invite">
+    <p class="eyebrow">Programa de parcerias</p>
+    <h1>Seu convite Pro</h1>
+    <p>Ative o Pro sem cartão e sem renovação automática. O benefício fica vinculado à conta que aceitar este convite.</p>
+    <p id="invalid" hidden>Abra o link completo enviado pelo parceiro.</p>
+    {account ? <form method="post" action="/api/account/benefits" hidden>
+      <p>Conta <strong>{account.email}</strong></p>
+      <input type="hidden" name="action" value="redeem"/>
+      <input type="hidden" name="code"/>
+      <button class="primary-button">Aceitar convite</button>
+    </form> : <button class="primary-button" data-login hidden>Entrar para continuar</button>}
+    <a href="/conta/">Voltar à conta</a>
+  </section>
+</SiteLayout>
+<script>
+  const key = 'partnerInvite';
+  const invite = document.querySelector('#partner-invite')!;
+  const token = location.hash.slice(1) || sessionStorage.getItem(key) || '';
+  sessionStorage.removeItem(key);
+  const field = invite.querySelector<HTMLInputElement>('input[name="code"]');
+  if (!/^[0-9a-f]{48}$/.test(token)) document.querySelector<HTMLElement>('#invalid')!.hidden=false;
+  else if (field) {
+    field.value=token;
+    field.form!.hidden=false;
+  } else {
+    const login = invite.querySelector<HTMLButtonElement>('button[data-login]')!;
+    login.hidden=false;
+    login.addEventListener('click',()=>sessionStorage.setItem(key,token));
+  }
+</script>
+<style>
+  section { max-width:32rem; margin:5rem auto; padding:2rem; text-align:center; background:var(--surface); border:1px solid var(--line); border-radius:1.25rem; }
+  h1 { font-size:2rem; margin:.5rem 0; }
+  p { color:var(--muted); margin-bottom:1rem; overflow-wrap:anywhere; }
+  a { display:block; margin-top:1rem; color:var(--accent-hover); }
+  section [hidden] { display:none; }
+</style>

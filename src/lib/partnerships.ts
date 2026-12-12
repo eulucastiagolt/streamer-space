@@ -1,0 +1,141 @@
+import { neon } from '@neondatabase/serverless';
+import { createHash, randomBytes } from 'node:crypto';
+import { agencyBenefit } from './agencies.ts';
+import { accountId } from './streamer-account.ts';
+
+type User = { id: string; email?: string; emailVerified?: boolean };
+export const kinds = ['Streamer','Embaixador','Campanha','Equipe'];
+export const terms = new Map([[30,'30 dias'],[90,'90 dias'],[365,'1 ano'],[0,'Vitalício']]);
+export const isAdmin = (user?: User | null) => !!user?.id && user.id === process.env.STREAMER_ADMIN_ACCOUNT_ID;
+const db = () => neon(process.env.STREAMER_BENEFITS_DATABASE_URL!);
+const hash = (s: string) => createHash('sha256').update(s.trim().toUpperCase()).digest('hex');
+const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
+
+export async function benefit(id: string) {
+  if (!process.env.STREAMER_BENEFITS_DATABASE_URL) return null;
+  const [row] = await db()`SELECT coalesce(b.name,p.name) name, g.ends_at FROM ss_grants g JOIN ss_passes c ON c.id=g.pass
+    LEFT JOIN ss_benefits b ON b.id=c.benefit LEFT JOIN ss_partners p ON p.id=c.partner WHERE g.account_id=${id} AND g.revoked_at IS NULL
+    AND (g.ends_at IS NULL OR g.ends_at>now()) LIMIT 1`;
+  return row ? { name: String(row.name), until: row.ends_at as string | null } : agencyBenefit(id);
+}
+
+export async function overview(user: User) {
+  if (!isAdmin(user)) throw Error('Acesso negado');
+  const sql = db();
+  const [partners, passes, grants, audit, accounts, benefits] = await sql.transaction([
+    sql`SELECT p.*, count(g.id)::int used FROM ss_partners p LEFT JOIN ss_passes c ON c.partner=p.id
+        LEFT JOIN ss_grants g ON g.pass=c.id AND g.revoked_at IS NULL AND (g.ends_at IS NULL OR g.ends_at>now())
+        GROUP BY p.id ORDER BY p.created_at DESC`,
+    sql`SELECT c.id,c.kind,c.label,c.email,c.notes,c.days,c.max_uses,c.expires_at,coalesce(b.name,p.name) name,count(g.id)::int uses,
+        CASE WHEN c.disabled_at IS NOT NULL THEN 'Desativado' WHEN count(g.id)>=c.max_uses THEN 'Esgotado'
+        WHEN c.expires_at<=now() THEN 'Expirado' ELSE 'Ativo' END status
+        FROM ss_passes c LEFT JOIN ss_benefits b ON b.id=c.benefit LEFT JOIN ss_partners p ON p.id=c.partner LEFT JOIN ss_grants g ON g.pass=c.id
+        WHERE c.label <> 'Concessão direta'
+        GROUP BY c.id,p.name,b.name ORDER BY c.created_at DESC`,
+    sql`SELECT g.*,coalesce(p.name,b.name) name,c.label,a.display_name,CASE WHEN g.revoked_at IS NOT NULL THEN 'Revogado'
+        WHEN g.ends_at<=now() THEN 'Expirado' ELSE 'Ativo' END status
+        FROM ss_grants g JOIN ss_passes c ON c.id=g.pass LEFT JOIN ss_benefits b ON b.id=c.benefit LEFT JOIN ss_partners p ON p.id=c.partner
+        LEFT JOIN streamer_accounts a ON a.id=g.account_id ORDER BY g.issued_at DESC`,
+    sql`SELECT * FROM ss_audit ORDER BY id DESC LIMIT 100`,
+    sql`SELECT id, display_name FROM streamer_accounts ORDER BY display_name,id`,
+    sql`SELECT * FROM ss_benefits ORDER BY name`,
+  ]);
+  return { benefits, partners, passes, grants, audit, accounts: accounts as {id:string; display_name:string}[] };
+}
+
+export async function change(user: User, data: FormData) {
+  const get = (k: string) => String(data.get(k) ?? '').trim();
+  const action = get('action');
+  if (action !== 'redeem' && !isAdmin(user)) throw Error('Acesso negado');
+  const sql = db();
+  const actor = user.id;
+  let statement;
+  let secret = '';
+  const invalid = () => { throw Error('Dados inválidos'); };
+  if (action === 'benefit') {
+    const name=get('name'), days=Number(get('days'));
+    if (!name || name.length>80 || !get('days') || !terms.has(days)) invalid();
+    statement=sql`WITH added AS (INSERT INTO ss_benefits(name,days) VALUES(${name},${days}) RETURNING id)
+      INSERT INTO ss_audit(actor,action,target) SELECT ${actor},'Benefício criado',id FROM added RETURNING target`;
+  } else if (action === 'partner' || action === 'editPartner') {
+    const name = get('name'), kind = get('kind'), cap = action==='partner' ? 1 : Number(get('capacity'));
+    if (!name || name.length>80 || !kinds.includes(kind) || !Number.isInteger(cap) || cap<1 || cap>10000) invalid();
+    const id=get('id'), benefit=get('benefit')||null, coupon=get('coupon')||null;
+    if ((benefit && !uuid.test(benefit)) || (coupon && !uuid.test(coupon))) invalid();
+    if(action==='editPartner' && !uuid.test(id)) invalid();
+    statement = action==='editPartner' ? sql`WITH changed AS (
+      UPDATE ss_partners p SET name=${name},kind=${kind},capacity=${cap}, benefit=${benefit}, coupon=${coupon}
+      WHERE (${coupon}::uuid IS NULL OR EXISTS (SELECT FROM ss_passes WHERE id=${coupon} AND kind='Cupom'))
+      AND p.id=${id} AND ${cap} >= (SELECT count(*) FROM ss_grants g JOIN ss_passes c ON c.id=g.pass
+        WHERE c.partner=p.id AND g.revoked_at IS NULL AND (g.ends_at IS NULL OR g.ends_at>now()))
+      RETURNING id)
+      INSERT INTO ss_audit(actor,action,target) SELECT ${actor},'Parceiro atualizado',id FROM changed RETURNING target`
+      : sql`WITH added AS (INSERT INTO ss_partners(name,kind,capacity) VALUES(${name},${kind},${cap}) RETURNING id)
+      INSERT INTO ss_audit(actor,action,target) SELECT ${actor},'Parceiro criado',id FROM added RETURNING target`;
+  } else if (action === 'grant') {
+    const partner = get('partner'), recipient = get('account'), days = Number(get('days'));
+    const issuer = process.env.STREAMER_AUTH_ISSUER?.trim();
+    if (!uuid.test(partner) || !/^[a-f0-9]{64}$/.test(recipient) || !get('days') ||
+        !terms.has(days) || get('confirm') !== 'yes' || !issuer) throw Error('Dados inválidos');
+    const users = await neon(process.env.STREAMER_ACCOUNTS_DATABASE_URL!)`SELECT id FROM neon_auth."user"`;
+    if (!users.some(u => accountId(issuer,u.id) === recipient) || await agencyBenefit(recipient)) invalid();
+    // Reuse the existing quota and revocation model without issuing a redeemable link.
+    statement = sql`WITH reserved AS (
+      INSERT INTO ss_passes(partner,kind,digest,label,days,max_uses,expires_at,disabled_at)
+      SELECT p.id,'Convite',${hash(randomBytes(32).toString('hex'))},'Concessão direta',${days},1,now(),now()
+      FROM ss_partners p WHERE p.id=${partner}
+      AND NOT EXISTS (SELECT 1 FROM ss_grants WHERE account_id=${recipient}
+        AND revoked_at IS NULL AND (ends_at IS NULL OR ends_at>now()))
+      AND (SELECT count(*) FROM ss_grants g JOIN ss_passes c ON c.id=g.pass WHERE c.partner=p.id
+        AND g.revoked_at IS NULL AND (g.ends_at IS NULL OR g.ends_at>now()))<p.capacity
+      RETURNING id,days
+    ), added AS (
+      INSERT INTO ss_grants(pass,account_id,ends_at)
+      SELECT id,${recipient},CASE WHEN days>0 THEN now()+days*interval '1 day' END FROM reserved RETURNING id
+    ) INSERT INTO ss_audit(actor,action,target) SELECT ${actor},'Pro concedido',id FROM added RETURNING target`;
+  } else if (action === 'coupon' || action === 'invite') {
+    const invite = action === 'invite';
+    const partner = get('partner'), email = get('email').toLowerCase(), notes = get('notes');
+    const benefit = get('benefit'), days = Number(get('days')), uses = invite ? 1 : Number(get('uses')), validity = Number(get('validity'));
+    const code = invite ? randomBytes(24).toString('hex') : get('code').toUpperCase();
+    if ((invite ? !uuid.test(partner) || !get('days') || !terms.has(days) : !uuid.test(benefit)) || !Number.isInteger(uses) || uses<1 || uses>10000 ||
+        !Number.isInteger(validity) || validity<1 || validity>365 || notes.length>250 ||
+        (email && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length>254)) ||
+        (!invite && !/^[A-Z0-9-]{6,40}$/.test(code))) invalid();
+    if (invite) secret = code;
+    statement = sql`WITH added AS (INSERT INTO ss_passes(benefit,partner,kind,digest,label,email,notes,days,max_uses,expires_at)
+      VALUES(${invite?null:benefit},${invite?partner:null},${invite?'Convite':'Cupom'},${hash(code)},${invite?'Convite '+code.slice(-6):code},
+        ${email||null},${notes},${invite?days:sql`(SELECT days FROM ss_benefits WHERE id=${benefit})`},${uses},now()+${validity}::int*interval '1 day') RETURNING id)
+      INSERT INTO ss_audit(actor,action,target) SELECT ${actor},${invite?'Convite criado':'Cupom criado'},id FROM added RETURNING target`;
+  } else if (action === 'redeem') {
+    if (!/^[a-z0-9-]{6,48}$/i.test(get('code'))) invalid();
+    const email = user.emailVerified ? user.email?.trim().toLowerCase() : null;
+    statement = sql`WITH added AS (
+      INSERT INTO ss_grants(pass,account_id,ends_at)
+      SELECT c.id,${actor},CASE WHEN c.days>0 THEN now()+c.days*interval '1 day' END
+      FROM ss_passes c LEFT JOIN ss_benefits b ON b.id=c.benefit LEFT JOIN ss_partners p ON p.id=c.partner
+      WHERE c.digest=${hash(get('code'))} AND c.disabled_at IS NULL AND c.expires_at>now()
+      AND (c.email IS NULL OR c.email=${email||null})
+      AND (SELECT count(*) FROM ss_grants WHERE pass=c.id)<c.max_uses
+      AND NOT EXISTS (SELECT 1 FROM ss_grants WHERE account_id=${actor}
+        AND revoked_at IS NULL AND (ends_at IS NULL OR ends_at>now()))
+      AND (c.partner IS NULL OR (SELECT count(*) FROM ss_grants g JOIN ss_passes x ON x.id=g.pass WHERE x.partner=p.id
+        AND g.revoked_at IS NULL AND (g.ends_at IS NULL OR g.ends_at>now()))<p.capacity)
+      ON CONFLICT DO NOTHING RETURNING id)
+      INSERT INTO ss_audit(actor,action,target) SELECT ${actor},'Pro ativado',id FROM added RETURNING target`;
+  } else if (action === 'disable' || action === 'revoke') {
+    const id = get('id');
+    if (!uuid.test(id) || get('confirm') !== 'yes') invalid();
+    statement = action === 'disable'
+      ? sql`WITH changed AS (UPDATE ss_passes SET disabled_at=now() WHERE id=${id} AND disabled_at IS NULL RETURNING id)
+          INSERT INTO ss_audit(actor,action,target) SELECT ${actor},'Resgate desativado',id FROM changed RETURNING target`
+      : sql`WITH changed AS (UPDATE ss_grants SET revoked_at=now() WHERE id=${id} AND revoked_at IS NULL RETURNING id)
+          INSERT INTO ss_audit(actor,action,target) SELECT ${actor},'Pro revogado',id FROM changed RETURNING target`;
+  } else throw Error('Ação inválida');
+
+  // Serializa as alterações de cotas e reavalia os limites após obter o bloqueio.
+  const [, rows] = await sql.transaction([sql`SELECT pg_advisory_xact_lock(1952800, 3)`, statement],
+    { isolationLevel: 'ReadCommitted' });
+  if (!rows.length) throw Error('Indisponível');
+  return { secret, id: rows[0].target };
+}

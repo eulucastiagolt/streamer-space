@@ -38,11 +38,16 @@ test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 65000 }, 
 
   const origin = 'http://127.0.0.1:' + storage.address().port;
   const issuer = 'https://login.example.test/';
+  // Never write random identities to the development account database.
+  delete process.env.STREAMER_ACCOUNTS_DATABASE_URL;
+  delete process.env.STREAMER_BENEFITS_DATABASE_URL;
+  if (process.env.TEST_ACCOUNTS_DATABASE_URL) {
+    process.env.STREAMER_ACCOUNTS_DATABASE_URL = process.env.TEST_ACCOUNTS_DATABASE_URL;
+  }
   process.env.STREAMER_AUTH_ISSUER = issuer;
   process.env.STREAMER_AUTH_AUDIENCE = 'streamer-api';
   process.env.STREAMER_AUTH_JWKS_URL = issuer + 'jwks';
-  process.env.STREAMER_AUTH_WEB_CLIENT_ID = 'streamer-web';
-  process.env.STREAMER_AUTH_WEB_CLIENT_SECRET = 'fixture-web-secret';
+  process.env.NEON_AUTH_BASE_URL = issuer + 'auth';
   process.env.KICK_CLIENT_ID = 'fixture-client';
   process.env.KICK_CLIENT_SECRET = 'fixture-secret';
   process.env.NETLIFY_BLOBS_CONTEXT = Buffer.from(JSON.stringify({
@@ -59,8 +64,8 @@ test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 65000 }, 
   const eventKey = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const loginKey = await generateKeyPair('RS256', { extractable: true });
   const jwk = { ...await exportJWK(loginKey.publicKey), kid: 'login-key', alg: 'RS256' };
-  const anaSubject = 'auth0|' + randomUUID();
-  const biaSubject = 'google-oauth2|' + randomUUID();
+  const anaSubject = randomUUID();
+  const biaSubject = randomUUID();
   const jwt = (sub, audience = 'streamer-api', expiry = '5m') => new SignJWT({})
     .setProtectedHeader({ alg: 'RS256', kid: 'login-key' })
     .setIssuer(issuer).setSubject(sub).setAudience(audience).setExpirationTime(expiry).sign(loginKey.privateKey);
@@ -69,39 +74,44 @@ test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 65000 }, 
   ]);
   let failDelete = false;
   let failChannel;
-  let loginFields;
-  let wrongNonce = false;
-  let tokenRequests = 0;
-  let passwordRequests = 0;
+  let revoked = false;
+  let challenge = 0;
 
   const fetchLocal = globalThis.fetch;
   t.mock.method(globalThis, 'fetch', async (input, options = {}) => {
     const url = new URL(input);
     if (url.href === issuer + 'jwks') return Response.json({ keys: [jwk] });
-    if (url.href === issuer + 'oauth/token') {
-      tokenRequests++;
-      assert.equal(options.body.get('client_id'), 'streamer-web');
-      assert.equal(options.body.get('client_secret'), 'fixture-web-secret');
-      assert.equal(options.body.get('redirect_uri'), 'https://streamerspace.com.br/api/auth/callback');
-      assert.equal(options.body.get('grant_type'), 'authorization_code');
-      const challenge = createHash('sha256').update(options.body.get('code_verifier')).digest('base64url');
-      assert.equal(challenge, loginFields.get('code_challenge'));
-      const isBia = options.body.get('code') === 'bia';
-      const idToken = await new SignJWT({
-        nonce: wrongNonce ? 'wrong' : loginFields.get('nonce'),
-        name: isBia ? 'Bia da live' : 'Ana da live',
-        email: isBia ? 'bia@example.test' : 'ana@example.test', email_verified: true,
-      }).setProtectedHeader({ alg: 'RS256', kid: 'login-key' }).setIssuer(issuer)
-        .setSubject(isBia ? biaSubject : anaSubject)
-        .setAudience('streamer-web').setExpirationTime('5m').sign(loginKey.privateKey);
-      return Response.json({ access_token: isBia ? bia : ana, id_token: idToken });
-    }
-    if (url.href === issuer + 'dbconnections/change_password') {
-      passwordRequests++;
-      assert.deepEqual(JSON.parse(options.body), {
-        email: 'ana@example.test', connection: 'Username-Password-Authentication', client_id: 'streamer-web',
-      });
-      return new Response('OK');
+    if (url.href.startsWith(issuer + 'auth/')) {
+      assert.equal(options.headers.Origin, site);
+      const body = options.body && JSON.parse(options.body);
+      switch (url.pathname) {
+        case '/auth/sign-in/social':
+          assert.equal(body.provider, 'google');
+          assert.equal(body.callbackURL, site + '/api/auth/callback');
+          challenge++;
+          return Response.json({ url: 'https://accounts.google.com/o/oauth2/v2/auth' }, {
+            headers: { 'Set-Cookie': '__Secure-neon-auth.session_challenge=' + challenge + '; Secure; HttpOnly' },
+          });
+        case '/auth/get-session': {
+          const verifier = url.searchParams.get('neon_auth_session_verifier');
+          if (verifier) {
+            assert.equal(options.headers.Cookie, '__Secure-neon-auth.session_challenge=' + challenge);
+            if (verifier !== 'ana' && verifier !== 'bia') return new Response(null, { status: 401 });
+            return Response.json({}, { headers: { 'Set-Cookie': '__Secure-neon-auth.session_token=' + verifier + '; Secure; HttpOnly' } });
+          }
+          if (revoked) return Response.json(null);
+          const isBia = options.headers.Cookie === '__Secure-neon-auth.session_token=bia';
+          const id = isBia ? biaSubject : anaSubject;
+          return Response.json({
+            user: { id, image: 'https://lh3.googleusercontent.com/a/test', name: isBia ? 'Bia' : 'Ana da live', email: isBia ? 'bia@example.test' : 'ana@example.test', emailVerified: !isBia },
+            session: { userId: id, expiresAt: new Date(Date.now() + 60000) },
+          });
+        }
+
+        case '/auth/sign-out':
+          revoked = true;
+          return Response.json({ success: true });
+      }
     }
     if (url.hostname === 'id.kick.com') {
       assert.equal(options.body.get('client_secret'), 'fixture-secret');
@@ -340,7 +350,7 @@ test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 65000 }, 
   assert.equal(credentials.status, 200);
   const profile = await credentials.json();
   assert.equal(profile.account.id, createHash('sha256').update(JSON.stringify([issuer, anaSubject])).digest('hex'));
-  assert.deepEqual(profile, { account: { id: profile.account.id, expiresAt: profile.account.expiresAt } });
+  assert.deepEqual(profile, { account: { id: profile.account.id, expiresAt: profile.account.expiresAt, partnership: null } });
   assert.ok(Number.isSafeInteger(profile.account.expiresAt) && profile.account.expiresAt > Date.now());
   assert.equal((await web('/api/v1/account/me')).status, 401);
   assert.equal((await web('/api/v1/account/me', { headers: { Authorization: 'Bearer e30.e30.e30' } })).status, 401);
@@ -350,87 +360,80 @@ test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 65000 }, 
   const anonymousSession = await web('/api/auth/me');
   assert.equal(anonymousSession.headers.get('cache-control'), 'private, no-store');
   assert.deepEqual(await anonymousSession.json(), { authenticated: false });
-  const signup = await web('/api/auth/login?modo=cadastro');
-  assert.equal(signup.status, 303);
-  const signupUrl = new URL(signup.headers.get('location'));
-  assert.equal(signupUrl.searchParams.get('screen_hint'), 'signup');
-  assert.equal(signupUrl.searchParams.get('prompt'), 'login');
-  const anonymousAccount = await (await web('/conta/')).text();
-  assert.match(anonymousAccount, /class="account-login" href="\/api\/auth\/login">Entrar/);
-  assert.match(anonymousAccount, /class="account-signup" href="\/api\/auth\/login\?modo=cadastro">Criar conta/);
-
-  const firstLogin = await web('/api/auth/login');
-  assert.equal(firstLogin.status, 303);
-  const firstCookie = sessionCookie(firstLogin);
-  loginFields = new URL(firstLogin.headers.get('location')).searchParams;
-  assert.equal(loginFields.get('audience'), 'streamer-api');
-  assert.equal(loginFields.get('scope'), 'openid profile email');
-  assert.equal(loginFields.get('code_challenge_method'), 'S256');
-  assert.equal(loginFields.has('screen_hint'), false);
-  const state = loginFields.get('state');
-  const badState = await web('/api/auth/callback?code=fake&state=wrong', { headers: { Cookie: firstCookie } });
-  assert.equal(badState.headers.get('location'), '/conta/?erro=login');
-  assert.equal(tokenRequests, 0);
-  const missingSession = await web('/api/auth/callback?code=fake&state=' + state);
-  assert.equal(missingSession.headers.get('location'), '/conta/?erro=login');
-  const callbackPath = '/api/auth/callback?code=fake&state=' + state;
-  const callback = await web(callbackPath, { headers: { Cookie: firstCookie } });
-  assert.equal(callback.headers.get('location'), '/conta/?sessao=iniciada');
+  const legacy = await web('/conta/?secao=faturamento&beneficio=ok');
+  assert.equal(legacy.status, 302);
+  assert.equal(legacy.headers.get('location'), '/conta/faturamento/?beneficio=ok');
+  assert.equal((await web('/conta/')).headers.get('location'), '/conta/perfil/');
+  const anonymous = await (await web('/conta/perfil/')).text();
+  assert.match(anonymous, /aria-controls="login-dialog"/);
+  assert.match(anonymous, /<dialog id="login-dialog"/);
+  assert.match(anonymous, /Entrar com Google/);
+  assert.doesNotMatch(anonymous, /type="password"|Esqueci a senha|Criar conta/);
+  const start = origin => web('/api/auth/login', { method: 'POST', headers: { Origin: origin } });
+  assert.equal((await start('https://example.test')).status, 403);
+  const path = '/api/auth/callback?neon_auth_session_verifier=';
+  assert.equal((await web(path + 'ana')).headers.get('location'), '/conta/perfil/?erro=login');
+  const signIn = async verifier => {
+    const login = await start(site);
+    assert.equal(login.headers.get('location'), 'https://accounts.google.com/o/oauth2/v2/auth');
+    const headers = { Cookie: sessionCookie(login) };
+    const result = await web(path + verifier, { headers });
+    assert.equal((await web(path + verifier, { headers })).headers.get('location'), '/conta/perfil/?erro=login');
+    return result;
+  };
+  assert.equal((await signIn('invalid')).headers.get('location'), '/conta/perfil/?erro=login');
+  const callback = await signIn('ana');
+  assert.equal(callback.headers.get('location'), '/conta/perfil/?sessao=iniciada');
   const authenticatedCookie = sessionCookie(callback);
-  assert.notEqual(authenticatedCookie, firstCookie);
-  const accountPage = await web('/conta/', { headers: { Cookie: authenticatedCookie } });
+  const accountPage = await web('/conta/perfil/', { headers: { Cookie: authenticatedCookie } });
   assert.equal(accountPage.headers.get('cache-control'), 'private, no-store');
   const signedInAccount = await accountPage.text();
   const liveProfile = Boolean(process.env.STREAMER_ACCOUNTS_DATABASE_URL);
   assert.equal(accountPage.status, liveProfile ? 200 : 503);
   assert.match(signedInAccount, /Ana da live/);
+  assert.match(signedInAccount, /class="account-email">ana@example.test/);
+  assert.match(signedInAccount, /Baixar aplicativo/);
   assert.match(signedInAccount, /class="account-actions" hidden/);
-  assert.match(signedInAccount, /class="header-account-link" href="\/conta\/" aria-current="page">Minha conta/);
+  assert.match(signedInAccount, /class="header-account-link" href="\/conta\/perfil\/" aria-current="page">Minha conta/);
   assert.deepEqual(await (await web('/api/auth/me', {
     headers: { Cookie: authenticatedCookie },
-  })).json(), { authenticated: true });
-  const replay = await web(callbackPath, { headers: { Cookie: firstCookie } });
-  assert.equal(replay.headers.get('location'), '/conta/?erro=login');
-  assert.equal(tokenRequests, 1);
+  })).json(), { authenticated: true, name: 'Ana da live', email: 'ana@example.test', photo: 'https://lh3.googleusercontent.com/a/test' });
+  revoked = true;
+  assert.deepEqual(await (await web('/api/auth/me', { headers: { Cookie: authenticatedCookie } })).json(), { authenticated: false });
+  revoked = false;
   const action = (name, { cookie = authenticatedCookie, origin = site, body } = {}) => web('/api/account/profile?acao=' + name, {
     method: 'POST', headers: { Cookie: cookie, Origin: origin }, body,
   });
-  const avatarPath = '/api/account/profile?arquivo=avatar';
-  assert.equal((await web(avatarPath)).status, 401);
+  assert.ok(signedInAccount.includes('https://lh3.googleusercontent.com/a/test'));
+  assert.doesNotMatch(signedInAccount, /type="file"|Foto de perfil|Alterar foto no Google/);
+  const security = await (await web('/conta/seguranca/', { headers: { Cookie: authenticatedCookie } })).text();
+  assert.match(security, /Dados da conta/);
+  assert.doesNotMatch(security, /Acesso com Google|Gerenciar segurança no Google/);
+  assert.equal((await action('avatar')).status, 400);
+  assert.equal((await action('remover-avatar')).status, 400);
   assert.equal((await action('nome', { origin: 'https://example.test' })).status, 403);
   assert.match((await action('nome', { body: new URLSearchParams({ nome: '' }) })).headers.get('location'), /nome-invalido/);
-  const planPage = await web('/conta/?secao=faturamento', { headers: { Cookie: authenticatedCookie } });
+  const planPage = await web('/conta/faturamento/', { headers: { Cookie: authenticatedCookie } });
   assert.equal(planPage.status, 200);
-  assert.match(await planPage.text(), /Dispensada no plano Grátis/);
-  assert.match((await action('senha')).headers.get('location'), /senha-enviada/);
-  assert.equal(passwordRequests, 1);
+  const billingPage = await planPage.text();
+  assert.doesNotMatch(billingPage, /Forma de pagamento|billing-details|Modo de teste/);
+  assert.match(billingPage, /Pro mensal/);
+  assert.match(billingPage, /Pro anual/);
+  assert.match(billingPage, /59,80\/ano/);
+  assert.doesNotMatch(billingPage, /Ativo em teste|Retomar checkout/);
+  assert.equal((await action('senha')).status, 400);
 
   if (liveProfile) {
     const name = 'Perfil teste ' + Date.now();
     assert.match((await action('nome', { body: new URLSearchParams({ nome: name }) })).headers.get('location'), /perfil-salvo/);
-    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aFV0AAAAASUVORK5CYII=', 'base64');
-    const form = new FormData();
-    form.append('avatar', new Blob([png], { type: 'image/png' }), 'avatar.png');
-    assert.match((await action('avatar', { body: form })).headers.get('location'), /avatar-salvo/);
-    const ownPage = await web('/conta/', { headers: { Cookie: authenticatedCookie } });
+    const ownPage = await web('/conta/perfil/', { headers: { Cookie: authenticatedCookie } });
     assert.match(await ownPage.text(), new RegExp(name));
-    const ownAvatar = await web(avatarPath, { headers: { Cookie: authenticatedCookie } });
-    assert.equal(ownAvatar.headers.get('content-type'), 'image/png');
-    assert.deepEqual(Buffer.from(await ownAvatar.arrayBuffer()), png);
 
-    const biaLogin = await web('/api/auth/login');
-    loginFields = new URL(biaLogin.headers.get('location')).searchParams;
-    const biaCallback = await web('/api/auth/callback?code=bia&state=' + loginFields.get('state'), {
-      headers: { Cookie: sessionCookie(biaLogin) },
-    });
+    const biaCallback = await signIn('bia');
     const biaCookie = sessionCookie(biaCallback);
-    const otherPage = await web('/conta/?id=' + profile.account.id, { headers: { Cookie: biaCookie } });
+    const otherPage = await web('/conta/perfil/?id=' + profile.account.id, { headers: { Cookie: biaCookie } });
     assert.doesNotMatch(await otherPage.text(), new RegExp(name));
-    assert.equal((await web(avatarPath + '&id=' + profile.account.id, { headers: { Cookie: biaCookie } })).status, 404);
-    assert.match((await action('senha', { cookie: biaCookie })).headers.get('location'), /senha-indisponivel/);
-    assert.equal(passwordRequests, 1);
-    assert.match((await action('remover-avatar')).headers.get('location'), /avatar-removido/);
-    assert.equal((await web(avatarPath, { headers: { Cookie: authenticatedCookie } })).status, 404);
+
   }
   assert.equal((await web('/api/auth/logout', { method: 'POST', headers: {
     Cookie: authenticatedCookie, Origin: 'https://example.test',
@@ -438,17 +441,12 @@ test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 65000 }, 
   assert.equal((await web('/api/auth/logout', { method: 'POST', headers: {
     Cookie: authenticatedCookie, Origin: site,
   } })).status, 303);
-  const loggedOut = await web('/conta/', { headers: { Cookie: authenticatedCookie } });
+  const loggedOut = await web('/conta/perfil/', { headers: { Cookie: authenticatedCookie } });
   assert.doesNotMatch(await loggedOut.text(), /Ana da live/);
   assert.deepEqual(await (await web('/api/auth/me', {
     headers: { Cookie: authenticatedCookie },
   })).json(), { authenticated: false });
 
-  wrongNonce = true;
-  const secondLogin = await web('/api/auth/login');
-  loginFields = new URL(secondLogin.headers.get('location')).searchParams;
-  const badNonce = await web('/api/auth/callback?code=fake&state=' + loginFields.get('state'), {
-    headers: { Cookie: sessionCookie(secondLogin) },
-  });
-  assert.equal(badNonce.headers.get('location'), '/conta/?erro=login');
+  assert.equal(revoked, true);
+
 });

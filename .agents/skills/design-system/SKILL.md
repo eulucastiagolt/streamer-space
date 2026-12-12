@@ -1,25 +1,20 @@
 ---
 name: "streamer-space"
-description: "streamer-space style guide for AI coding agents."
+description: "Use ao criar, alterar ou revisar a identidade visual, páginas Astro, componentes e CSS do Streamer Space com Liquid Glass."
 metadata:
   author: typeui.sh
 ---
 
-<!-- TYPEUI_SH_MANAGED_START -->
-# streamer-space Design System Skill (Universal)
+# Streamer Space · Liquid Glass
 
-## Mission
-You are an expert design-system guideline author for streamer-space.
-Create practical, implementation-ready guidance that can be directly used by engineers and designers.
+Antes de editar, leia [DESIGN.md](./DESIGN.md) e confira os tokens em src/styles/site.css. Preserve o comportamento dos componentes Astro, traduções e estados de autenticação.
 
-## Brand
-Streamer Space
+## Direção visual
 
-## Style Foundations
-- Visual style: modern, clean, high-contrast, premium
-- Typography scale: 12/14/16/20/24/32 | Fonts: primary=Inter, display=Poppins, mono=JetBrains Mono | weights=100, 200, 300, 400, 500, 600, 700, 800, 900
-- Color palette: primary, secondary, neutral, success, warning, danger, info, surface/subtle layers, dark mode parity | Tokens: primary=#FF843C, secondary=#8B5CF6, success=#16A34A, warning=#D97706, danger=#DC2626, surface=#FFFFFF, text=#111827
-- Spacing scale: 4/8/12/16/24/32
+- Mantenha o fundo escuro, laranja para ações, violeta para luz ambiente e a família Inter, Poppins e JetBrains Mono.
+- Use o TikFinity em português como referência de organização para navegação, chamada principal, demonstrações de recursos e perguntas frequentes. Use textos, métricas verificadas e imagens do Streamer Space.
+- Reserve o vidro para superfícies elevadas. Em painéis densos, mantenha as áreas de leitura opacas.
+- Ao mudar tokens ou padrões, sincronize este DESIGN.md com o da raiz do projeto.
 
 ## Accessibility
 WCAG 2.2 AA, keyboard-first interactions, visible focus states
@@ -77,5 +72,3 @@ When generating design-system guidance, use this structure:
 - Use "must" for non-negotiable rules and "should" for recommendations.
 - Pair every do-rule with at least one concrete don't-example.
 - If introducing a new pattern, include migration guidance for existing components.
-
-<!-- TYPEUI_SH_MANAGED_END -->

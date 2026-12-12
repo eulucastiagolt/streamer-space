@@ -1,0 +1,48 @@
+---
+import { currentWebAccount } from '../../lib/streamer-web-login';
+import SiteLayout from '../../layouts/SiteLayout.astro';
+import '../../styles/agencies.css';
+export const prerender = false;
+const user = await currentWebAccount(Astro.session).catch(() => null);
+Astro.response.headers.set('Cache-Control','private, no-store');
+Astro.response.headers.set('X-Robots-Tag','noindex');
+// Preserve Origin for same-site form posts without sharing the invite URL.
+Astro.response.headers.set('Referrer-Policy','strict-origin');
+---
+<SiteLayout signedIn={!!user} accountName={user?.name} accountPhoto={user?.photo} accountEmail={user?.email} title="Ativar agência · Streamer Space" description="Ative o acesso ao painel de agências.">
+  <div class="shell agency-shell agency-narrow">
+    <h1>Ativar agência</h1>
+    <p id="agency-invalid" role="alert">Abra novamente o link original do convite. Se ele expirou ou já foi usado, solicite outro à equipe do Streamer Space.</p>
+    {Astro.url.searchParams.has('erro') && <p role="alert">Confira se o convite ainda é válido e se você entrou com o e-mail da agência.</p>}
+    <section id="agency-activation" class="agency-card" hidden>
+      <p>Use a conta Google correspondente ao e-mail que recebeu o convite.</p>
+      {user && <form method="post" action="/api/account/agencies">
+        <input type="hidden" name="token"/>
+        <button class="primary-button" name="action" value="activate">Ativar com {user.email}</button>
+      </form>}
+      <form method="post" action="/api/auth/login">
+        <input type="hidden" name="agency" value="yes"/>
+        <button class={user ? 'account-login' : 'primary-button'}>{user ? 'Trocar conta Google' : 'Entrar com Google'}</button>
+      </form>
+    </section>
+    <a href="/agencia/">← Painel da agência</a>
+  </div>
+</SiteLayout>
+<script>
+  const form = document.querySelector<HTMLElement>('#agency-activation')!;
+  const token = location.hash.slice(1);
+  if (/^[a-f0-9]{64}$/.test(token)) {
+    history.replaceState(null, '', location.pathname);
+    const field = form.querySelector<HTMLInputElement>('input[name=token]');
+    if (field) field.value = token;
+    for (const login of document.querySelectorAll<HTMLFormElement>('form[action="/api/auth/login"]')) {
+      const invite = document.createElement('input');
+      invite.type = 'hidden';
+      invite.name = 'invite';
+      invite.value = token;
+      login.append(invite);
+    }
+    form.hidden = false;
+    document.querySelector<HTMLElement>('#agency-invalid')!.hidden = true;
+  }
+</script>

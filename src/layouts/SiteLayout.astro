@@ -1,5 +1,8 @@
 ---
+import LanguagePicker from '../components/LanguagePicker.astro';
+import { activeLanguage, routes } from '../lib/site-locales';
 import Icon from '../components/Icon.astro';
+import LoginDialog from '../components/LoginDialog.astro';
 import AccountActions from '../components/AccountActions.astro';
 import SiteFooter from '../components/SiteFooter.astro';
 import '../styles/site.css';
@@ -12,9 +15,12 @@ interface Props {
   shareImageAlt?: string;
   shareType?: 'website' | 'article';
   signedIn?: boolean;
+  accountName?: string;
+  accountEmail?: string;
+  accountPhoto?: string;
 }
 
-const { title, description, documentation = false, shareImage, shareImageAlt, shareType = 'website', signedIn } = Astro.props;
+const { title, description, documentation = false, shareImage, shareImageAlt, shareType = 'website', signedIn, accountName = 'Minha conta', accountPhoto, accountEmail } = Astro.props;
 const home = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
 const logo = `${home}streamer-space.png`;
 const siteUrl = Astro.site ?? Astro.url;
@@ -33,7 +39,7 @@ const navigation = [
 ] as const;
 ---
 <!doctype html>
-<html lang="pt-BR">
+<html lang={activeLanguage.code}>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -41,7 +47,7 @@ const navigation = [
     <meta name="description" content={description} />
     <link rel="canonical" href={canonicalUrl.href} />
     <meta property="og:site_name" content="Streamer Space" />
-    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:locale" content={activeLanguage.code.replace('-', '_')} />
     <meta property="og:type" content={shareType} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
@@ -69,14 +75,129 @@ const navigation = [
           {navigation.map(({ label, href }) => <a href={href}>{label}</a>)}
           <a href={docs} aria-current={documentation ? 'page' : undefined}>API de Eventos</a>
           <a href={blog} aria-current={currentPath === blog ? 'page' : undefined}>Blog</a>
-          <a class="header-download" href={`${landing}#download`}><Icon name="download" size={17} /> Comece grátis</a>
-          <div class="header-account" data-account-session={signedIn === undefined ? `${home}api/auth/me` : undefined}>
-            <a class="header-account-link" href={account} aria-current={currentPath === account ? 'page' : undefined} hidden={!signedIn}>Minha conta</a>
-            <div class="account-actions" hidden={signedIn}><AccountActions home={home} /></div>
-          </div>
+          <a href={routes.faq} aria-current={currentPath === routes.faq ? 'page' : undefined}>FAQ</a>
+          <a class="header-download" href={routes.download}>Comece grátis <span aria-hidden="true">→</span></a>
         </nav>
+        <LanguagePicker />
+        <div class="header-account" data-account-session={signedIn === undefined ? `${home}api/auth/me` : undefined}>
+          <details class="account-menu" hidden={!signedIn}>
+            <summary>
+              <span class="user-photo" aria-hidden="true"><span>{accountName.charAt(0)}</span><img src={accountPhoto} alt="" width="34" height="34" hidden={!accountPhoto} referrerpolicy="no-referrer" /></span>
+              <span class="user-label"><strong>{accountName}</strong><small>Minha conta</small></span>
+              <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.7" /></svg>
+            </summary>
+            <div class="account-options">
+              <a class="header-account-link" href={account + 'perfil/'} aria-current={currentPath === account + 'perfil/' ? 'page' : undefined}>Minha conta<span class="account-email">{accountEmail}</span></a>
+              <div class="account-links">
+                <a href={routes.download}><Icon name="download" size={18} />Baixar aplicativo</a>
+                <a href={account + 'faturamento/'}><Icon name="bolt" size={18} />Plano e faturamento</a>
+                <a href={home + 'changelog/'}><Icon name="layers" size={18} />Novidades</a>
+                <a href={home + 'feedback/'}><Icon name="chat" size={18} />Enviar feedback</a>
+                <a href={routes.faq}><Icon name="help" size={18} />Dúvidas frequentes</a>
+              </div>
+              <form method="post" action={home + 'api/auth/logout'}><button type="submit"><Icon name="logout" size={18} />Sair da conta</button></form>
+              <div class="account-legal">
+                <a href={home + 'termos/'}>Termos</a>
+                <a href={home + 'privacidade/'}>Privacidade</a>
+                <a href={blog}>Blog</a>
+              </div>
+            </div>
+          </details>
+          <div class="account-actions" hidden={signedIn}><AccountActions /></div>
+        </div>
       </div>
     </header>
+    <!-- Restore the header before first paint. Only the server authenticates the session. -->
+    <script is:inline>
+      (() => {
+        const key = 'streamer-space:header:v1';
+        const header = document.querySelector('.header-account');
+        const endpoint = header.dataset.accountSession;
+        const menu = header.querySelector('.account-menu');
+        const guest = header.querySelector('.account-actions');
+        const name = menu.querySelector('strong');
+        const photo = menu.querySelector('img');
+        const email = menu.querySelector('.account-email');
+        let request;
+
+        function remember() {
+          try {
+            if (menu.hidden) sessionStorage.removeItem(key);
+            else sessionStorage.setItem(key, JSON.stringify({
+              name: name.textContent, photo: photo.getAttribute('src'), expires: Date.now() + 300000
+            }));
+          } catch { /* Storage may be disabled. */ }
+        }
+
+        function show(profile) {
+          menu.hidden = !profile;
+          guest.hidden = !!profile;
+          if (!profile) menu.open = false;
+          const label = profile?.name || 'Minha conta';
+          if (name.textContent !== label) {
+            name.textContent = label;
+            menu.querySelector('.user-photo span').textContent = label.charAt(0);
+          }
+          email.textContent = profile?.email || '';
+          const url = profile?.photo;
+          if (!url) {
+            photo.hidden = true;
+            photo.removeAttribute('src');
+          } else if (photo.getAttribute('src') !== url) {
+            photo.src = url;
+            photo.hidden = false;
+          }
+        }
+
+        function restore() {
+          try {
+            const cached = JSON.parse(sessionStorage.getItem(key));
+            if (cached?.expires > Date.now() && typeof cached.name === 'string' &&
+                (!cached.photo || /^https:\/\/lh[0-9]+\.googleusercontent\.com\//.test(cached.photo))) {
+              show(cached);
+              return;
+            }
+            sessionStorage.removeItem(key);
+          } catch {}
+          show(null);
+        }
+
+        async function refresh() {
+          request?.abort();
+          const controller = request = new AbortController();
+          try {
+            const result = await fetch(endpoint, { cache: 'no-store', signal: controller.signal });
+            if (!result.ok) return;
+            const profile = await result.json();
+            if (controller.signal.aborted) return;
+            show(profile.authenticated === true ? profile : null);
+            remember();
+          } catch {}
+        }
+
+        photo.addEventListener('error', () => { photo.hidden = true; });
+        if (photo.complete && !photo.naturalWidth) photo.hidden = true;
+        if (endpoint) {
+          restore();
+          void refresh();
+        } else {
+          remember();
+        }
+        document.addEventListener('submit', event => {
+          if (!event.target.matches('form[action$="/api/auth/logout"]')) return;
+          request?.abort();
+          show(null);
+          remember();
+        });
+        window.addEventListener('pageshow', event => {
+          if (!event.persisted) return;
+          if (!endpoint) return location.reload();
+          restore();
+          void refresh();
+        });
+      })();
+    </script>
+    <LoginDialog home={home} />
     <main id="conteudo">
       <slot />
     </main>
@@ -101,7 +222,7 @@ const navigation = [
   });
 
   document.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || toggle.getAttribute('aria-expanded') !== 'true' || !toggle.getClientRects().length) return;
+    if (document.querySelector('dialog[open]') || event.key !== 'Escape' || toggle.getAttribute('aria-expanded') !== 'true' || !toggle.getClientRects().length) return;
     setMenuOpen(false);
     toggle.focus();
   });
@@ -114,28 +235,20 @@ const navigation = [
 
   toggle.hidden = false;
 
-  const headerAccount = navigation.querySelector<HTMLElement>('[data-account-session]');
-  if (headerAccount?.dataset.accountSession) {
-    const endpoint = headerAccount.dataset.accountSession;
-    const accountLink = headerAccount.querySelector<HTMLAnchorElement>('.header-account-link')!;
-    const guestActions = headerAccount.querySelector<HTMLElement>('.account-actions')!;
-
-    async function updateAccount() {
-      try {
-        const result = await fetch(endpoint, { cache: 'no-store' });
-        if (!result.ok) return;
-        const { authenticated } = await result.json();
-        accountLink.hidden = authenticated !== true;
-        guestActions.hidden = authenticated === true;
-      } catch {}
+  const menu = document.querySelector<HTMLDetailsElement>('.account-menu')!;
+  menu.addEventListener('click', event => {
+    if (event.target instanceof Element && event.target.closest('a')) menu.open = false;
+  });
+  document.addEventListener('click', event => {
+    if (event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
+  });
+  menu.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && menu.open) {
+      event.stopPropagation();
+      menu.open = false;
+      menu.querySelector('summary')!.focus();
     }
-
-    void updateAccount();
-    window.addEventListener('pageshow', event => {
-      if (event.persisted) void updateAccount();
-    });
-  }
-
+  });
   const revealTargets = document.querySelectorAll('[data-scroll-reveal]');
 
   if (revealTargets.length > 0 && 'IntersectionObserver' in window) {

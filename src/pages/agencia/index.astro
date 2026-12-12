@@ -1,0 +1,41 @@
+---
+import { currentWebAccount } from '../../lib/streamer-web-login';
+import SiteLayout from '../../layouts/SiteLayout.astro';
+import AgencyMembers from '../../components/AgencyMembers.astro';
+import { currentAgency, agencyMembers } from '../../lib/agencies';
+import { terms } from '../../lib/partnerships';
+import '../../styles/agencies.css';
+export const prerender = false;
+const user = await currentWebAccount(Astro.session).catch(() => null);
+Astro.response.headers.set('Cache-Control','private, no-store');
+Astro.response.headers.set('X-Robots-Tag','noindex');
+const agency = await currentAgency(user).catch(() => null);
+const members = agency ? await agencyMembers(agency.id) : [];
+const error = Astro.url.searchParams.get('erro');
+const result = Astro.url.searchParams.get('resultado');
+---
+<SiteLayout signedIn={!!user} accountName={user?.name} accountPhoto={user?.photo} accountEmail={user?.email} title="Painel da agência · Streamer Space" description="Acesse a área da sua agência.">
+  <div class:list={['shell','agency-shell',{'agency-narrow':!agency}]}>
+    <h1>{agency?.name ?? 'Painel da agência'}</h1>
+    {error && <p role="alert">Não foi possível entrar. Confira suas credenciais ou tente novamente mais tarde.</p>}
+    {agency ? <>
+      {result==='ok' && <p role="status">Associados atualizados.</p>}
+      {result==='erro' && <p role="alert">Não foi possível atualizar os associados. Confira o e-mail, as vagas e suas permissões.</p>}
+      <section class="agency-card">
+        <h2>Permissões e benefícios</h2>
+        <p>{members.length} de {agency.capacity} vagas ocupadas</p>
+        <p>{agency.pro_enabled ? (agency.pro_days === 0 ? 'Pro vitalício para associados' : 'Pro por ' + terms.get(agency.pro_days) + ' a partir do cadastro do associado') : 'Sem benefício Pro vinculado à agência'}</p>
+        <p>{agency.manage_members ? 'Você pode adicionar e remover associados.' : 'A equipe do Streamer Space administra a lista de associados.'}</p>
+      </section>
+      <AgencyMembers members={members as {email:string; joined_at:string}[]} editable={agency.manage_members} />
+    </> : <section class="agency-card">
+      {user ? <p>A conta {user.email} não tem acesso a uma agência ativa. Abra o convite com o e-mail cadastrado ou troque de conta.</p>
+        : <p>Entre com a conta Google cadastrada pela sua agência.</p>}
+      <form method="post" action="/api/auth/login">
+        <input type="hidden" name="agency" value="yes"/>
+        <button class="primary-button">{user ? 'Trocar conta Google' : 'Entrar com Google'}</button>
+      </form>
+    </section>}
+    {user && <form action="/api/auth/logout" method="post"><button class="account-login">Sair da conta</button></form>}
+  </div>
+</SiteLayout>

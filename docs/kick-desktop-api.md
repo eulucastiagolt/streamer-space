@@ -1,21 +1,30 @@
 # Fontes Kick no Streamer Space Desktop
 
-Base em produção `https://streamerspace.com.br/api/v1/kick/sources`. Use `Authorization: Bearer <access_token>` da conta Streamer Space em todas as requisições. A API aceita JWT de acesso assinado em RS256 ou ES256 com o emissor confiável, a audiência da API, o identificador estável da conta (`sub`) e a expiração. Renove o token pelo fluxo de login da conta ao receber `401`.
+Base em produção `https://streamerspace.com.br/api/v1/kick/sources`. Use `Authorization: Bearer <access_token>` da conta Streamer Space em todas as requisições. A API aceita JWT de acesso assinado em RS256, ES256 ou EdDSA com o emissor confiável, a audiência da API, o identificador estável da conta (`sub`) e a expiração. Renove o token pelo fluxo de login da conta ao receber `401`.
 
-## Login na versão 1.0.0
+## Login com Neon Auth
 
-O provedor escolhido é Auth0 Universal Login no plano Free B2C. Use o mesmo tenant e a mesma conexão de login no site e no desktop, com um cliente OAuth separado para cada um. A API identifica a conta pelo par `iss` e `sub`. Defina um emissor canônico antes do teste real, pois trocar o domínio do emissor depois muda a identificação usada para localizar as fontes. [Preços do Auth0](https://auth0.com/pricing)
+1. Habilite Neon Auth na branch do Postgres usada pelo site. Ative somente Google em Authentication Providers e desative e-mail/senha e outros provedores na branch. Cadastre as origens confiáveis do site e do ambiente de desenvolvimento. Se usar credenciais próprias do Google, copie para o Google Cloud a URI de redirecionamento exibida pelo Neon. O Neon retorna ao site em /api/auth/callback.
+2. No servidor, defina NEON_AUTH_BASE_URL com a URL completa do Auth da branch, incluindo o caminho até /auth. Configure STREAMER_AUTH_ISSUER e STREAMER_AUTH_AUDIENCE com os valores exatos de iss e aud esperados para o JWT do Neon e STREAMER_AUTH_JWKS_URL com o endpoint de chaves públicas da mesma branch. Confirme os valores com a configuração confiável do projeto. O emissor precisa ser idêntico no site, nas funções e no Edge, inclusive a barra final.
+3. Use STREAMER_ACCOUNTS_DATABASE_URL para a conexão da aplicação e STREAMER_ACCOUNTS_MIGRATION_URL para a conexão direta da mesma branch. Execute `npm run accounts:migrate` para criar as tabelas da aplicação. O Neon gerencia as tabelas de autenticação separadamente.
+4. Apenas em `.env.local`, configure `STREAMER_DEVICE_JWT_SECRET` com 32 bytes aleatórios em hexadecimal minúsculo. O aplicativo recebe apenas o JWT de acesso, válido por 15 minutos. A sessão opaca do Neon permanece no servidor.
 
-1. Registre uma API RS256 com o identificador `https://streamerspace.com.br/api`, sem barra final. Restrinja o acesso delegado aos clientes do Streamer Space e deixe a emissão para aplicações sem usuário desabilitada nessa audiência. Habilite `Allow Offline Access`. [Configurações da API](https://auth0.com/docs/get-started/apis/api-settings) · [Políticas de acesso](https://auth0.com/docs/get-started/apis/api-access-policies-for-applications)
-2. Registre `Streamer Space Desktop` como aplicação Native pública. Habilite Authorization Code. O URI é `br.com.streamerspace.desktop://oauth/callback`. Valide a abertura do app a partir do navegador em cada pacote distribuído. Registre `Streamer Space Web` como Regular Web Application, com o callback exato `https://streamerspace.com.br/api/auth/callback`, sem barra final. Use Client Secret (Post) e configure `STREAMER_AUTH_WEB_CLIENT_ID` e `STREAMER_AUTH_WEB_CLIENT_SECRET` no servidor do site. [Configurações de aplicações](https://auth0.com/docs/get-started/applications/application-settings)
-3. Configure `STREAMER_AUTH_ISSUER` e `STREAMER_AUTH_JWKS_URL` com `issuer` e `jwks_uri` publicados em `/.well-known/openid-configuration`. Defina `STREAMER_AUTH_AUDIENCE` com o identificador da API. Use a mesma audiência e o mesmo emissor na configuração do desktop. O `client_id` nativo e o callback também fazem parte da configuração pública do app. [Configuração OpenID Connect](https://github.com/auth0/docs/blob/master/articles/tokens/guides/locate-jwks.md)
+### Desktop 0.113.0-beta.1
 
-### Etapas no desktop
+Para testar localmente, defina `$env:STREAMER_SPACE_ACCOUNT_DEV_ORIGIN = 'http://localhost:4321'` no PowerShell antes de iniciar o executável de debug. As rotas de ativação e o JWT de teste só funcionam no servidor de desenvolvimento em loopback. Quando as assinaturas de produção estiverem disponíveis, prepare as rotas para produção, publique e valide primeiro o site. Só depois habilite a integração em uma nova versão do aplicativo.
 
-1. Descubra `authorization_endpoint` e `token_endpoint` a partir do emissor confiável. Abra a autorização no navegador do sistema. Envie `response_type=code`, o `client_id` nativo, o `redirect_uri` registrado, `audience`, `scope=openid profile offline_access`, `state` e `nonce` aleatórios e `code_challenge` com método `S256`.
-2. No retorno, confira `state` e troque o código no `token_endpoint` com `grant_type=authorization_code`, `client_id`, `code`, `redirect_uri` e `code_verifier`. O cliente nativo é público. Se usar o ID token para identificar ou exibir a conta no app, valide assinatura, emissor, audiência do cliente, expiração e `nonce`.
-3. Envie o `access_token` como Bearer para `GET /api/v1/account/me` antes de iniciar o servidor local. A resposta contém `account.id` e `account.expiresAt` em milissegundos desde a época Unix. Nesta primeira etapa o aplicativo exige login em cada abertura e mantém a autorização de uso local até encerrar o processo.
-4. Para consumir as rotas de fontes, use um access token válido da conta. Quando a integração de fontes ao cliente Native for implementada, guarde o cursor por conta e interrompa o polling ao trocar de sessão. A operação de parar uma fonte usa `PUT /{id}` com `{"active":false}`. [Authorization Code com PKCE](https://auth0.com/docs/get-started/authentication-and-authorization-flow/authorization-code-flow-with-pkce) · [OAuth para aplicações nativas](https://www.rfc-editor.org/rfc/rfc8252.html)
+1. Envie `POST /api/v1/account/device/start` sem corpo. Mostre `userCode` e abra `/conta/desktop/` no navegador padrão. Mantenha `deviceCode` em memória no aplicativo.
+2. Após o login ou cadastro Google, confirme a conta e o código no site. Consulte `POST /api/v1/account/device/token` com `{"deviceCode":"..."}` respeitando `interval` e `expiresIn` em segundos. Aguarde em 202 e aumente o intervalo em 429 ou 503. Encerre em 403 ou 410.
+3. Em 200, use `accessToken` como Bearer em `GET /api/v1/account/me`. O JWT HS256 do desktop tem emissor, audiência e tipo próprios. O identificador já inclui os vínculos da conta. Ao receber 401, inicie nova conexão.
+4. O botão **Atualizar plano** repete a consulta com o mesmo token. Verifique que `account.id` permaneceu igual, que `expiresAt` está em milissegundos e que `plan` acompanha a assinatura de teste local ou o benefício vigente. Um plano indisponível vem como `null`. O nome é opcional.
+
+### Contas anteriores
+
+Antes de liberar o acesso, exporte os vínculos antigos e confirme a titularidade de cada nova identidade. Calcule cada ID com `createHash('sha256').update(JSON.stringify([issuer, sub])).digest('hex')` usando node:crypto. Para o Neon, sub deve corresponder ao ID do usuário retornado por get-session.
+
+Defina STREAMER_ACCOUNT_ALIASES como um objeto JSON que mapeia o hash novo para o hash antigo, com um único destino por conta e sem encadeamento. Distribua o mesmo valor para o servidor e o Edge. Use {} para uma instalação nova. Esse mapa preserva os IDs usados por perfis, fontes e limites. Ele não importa usuários nem senhas. Sem o vínculo, o primeiro acesso pode criar um perfil separado. Não associe contas apenas pela coincidência de e-mail.
+
+Em uma branch isolada, valide o primeiro acesso com Google, o retorno de uma conta existente, o cancelamento, o logout e a igualdade entre o ID da API e o perfil existente antes da troca em produção.
 
 ## Operações
 
@@ -51,7 +60,7 @@ Os erros retornam `{"error":{"code":"..."}}`. Em falhas transitórias, repita a 
 
 ## Configuração do serviço
 
-Configure `STREAMER_AUTH_ISSUER`, `STREAMER_AUTH_AUDIENCE` e `STREAMER_AUTH_JWKS_URL` com os valores do provedor de login. A audiência deve identificar a API do Streamer Space. Use `KICK_CLIENT_ID` e `KICK_CLIENT_SECRET` no ambiente de execução do servidor. Configure no app Kick a entrega de eventos para `https://streamerspace.com.br/api/kick/webhook`.
+Configure `STREAMER_AUTH_ISSUER`, `STREAMER_AUTH_AUDIENCE` e `STREAMER_AUTH_JWKS_URL` com os valores do provedor de login. Use `KICK_CLIENT_ID` e `KICK_CLIENT_SECRET` no ambiente de execução do servidor. Configure no app Kick a entrega de eventos para `https://streamerspace.com.br/api/kick/webhook`.
 
 O cadastro de canais passa pelas rotas autenticadas. A função agendada reprocessa alterações pendentes na Kick após uma falha transitória. Os limites por plano estão fora deste contrato.
 

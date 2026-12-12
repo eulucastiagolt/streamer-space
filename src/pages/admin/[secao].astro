@@ -1,0 +1,19 @@
+---
+import AdminDashboard from '../../components/AdminDashboard.astro';
+import { adminSections, type AdminSection } from '../../lib/admin-routes';
+import { loadAdminDashboard } from '../../lib/admin-dashboard';
+
+export const prerender = false;
+const section = Astro.params.secao;
+if (section === 'resumo') return Astro.redirect('/admin/', 308);
+if (!section || !Object.hasOwn(adminSections, section)) {
+  return new Response('Página não encontrada', {status:404});
+}
+const params = Astro.url.searchParams;
+if ((section==='cupons' && params.has('benefit')) ||
+    ((section==='convites' || section==='beneficiarios') && params.has('partner'))) {
+  return Astro.redirect('/admin/'+section+'/cadastro/'+Astro.url.search);
+}
+const dashboard = await loadAdminDashboard(Astro);
+---
+<AdminDashboard section={section as AdminSection} dashboard={dashboard} />

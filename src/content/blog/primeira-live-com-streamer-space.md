@@ -10,7 +10,7 @@ Antes de abrir a live, use os eventos simulados do Streamer Space para conferir 
 
 ## Instale e teste
 
-1. Na [seção de downloads](../../#download), escolha o pacote do seu sistema. Se houver mais de um pacote, confira a arquitetura do computador e as instruções de instalação na página.
+1. Na [página de download](../../download/), escolha o pacote do seu sistema. Se houver mais de um pacote, confira a arquitetura do computador e as instruções de instalação na página.
 2. Abra o aplicativo e, no painel, use **Simular** para gerar eventos de chat, curtidas ou presentes.
 3. Acompanhe cada evento no painel. Se você configurou um alerta ou uma automação, confira se a ação esperada acontece.
 

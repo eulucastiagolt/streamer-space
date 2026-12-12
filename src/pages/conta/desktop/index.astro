@@ -1,0 +1,112 @@
+---
+import { randomBytes } from 'node:crypto';
+import SiteLayout from '../../../layouts/SiteLayout.astro';
+import { currentWebAccount, sameWebOrigin } from '../../../lib/streamer-web-login';
+import { getProfile } from '../../../lib/streamer-profile';
+import { syncAgencyIdentity } from '../../../lib/agencies';
+import { decideDevice } from '../../../lib/device';
+import { localDesktop, desktopNotFound } from '../../../lib/local-desktop';
+
+export const prerender = false;
+if (!localDesktop(Astro.url)) return desktopNotFound();
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+Astro.response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+Astro.response.headers.set('Referrer-Policy', 'same-origin');
+Astro.response.headers.set('X-Robots-Tag', 'noindex');
+const session = Astro.session!;
+const post = Astro.request.method === 'POST';
+let account;
+let name;
+let csrf = '';
+let done = '';
+let error = Astro.url.searchParams.has('erro') ? 'Não foi possível entrar. Tente novamente.' : '';
+try {
+  account = await currentWebAccount(session);
+  if (post && !account) {
+    Astro.response.status = 403;
+    error = 'Entre novamente para confirmar a conexão.';
+  } else if (account) {
+    name = (await getProfile(account.id, account.name)).display_name || account.name;
+    const key = 'desktop-confirm-' + account.id;
+    const receiptKey = 'desktop-result-' + account.id;
+    const receipt = await session.get(receiptKey) as { id: string; approved: boolean } | undefined;
+    csrf = await session.get(key) as string || '';
+    if (!post && receipt && Astro.url.searchParams.get('resultado') === receipt.id) {
+      done = receipt.approved ? 'Conexão autorizada. Volte ao aplicativo para continuar.' : 'Conexão recusada.';
+    } else if (post && !sameWebOrigin(Astro)) {
+      Astro.response.status = 403;
+      error = 'Origem inválida. Abra a página de conexão novamente.';
+    } else if (post) {
+      const form = await Astro.request.formData();
+      const action = form.get('decision');
+      if (!csrf || form.get('csrf') !== csrf || (action !== 'approve' && action !== 'deny')) {
+        Astro.response.status = 403;
+        error = 'Confirmação inválida. Tente novamente.';
+      } else {
+        const approve = action === 'approve';
+        if (approve) await syncAgencyIdentity(account.id, account.emailVerified ? account.email : undefined);
+        const status = await decideDevice(Astro.clientAddress, account.id, String(form.get('code')), approve);
+        Astro.response.status = status;
+        if (status === 200) {
+          session.delete(key);
+          const id = randomBytes(16).toString('hex');
+          session.set(receiptKey, { id, approved: approve }, { ttl: 600 });
+          return new Response(null, { status: 303, headers: {
+            Location: '/conta/desktop/?resultado=' + id,
+            'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin',
+          } });
+        }
+        error = status === 429 ? 'Muitas tentativas. Aguarde um minuto.' : 'Código inválido, expirado ou já utilizado. Confira a conexão no aplicativo antes de gerar outro código.';
+      }
+    }
+    if (!csrf && !done) {
+      csrf = randomBytes(32).toString('hex');
+      session.set(key, csrf, { ttl: 900 });
+    }
+  }
+} catch {
+  Astro.response.status = 503;
+  error = 'Conexão indisponível. Recarregue a página em instantes.';
+}
+---
+<SiteLayout title="Conectar aplicativo · Streamer Space" description="Autorize o acesso do aplicativo à sua conta."
+  signedIn={!!account} accountName={name} accountEmail={account?.email} accountPhoto={account?.photo}>
+  <main>
+    <section>
+      <small>STREAMER SPACE · DESKTOP</small>
+      <h1>Conectar aplicativo</h1>
+      {error && <p role="alert">{error}</p>}
+      {done ? <><p role="status">{done}</p><a href="/conta/perfil/">Minha conta</a></> :
+        !account ? <form method="post" action="/api/auth/login">
+          <p>Entre ou crie sua conta com o Google para usar seu plano no computador.</p>
+          <input type="hidden" name="desktop" value="yes" />
+          <button class="account-signup">Continuar com Google</button>
+        </form> : csrf && <form method="post" action="/conta/desktop/">
+          <p>Você vai conectar o aplicativo à conta <strong>{name}</strong> ({account.email}).</p>
+          <input type="hidden" name="csrf" value={csrf} />
+          <label>Código exibido no aplicativo
+            <input name="code" autocomplete="one-time-code" required maxlength="11" placeholder="ABCDE-12345" pattern="[a-fA-F0-9]{5}-?[a-fA-F0-9]{5}" />
+          </label>
+          <p>Use apenas um código gerado no seu computador. Nunca digite um código enviado por outra pessoa.</p>
+          <div>
+            <button class="account-signup" name="decision" value="approve">Conectar esta conta</button>
+            <button class="account-login" name="decision" value="deny">Recusar</button>
+          </div>
+        </form>}
+    </section>
+  </main>
+</SiteLayout>
+<style>
+  main { display:grid; place-items:center; padding:clamp(2rem,8vw,7rem) 1rem; background:radial-gradient(ellipse at top right,#221b31,transparent 65%),#141418 }
+  section { width:min(100%,30rem); min-width:0; padding:clamp(1.4rem,4vw,2.5rem); border:var(--card-border); border-radius:var(--card-radius); background:rgb(24 24 29 / 70%); overflow-wrap:anywhere }
+  small { color:var(--accent); font:600 .8rem monospace; letter-spacing:.06em }
+  h1 { font-size:clamp(1.6rem,4vw,2.1rem); letter-spacing:-.04em; margin:.6rem 0 1rem }
+  form,label { display:grid; gap:1rem }
+  p { color:var(--muted); margin:0; line-height:1.55 }
+  strong { color:var(--text) }
+  [role=alert] { color:#ff919e; margin-bottom:1rem }
+  input { width:100%; min-width:0; padding:.85rem; border:1px solid #76727f; border-radius:8px; background:var(--background); color:var(--text); font:600 1.2rem monospace; text-transform:uppercase; letter-spacing:.09em }
+  div { display:flex; gap:.75rem; flex-wrap:wrap }
+  button { min-height:44px; cursor:pointer }
+  a { display:inline-block; margin-top:1rem; color:var(--accent) }
+</style>
