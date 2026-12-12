@@ -2,6 +2,21 @@
 
 Base em produção `https://streamerspace.com.br/api/v1/kick/sources`. Use `Authorization: Bearer <access_token>` da conta Streamer Space em todas as requisições. A API aceita JWT de acesso assinado em RS256 ou ES256 com o emissor confiável, a audiência da API, o identificador estável da conta (`sub`) e a expiração. Renove o token pelo fluxo de login da conta ao receber `401`.
 
+## Login na versão 1.0.0
+
+O provedor escolhido é Auth0 Universal Login no plano Free B2C. Use o mesmo tenant e a mesma conexão de login no site e no desktop, com um cliente OAuth separado para cada um. A API identifica a conta pelo par `iss` e `sub`. Defina um emissor canônico antes do teste real, pois trocar o domínio do emissor depois muda a identificação usada para localizar as fontes. [Preços do Auth0](https://auth0.com/pricing)
+
+1. Registre uma API RS256 com o identificador `https://streamerspace.com.br/api`, sem barra final. Restrinja o acesso delegado aos clientes do Streamer Space e deixe a emissão para aplicações sem usuário desabilitada nessa audiência. Habilite `Allow Offline Access`. [Configurações da API](https://auth0.com/docs/get-started/apis/api-settings) · [Políticas de acesso](https://auth0.com/docs/get-started/apis/api-access-policies-for-applications)
+2. Registre `Streamer Space Desktop` como aplicação Native pública. Habilite Authorization Code. O URI é `br.com.streamerspace.desktop://oauth/callback`. Valide a abertura do app a partir do navegador em cada pacote distribuído. Registre `Streamer Space Web` como Regular Web Application, com o callback exato `https://streamerspace.com.br/api/auth/callback`, sem barra final. Use Client Secret (Post) e configure `STREAMER_AUTH_WEB_CLIENT_ID` e `STREAMER_AUTH_WEB_CLIENT_SECRET` no servidor do site. [Configurações de aplicações](https://auth0.com/docs/get-started/applications/application-settings)
+3. Configure `STREAMER_AUTH_ISSUER` e `STREAMER_AUTH_JWKS_URL` com `issuer` e `jwks_uri` publicados em `/.well-known/openid-configuration`. Defina `STREAMER_AUTH_AUDIENCE` com o identificador da API. Use a mesma audiência e o mesmo emissor na configuração do desktop. O `client_id` nativo e o callback também fazem parte da configuração pública do app. [Configuração OpenID Connect](https://github.com/auth0/docs/blob/master/articles/tokens/guides/locate-jwks.md)
+
+### Etapas no desktop
+
+1. Descubra `authorization_endpoint` e `token_endpoint` a partir do emissor confiável. Abra a autorização no navegador do sistema. Envie `response_type=code`, o `client_id` nativo, o `redirect_uri` registrado, `audience`, `scope=openid profile offline_access`, `state` e `nonce` aleatórios e `code_challenge` com método `S256`.
+2. No retorno, confira `state` e troque o código no `token_endpoint` com `grant_type=authorization_code`, `client_id`, `code`, `redirect_uri` e `code_verifier`. O cliente nativo é público. Se usar o ID token para identificar ou exibir a conta no app, valide assinatura, emissor, audiência do cliente, expiração e `nonce`.
+3. Envie o `access_token` como Bearer para `GET /api/v1/account/me` antes de iniciar o servidor local. A resposta contém `account.id` e `account.expiresAt` em milissegundos desde a época Unix. Nesta primeira etapa o aplicativo exige login em cada abertura e mantém a autorização de uso local até encerrar o processo.
+4. Para consumir as rotas de fontes, use um access token válido da conta. Quando a integração de fontes ao cliente Native for implementada, guarde o cursor por conta e interrompa o polling ao trocar de sessão. A operação de parar uma fonte usa `PUT /{id}` com `{"active":false}`. [Authorization Code com PKCE](https://auth0.com/docs/get-started/authentication-and-authorization-flow/authorization-code-flow-with-pkce) · [OAuth para aplicações nativas](https://www.rfc-editor.org/rfc/rfc8252.html)
+
 ## Operações
 
 | Método e rota relativa à base | Corpo | Resposta |

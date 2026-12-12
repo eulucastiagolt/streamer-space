@@ -1,0 +1,19 @@
+{
+  "skills": {
+    "brasil-legal-skills": {
+      "commit": "0a6323f4754ae7ece231b75069949a85724ce229",
+      "computedHash": "d028718ec069f26b5dcac7bbf6a4bb616b9e797f9e5007586545225041112b82",
+      "skillPath": "SKILL.md",
+      "source": "AlissonSantos1/brasil-legal-skills",
+      "sourceType": "github"
+    },
+    "skill-lgpd-brasil": {
+      "commit": "e91f67d76079ae53f1348b6c4fef76b2183f1fea",
+      "computedHash": "6a6d5f03d5fb2aaee56f4bff14c59ddf7c775c2c3b6b0018b133df310dc9dc52",
+      "skillPath": "codex/skills/skill-lgpd-brasil/SKILL.md",
+      "source": "IAPro-Community/Orquestrador-Maestro",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
