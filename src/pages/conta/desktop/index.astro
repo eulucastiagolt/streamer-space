@@ -5,6 +5,7 @@ import { currentWebAccount, sameWebOrigin } from '../../../lib/streamer-web-logi
 import { getProfile } from '../../../lib/streamer-profile';
 import { syncAgencyIdentity } from '../../../lib/agencies';
 import { decideDevice } from '../../../lib/device';
+import { listDeviceSessions, revokeDeviceSession } from '../../../lib/device-sessions';
 import { desktopOrigin, desktopNotFound } from '../../../lib/desktop-origin';
 
 export const prerender = false;
@@ -19,6 +20,10 @@ let account;
 let name;
 let csrf = '';
 let done = '';
+let devices: Awaited<ReturnType<typeof listDeviceSessions>> | undefined;
+const deviceDate = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short',
+});
 let error = Astro.url.searchParams.has('erro') ? 'Não foi possível entrar. Tente novamente.' : '';
 try {
   account = await currentWebAccount(session);
@@ -39,9 +44,15 @@ try {
     } else if (post) {
       const form = await Astro.request.formData();
       const action = form.get('decision');
-      if (!csrf || form.get('csrf') !== csrf || (action !== 'approve' && action !== 'deny')) {
+      if (!csrf || form.get('csrf') !== csrf || !['approve', 'deny', 'revoke'].includes(String(action))) {
         Astro.response.status = 403;
         error = 'Confirmação inválida. Tente novamente.';
+      } else if (action === 'revoke') {
+        if (await revokeDeviceSession(account.id, form.get('device'))) {
+          return Astro.redirect('/conta/desktop/?revogado=1', 303);
+        }
+        Astro.response.status = 404;
+        error = 'Conexão não encontrada. Confira a lista de dispositivos.';
       } else {
         const approve = action === 'approve';
         if (approve) await syncAgencyIdentity(account.id, account.emailVerified ? account.email : undefined);
@@ -63,6 +74,7 @@ try {
       csrf = randomBytes(32).toString('hex');
       session.set(key, csrf, { ttl: 900 });
     }
+    if (!done) devices = await listDeviceSessions(account.id).catch(() => undefined);
   }
 } catch {
   Astro.response.status = 503;
@@ -93,6 +105,27 @@ try {
             <button class="account-login" name="decision" value="deny">Recusar</button>
           </div>
         </form>}
+      {account && !done && csrf && <div class="devices">
+        <h2>Dispositivos conectados</h2>
+        {Astro.url.searchParams.has('revogado') && <p role="status">Acesso do dispositivo revogado.</p>}
+        {devices === undefined ? <p role="alert">Não foi possível consultar os dispositivos.</p>
+          : devices.length === 0 ? <p>Nenhuma conexão ativa.</p>
+          : <ul>
+            {devices.map(device => <li>
+              <form method="post" action="/conta/desktop/">
+                <input type="hidden" name="csrf" value={csrf} />
+                <input type="hidden" name="device" value={device.id} />
+                <div class="device-info">
+                  <strong>Desktop {device.id.slice(0, 8)}</strong>
+                  <p>Conectado em {deviceDate.format(new Date(device.created_at))}</p>
+                  <p>Válido até {deviceDate.format(new Date(device.expires_at))}</p>
+                </div>
+                <button class="account-login" name="decision" value="revoke"
+                  aria-label={'Revogar acesso do desktop ' + device.id.slice(0, 8)}>Revogar acesso</button>
+              </form>
+            </li>)}
+          </ul>}
+      </div>}
     </section>
   </main>
 </SiteLayout>
@@ -109,4 +142,9 @@ try {
   div { display:flex; gap:.75rem; flex-wrap:wrap }
   button { min-height:44px; cursor:pointer }
   a { display:inline-block; margin-top:1rem; color:var(--accent) }
+  .devices { display:grid; margin-top:2rem; padding-top:1.5rem; border-top:var(--card-border); gap:.75rem }
+  .devices h2 { margin:0; font-size:1.2rem }
+  .devices ul { display:grid; gap:1rem; padding:0; margin:0; list-style:none }
+  .devices li form { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center }
+  .device-info { display:grid; gap:.25rem }
 </style>

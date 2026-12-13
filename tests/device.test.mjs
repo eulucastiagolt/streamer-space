@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes, createHash } from 'node:crypto';
+import { randomBytes, createHash, randomUUID } from 'node:crypto';
 import { neon } from '@neondatabase/serverless';
 import { accountId, streamerIdentity } from '../src/lib/streamer-account.ts';
 import { issueDesktopToken, signingKey } from '../src/lib/desktop-jwt.ts';
-import { decideDevice, pollDevice, startDevice } from '../src/lib/device.ts';
+import { decideDevice, pollDevice, refreshDevice, startDevice } from '../src/lib/device.ts';
+import { listDeviceSessions, revokeDeviceSession } from '../src/lib/device-sessions.ts';
 import { getProfile } from '../src/lib/streamer-profile.ts';
 import { accountPlan } from '../src/lib/account-plan.ts';
 import { billingReference } from '../src/lib/billing.ts';
@@ -87,13 +88,14 @@ test('JWT mantém o ID canônico e expira em 15 minutos, sem dados do Google', a
 test('Postgres: cadastro, perfil preservado, limite, recusa, validade e troca concorrente',
   { skip: process.env.TEST_DEVICE_DATABASE !== 'yes' }, async t => {
     const sql = neon(process.env.STREAMER_ACCOUNTS_DATABASE_URL);
+    const cleanup = neon(process.env.STREAMER_ACCOUNTS_MIGRATION_URL || process.env.STREAMER_ACCOUNTS_DATABASE_URL);
     const ip = random();
     const id = random();
     const codes = [];
     t.after(async () => {
       await sql`DELETE FROM ss_device_codes WHERE device_hash=ANY(${codes})`;
       await sql`DELETE FROM ss_device_limits WHERE bucket=ANY(${['start:'+ip,'confirm:'+ip,'account:'+id,'poll:'+ip].map(digest)})`;
-      await sql`DELETE FROM streamer_accounts WHERE id=${id}`;
+      await cleanup`DELETE FROM streamer_accounts WHERE id=${id}`;
     });
     const start = async () => {
       const res = await startDevice(ip);
@@ -123,9 +125,47 @@ test('Postgres: cadastro, perfil preservado, limite, recusa, validade e troca co
     assert.deepEqual(decisions.sort(), [200,410]);
     const responses = await Promise.all([1,2].map(() => pollDevice(ip, approved.deviceCode)));
     assert.deepEqual(responses.map(r => r.status).sort(), [200,410]);
-    const { accessToken } = await responses.find(r => r.status === 200).json();
+    const { accessToken, refreshToken } = await responses.find(r => r.status === 200).json();
+    assert.match(refreshToken, /^[A-Za-z0-9_-]{43}$/);
     assert.equal((await streamerIdentity(request(accessToken), process.env, true)).id, id);
-    for (const status of [410,410,429]) assert.equal(await decideDevice(ip,id,'invalid',true), status);
-    for (let attempt = 3; attempt < 20; attempt++) await start();
+    const [saved] = await sql`SELECT id, refresh_hash, created_at, expires_at FROM ss_device_sessions WHERE account_id=${id}`;
+    assert.equal(saved.refresh_hash, digest(refreshToken));
+    assert.equal((Date.parse(saved.expires_at) - Date.parse(saved.created_at)) / 86400000, 90);
+    const second = await start();
+    assert.equal(await decideDevice(ip, id, second.userCode, true), 200);
+    const otherDevice = await (await pollDevice(ip, second.deviceCode)).json();
+    assert.notEqual(otherDevice.refreshToken, refreshToken);
+    assert.equal((await listDeviceSessions(id)).length, 2);
+    const anotherAccount = random();
+    assert.deepEqual(await listDeviceSessions(anotherAccount), []);
+    assert.equal(await revokeDeviceSession(anotherAccount, saved.id), false);
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    t.mock.timers.tick(16 * 60_000);
+    assert.equal(await streamerIdentity(request(accessToken), process.env, true), null);
+    for (const _ of [1, 2]) {
+      const response = await refreshDevice(refreshToken);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get('cache-control'), 'no-store');
+      const refreshed = await response.json();
+      assert.deepEqual(Object.keys(refreshed), ['accessToken']);
+      const identity = await streamerIdentity(request(refreshed.accessToken), process.env, true);
+      assert.equal(identity.id, id);
+      assert.ok(Math.abs(identity.expiresAt - Date.now() - 900000) < 3000);
+    }
+    t.mock.timers.reset();
+    assert.equal((await refreshDevice(accessToken)).status, 401);
+    assert.equal((await refreshDevice(randomBytes(32).toString('base64url'))).status, 401);
+    const expiredToken = randomBytes(32).toString('base64url');
+    await sql`INSERT INTO ss_device_sessions(id,account_id,refresh_hash,expires_at)
+      VALUES (${randomUUID()},${id},${digest(expiredToken)},now())`;
+    assert.equal((await refreshDevice(expiredToken)).status, 401);
+    assert.equal((await listDeviceSessions(id)).length, 2);
+    assert.equal(await revokeDeviceSession(id, saved.id), true);
+    assert.equal((await refreshDevice(refreshToken)).status, 401);
+    assert.equal(await streamerIdentity(request(accessToken), process.env, true), null);
+    assert.equal((await refreshDevice(otherDevice.refreshToken)).status, 200);
+    assert.equal((await streamerIdentity(request(otherDevice.accessToken), process.env, true)).id, id);
+    for (const status of [410,429]) assert.equal(await decideDevice(ip,id,'invalid',true), status);
+    for (let attempt = 4; attempt < 20; attempt++) await start();
     assert.equal((await startDevice(ip)).status, 429);
   });

@@ -1,11 +1,9 @@
-import { createHash, randomBytes } from 'node:crypto';
-import { neon } from '@neondatabase/serverless';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { issueDesktopToken, signingKey } from './desktop-jwt.ts';
+import { deviceDb as db, deviceHash as hash, findDeviceSession } from './device-sessions.ts';
 
 const expiresIn = 600;
 const interval = 5;
-const hash = (value: string) => createHash('sha256').update(value).digest('hex');
-const db = () => neon(process.env.STREAMER_ACCOUNTS_DATABASE_URL!);
 
 export function reply(status: number, body: object = {}) {
   const headers = new Headers({ 'Cache-Control': 'no-store' });
@@ -35,6 +33,7 @@ export async function startDevice(ip: string) {
   await sql.transaction([
     sql`DELETE FROM ss_device_codes WHERE expires_at <= now()`,
     sql`DELETE FROM ss_device_limits WHERE resets_at <= now()`,
+    sql`DELETE FROM ss_device_sessions WHERE expires_at <= now()`,
     sql`INSERT INTO ss_device_codes(device_hash,user_hash,expires_at)
         VALUES (${hash(deviceCode)},${hash(code)},now()+make_interval(secs => ${expiresIn}))`,
   ]);
@@ -59,19 +58,26 @@ export async function pollDevice(ip: string, code: unknown) {
   const key = signingKey();
   if (!await allowed('poll:'+ip, 240)) return reply(429);
   const sql = db();
-  // Lock before evaluating the state. Only the winning poll can see the approved ID.
+  const refreshToken = randomBytes(32).toString('base64url');
+  const sessionId = randomUUID();
   const [row] = await sql`
     WITH locked AS (
       SELECT device_hash,state,account_id,next_poll,expires_at FROM ss_device_codes
       WHERE device_hash=${hash(code)} FOR UPDATE
+    ), consumed AS (
+      UPDATE ss_device_codes d SET
+        next_poll=clock_timestamp()+make_interval(secs => ${interval}),
+        state=CASE WHEN l.state='pending' THEN 'pending' ELSE 'used' END,
+        account_id=NULL
+      FROM locked l WHERE d.device_hash=l.device_hash AND l.state!='used'
+        AND l.expires_at>clock_timestamp() AND l.next_poll<=clock_timestamp()
+      RETURNING l.state,l.account_id
+    ), session AS (
+      INSERT INTO ss_device_sessions(id,account_id,refresh_hash)
+      SELECT ${sessionId},account_id,${hash(refreshToken)} FROM consumed WHERE state='approved'
+      RETURNING id
     )
-    UPDATE ss_device_codes d SET
-      next_poll=clock_timestamp()+make_interval(secs => ${interval}),
-      state=CASE WHEN l.state='pending' THEN 'pending' ELSE 'used' END,
-      account_id=NULL
-    FROM locked l WHERE d.device_hash=l.device_hash AND l.state!='used'
-      AND l.expires_at>clock_timestamp() AND l.next_poll<=clock_timestamp()
-    RETURNING l.state,l.account_id`;
+    SELECT consumed.state,consumed.account_id,session.id FROM consumed LEFT JOIN session ON true`;
   if (!row) {
     const [live] = await sql`SELECT 1 FROM ss_device_codes WHERE device_hash=${hash(code)}
       AND expires_at>now() AND state!='used'`;
@@ -79,5 +85,11 @@ export async function pollDevice(ip: string, code: unknown) {
   }
   if (row.state === 'pending') return reply(202);
   if (row.state === 'denied') return reply(403);
-  return reply(200, { accessToken: await issueDesktopToken(row.account_id, key) });
+  return reply(200, { accessToken: await issueDesktopToken(row.account_id, key, row.id), refreshToken });
+}
+
+export async function refreshDevice(token: unknown) {
+  const session = await findDeviceSession(token);
+  if (!session) return reply(401);
+  return reply(200, { accessToken: await issueDesktopToken(session.account_id, signingKey(), session.id) });
 }

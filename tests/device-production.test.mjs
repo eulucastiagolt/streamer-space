@@ -17,9 +17,10 @@ test('build Netlify habilita o dispositivo somente no domínio oficial', {
   const page = '/conta/desktop/';
   const start = '/api/v1/account/device/start';
   const token = '/api/v1/account/device/token';
+  const refresh = '/api/v1/account/device/refresh';
   const me = '/api/v1/account/me';
   const post = { method: 'POST' };
-  for (const [path, options] of [[page], [start, post], [token, post]]) {
+  for (const [path, options] of [[page], [start, post], [token, post], [refresh, post]]) {
     const response = await send('http://127.0.0.1', path, options);
     assert.equal(response.status, 404);
     assert.match(response.headers.get('cache-control'), /no-store/);
@@ -31,6 +32,15 @@ test('build Netlify habilita o dispositivo somente no domínio oficial', {
   assert.match(activation.headers.get('cache-control'), /no-store/);
   assert.equal((await send(official, start, post)).status, 503);
   assert.equal((await send(official, token, { ...post, body: '{}' })).status, 400);
+  const invalid = await send(official, refresh, { ...post, body: '{}' });
+  assert.equal(invalid.status, 401);
+  assert.equal(invalid.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await invalid.json(), {});
+  const unavailable = await send(official, refresh, {
+    ...post, body: JSON.stringify({ refreshToken: randomBytes(32).toString('base64url') }),
+  });
+  assert.equal(unavailable.status, 503);
+  assert.ok(unavailable.headers.get('retry-after'));
 
   const key = randomBytes(32);
   process.env.STREAMER_DEVICE_JWT_SECRET = key.toString('hex');

@@ -103,6 +103,10 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
           ) : <p role="alert">Não foi possível acessar o perfil. Recarregue a página para tentar novamente.</p>)}
           {tab === 'seguranca' && (
             <>
+              <section class="account-section" aria-labelledby="devices-title">
+                <h3 id="devices-title">Dispositivos</h3>
+                <a class="account-login" href={home + 'conta/desktop/'}>Gerenciar dispositivos conectados</a>
+              </section>
               <section class="account-section" aria-labelledby="privacy-title">
                 <h3 id="privacy-title">Dados da conta</h3>
                 <a class="account-login" href={`${home}privacidade/#seus-direitos`}>Solicitar acesso ou exclusão dos dados</a>
