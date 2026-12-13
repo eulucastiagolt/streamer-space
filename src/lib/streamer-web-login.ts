@@ -2,12 +2,14 @@ import './local-env';
 import { desktopOrigin } from './desktop-origin';
 import type { APIContext, APIRoute } from 'astro';
 import { accountId, webAccountIssuer } from './streamer-account';
+import { webSessionMaxAge } from './web-session';
 
 const key = 'neon-google-session';
 const pending = 'neon-google-challenge';
 const verifierName = 'neon_auth_session_verifier';
 const cookieName = '__Secure-neon-auth.session_token';
-type Login = { section?: 'perfil' | 'seguranca' | 'faturamento'; desktop?: boolean; agency?: boolean; invite?: string; cookie: string; origin: string; base: string; issuer: string; until: number };
+type WebLogin = { cookie: string; origin: string; base: string; issuer: string; expiresAt?: number };
+type LoginChallenge = WebLogin & { section?: 'perfil' | 'seguranca' | 'faturamento'; desktop?: boolean; agency?: boolean; invite?: string; until: number };
 
 function originOf({ site, url }: APIContext) {
   return import.meta.env.DEV ? url.origin : site?.origin;
@@ -105,7 +107,7 @@ export const login: APIRoute = async context => {
       if (import.meta.env.DEV) console.warn('[Neon Auth] Resposta sem cookie de desafio OAuth.');
       return go('', destination + '?erro=indisponivel');
     }
-    session.set(pending, { section, desktop, agency, invite, base, issuer, origin, cookie: challenge, until: Date.now() + 600000 } satisfies Login, { ttl: 600 });
+    session.set(pending, { section, desktop, agency, invite, base, issuer, origin, cookie: challenge, until: Date.now() + 600000 } satisfies LoginChallenge, { ttl: 600 });
     return go('', target.href);
   } catch {
     return go('', destination + '?erro=indisponivel');
@@ -117,7 +119,7 @@ export const callback: APIRoute = async ({ session, url }) => {
   const verifier = url.searchParams.get(verifierName);
   let destination = '/conta/perfil/';
   try {
-    const transaction = await session.get(pending) as Login | undefined;
+    const transaction = await session.get(pending) as LoginChallenge | undefined;
     if (transaction?.desktop && desktopOrigin(url) && transaction.origin === url.origin) destination = '/conta/desktop/';
     const loginError = () => go('', destination + '?erro=login');
     if (!verifier || verifier.length > 4096 || url.searchParams.has('error') ||
@@ -129,8 +131,8 @@ export const callback: APIRoute = async ({ session, url }) => {
     const cookie = sessionCookie(response);
     if (!response.ok || !cookie) return loginError();
     await session.regenerate();
-    const { section, desktop, agency, invite, ...login } = transaction;
-    session.set(key, { ...login, cookie, until: Date.now() + 28800000 }, { ttl: 28800 });
+    const { section, desktop, agency, invite, base, issuer, origin } = transaction;
+    session.set(key, { base, issuer, origin, cookie } satisfies WebLogin, { ttl: webSessionMaxAge });
     if (desktop && desktopOrigin(url)) return go('', destination);
     if (agency) return go('', invite ? '/agencia/ativar/#' + invite : '/agencia/');
     return go('', '/conta/' + (section ?? 'perfil') + '/?sessao=iniciada');
@@ -147,17 +149,18 @@ function googlePhoto(value: unknown) {
 }
 
 export async function currentWebAccount(session: APIContext['session']) {
-  const login = await session?.get(key) as Login | undefined;
-  if (!login || login.until <= Date.now() || login.base !== config().base || login.issuer !== config().issuer) return null;
+  const login = await session?.get(key) as WebLogin | undefined;
+  if (!login || login.base !== config().base || login.issuer !== config().issuer) return null;
   const response = await neon(login.origin, 'get-session', undefined, login.cookie);
   if (response.status === 401) return null;
   if (!response.ok) throw new Error('Sessão indisponível');
   const data = await response.json();
   const user = data?.user;
-  if (!user?.id || user.id !== data.session?.userId || !(Date.parse(data.session.expiresAt) > Date.now())) return null;
-  const cookie = sessionCookie(response);
-  if (cookie && cookie !== login.cookie) {
-    session?.set(key, { ...login, cookie }, { ttl: Math.max(1, Math.ceil((login.until - Date.now()) / 1000)) });
+  const expiresAt = Date.parse(data?.session?.expiresAt);
+  if (!user?.id || user.id !== data.session?.userId || !(expiresAt > Date.now())) return null;
+  const cookie = sessionCookie(response) ?? login.cookie;
+  if (expiresAt !== login.expiresAt || cookie !== login.cookie) {
+    session?.set(key, { ...login, cookie, expiresAt }, { ttl: webSessionMaxAge });
   }
   return {
     id: accountId(login.issuer, user.id), name: user.name === user.email ? undefined : user.name,
@@ -168,7 +171,7 @@ export async function currentWebAccount(session: APIContext['session']) {
 export const logout: APIRoute = async context => {
   if (!sameWebOrigin(context)) return new Response(null, { status: 403 });
   try {
-    const login = await context.session?.get(key) as Login | undefined;
+    const login = await context.session?.get(key) as WebLogin | undefined;
     if (login && login.base === config().base) {
       const response = await neon(login.origin, 'sign-out', {}, login.cookie);
       if (!response.ok) return go('?erro=indisponivel');

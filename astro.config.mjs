@@ -3,13 +3,17 @@ import node from '@astrojs/node';
 import react from '@astrojs/react';
 import { defineConfig, envField } from 'astro/config';
 import { siteOrigin } from './src/lib/desktop-origin.ts';
+import { webSessionMaxAge } from './src/lib/web-session.ts';
 
 export default defineConfig({
   site: siteOrigin,
   adapter: process.env.NETLIFY === 'true' ? netlify() : node({ mode: 'standalone' }),
-  session: process.env.NETLIFY === 'true' ? {
-    driver: { entrypoint: new URL('./src/lib/netlify-session-driver.mjs', import.meta.url) },
-  } : undefined,
+  session: {
+    cookie: { maxAge: webSessionMaxAge },
+    ...(process.env.NETLIFY === 'true' && {
+      driver: { entrypoint: new URL('./src/lib/netlify-session-driver.mjs', import.meta.url) },
+    }),
+  },
   integrations: [react()],
   env: {
     schema: {
