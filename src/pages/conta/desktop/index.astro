@@ -5,10 +5,10 @@ import { currentWebAccount, sameWebOrigin } from '../../../lib/streamer-web-logi
 import { getProfile } from '../../../lib/streamer-profile';
 import { syncAgencyIdentity } from '../../../lib/agencies';
 import { decideDevice } from '../../../lib/device';
-import { localDesktop, desktopNotFound } from '../../../lib/local-desktop';
+import { desktopOrigin, desktopNotFound } from '../../../lib/desktop-origin';
 
 export const prerender = false;
-if (!localDesktop(Astro.url)) return desktopNotFound();
+if (!desktopOrigin(Astro.url)) return desktopNotFound();
 Astro.response.headers.set('Cache-Control', 'private, no-store');
 Astro.response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
 Astro.response.headers.set('Referrer-Policy', 'same-origin');

@@ -62,8 +62,11 @@ test('JWT mantém o ID canônico e expira em 15 minutos, sem dados do Google', a
     STREAMER_ACCOUNT_ALIASES: JSON.stringify({ [accountId(issuer, 'user', {})]: id }) };
   const token = await issueDesktopToken(accountId(issuer, 'user', env), signingKey(env));
   assert.equal(await streamerIdentity(request(token), env, false), null);
-  assert.equal(await streamerIdentity(new Request('https://streamerspace.com.br/', request(token)), env, true), null);
+  const productionRequest = new Request('https://streamerspace.com.br/api/v1/account/me', request(token));
+  assert.equal(await streamerIdentity(productionRequest, env, true), null);
+  assert.equal(await streamerIdentity(new Request('https://preview.example/', request(token)), env, false), null);
   const identity = await streamerIdentity(request(token), env, true);
+  assert.deepEqual(await streamerIdentity(productionRequest, env, false), identity);
   assert.equal(identity.id, id);
   assert.ok(Math.abs(identity.expiresAt - Date.now() - 900000) < 3000);
   const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url'));
@@ -89,7 +92,9 @@ test('Postgres: cadastro, perfil preservado, limite, recusa, validade e troca co
       assert.match(res.headers.get('cache-control'), /no-store/);
       const data = await res.json();
       codes.push(digest(data.deviceCode));
-      assert.match(data.userCode, /^[A-Z0-9-]{4,20}$/);
+    assert.match(data.userCode, /^[A-F0-9]{5}-[A-F0-9]{5}$/);
+    assert.equal(data.expiresIn, 600);
+    assert.equal(data.interval, 5);
       return data;
     };
     assert.equal((await getProfile(id, 'Teste')).display_name, 'Teste');
@@ -112,4 +117,6 @@ test('Postgres: cadastro, perfil preservado, limite, recusa, validade e troca co
     const { accessToken } = await responses.find(r => r.status === 200).json();
     assert.equal((await streamerIdentity(request(accessToken), process.env, true)).id, id);
     for (const status of [410,410,429]) assert.equal(await decideDevice(ip,id,'invalid',true), status);
+    for (let attempt = 3; attempt < 20; attempt++) await start();
+    assert.equal((await startDevice(ip)).status, 429);
   });

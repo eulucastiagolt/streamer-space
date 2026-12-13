@@ -1,5 +1,5 @@
 import './local-env';
-import { localDesktop } from './local-desktop';
+import { desktopOrigin } from './desktop-origin';
 import type { APIContext, APIRoute } from 'astro';
 import { accountId, webAccountIssuer } from './streamer-account';
 
@@ -70,30 +70,32 @@ export const login: APIRoute = async context => {
   const { session } = context;
   const origin = originOf(context);
   if (!session || !origin) return go('?erro=indisponivel');
+  let destination = '/conta/perfil/';
   try {
     const form = await context.request.formData().catch(() => null);
     const requested = form?.get('section');
     const section = requested === 'seguranca' || requested === 'faturamento' ? requested : 'perfil';
     const agency = form?.get('agency') === 'yes';
-    const desktop = localDesktop(context.url) && !agency && form?.get('desktop') === 'yes';
+    const desktop = desktopOrigin(context.url) && !agency && form?.get('desktop') === 'yes';
+    if (desktop) destination = '/conta/desktop/';
     const token = String(form?.get('invite') ?? '');
     const invite = agency && /^[a-f0-9]{64}$/.test(token) ? token : undefined;
     const { base, issuer } = config();
     const response = await neon(origin, 'sign-in/social', {
       provider: 'google', callbackURL: origin + '/api/auth/callback',
-      errorCallbackURL: origin + (desktop ? '/conta/desktop/?erro=login' : '/conta/perfil/?erro=login'),
+      errorCallbackURL: origin + destination + '?erro=login',
     });
     if (!response.ok) {
       if (import.meta.env.DEV) console.warn('[Neon Auth] sign-in/social HTTP', response.status, origin);
       if (import.meta.env.DEV && response.status === 404) {
         const failure = await response.json().catch(() => null);
-        if (failure?.cause?.error === 'endpoint not found') return go('?erro=neon-endpoint');
+        if (failure?.cause?.error === 'endpoint not found') return go('', destination + '?erro=neon-endpoint');
       }
-      return go('?erro=indisponivel');
+      return go('', destination + '?erro=indisponivel');
     }
     const target = new URL((await response.json()).url);
     if (target.origin !== 'https://accounts.google.com' && target.origin !== new URL(base).origin) {
-      return go('?erro=login');
+      return go('', destination + '?erro=login');
     }
     // Neon used both spellings during its OAuth cookie migration.
     const challenge = response.headers.getSetCookie()
@@ -101,35 +103,39 @@ export const login: APIRoute = async context => {
       .find(value => /^__Secure-neon-auth\.session_chall[ea]nge=.+/.test(value));
     if (!challenge) {
       if (import.meta.env.DEV) console.warn('[Neon Auth] Resposta sem cookie de desafio OAuth.');
-      return go('?erro=indisponivel');
+      return go('', destination + '?erro=indisponivel');
     }
     session.set(pending, { section, desktop, agency, invite, base, issuer, origin, cookie: challenge, until: Date.now() + 600000 } satisfies Login, { ttl: 600 });
     return go('', target.href);
   } catch {
-    return go('?erro=indisponivel');
+    return go('', destination + '?erro=indisponivel');
   }
 };
 
 export const callback: APIRoute = async ({ session, url }) => {
+  if (!session) return go('?erro=login');
   const verifier = url.searchParams.get(verifierName);
-  if (!session || !verifier || verifier.length > 4096 || url.searchParams.has('error')) return go('?erro=login');
+  let destination = '/conta/perfil/';
   try {
     const transaction = await session.get(pending) as Login | undefined;
-    if (!transaction || transaction.until <= Date.now() || transaction.base !== config().base ||
-        transaction.issuer !== config().issuer) return go('?erro=login');
+    if (transaction?.desktop && desktopOrigin(url) && transaction.origin === url.origin) destination = '/conta/desktop/';
+    const loginError = () => go('', destination + '?erro=login');
+    if (!verifier || verifier.length > 4096 || url.searchParams.has('error') ||
+        !transaction || transaction.until <= Date.now() || transaction.origin !== url.origin || transaction.base !== config().base ||
+        transaction.issuer !== config().issuer) return loginError();
     session.delete(pending);
     const query = new URLSearchParams({ [verifierName]: verifier });
     const response = await neon(transaction.origin, 'get-session?' + query, undefined, transaction.cookie);
     const cookie = sessionCookie(response);
-    if (!response.ok || !cookie) return go('?erro=login');
+    if (!response.ok || !cookie) return loginError();
     await session.regenerate();
     const { section, desktop, agency, invite, ...login } = transaction;
     session.set(key, { ...login, cookie, until: Date.now() + 28800000 }, { ttl: 28800 });
-    if (desktop && localDesktop(url) && transaction.origin === url.origin) return go('', '/conta/desktop/');
+    if (desktop && desktopOrigin(url)) return go('', destination);
     if (agency) return go('', invite ? '/agencia/ativar/#' + invite : '/agencia/');
     return go('', '/conta/' + (section ?? 'perfil') + '/?sessao=iniciada');
   } catch {
-    return go('?erro=indisponivel');
+    return go('', destination + '?erro=indisponivel');
   }
 };
 

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createRemoteJWKSet, decodeProtectedHeader, errors, jwtVerify } from 'jose';
 import { desktopIdentity, desktopType } from './desktop-jwt.ts';
-import { localDesktop } from './local-desktop.ts';
+import { desktopOrigin } from './desktop-origin.ts';
 
 let verifier: { issuer: string; audience: string; url: string; keys: ReturnType<typeof createRemoteJWKSet> } | undefined;
 
@@ -30,7 +30,7 @@ export async function streamerIdentity(request: Request, env = process.env, dev 
   if (!token) return null;
   try {
     if (decodeProtectedHeader(token).typ === desktopType) {
-      return localDesktop(new URL(request.url), dev) ? desktopIdentity(token, env) : null;
+      return desktopOrigin(new URL(request.url), dev) ? desktopIdentity(token, env) : null;
     }
   } catch { return null; }
   return verifyStreamerToken(token, env);

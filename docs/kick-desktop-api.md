@@ -1,24 +1,30 @@
 # Fontes Kick no Streamer Space Desktop
 
-Base em produção `https://streamerspace.com.br/api/v1/kick/sources`. Use `Authorization: Bearer <access_token>` da conta Streamer Space em todas as requisições. A API aceita JWT de acesso assinado em RS256, ES256 ou EdDSA com o emissor confiável, a audiência da API, o identificador estável da conta (`sub`) e a expiração. Renove o token pelo fluxo de login da conta ao receber `401`.
+Base em produção `https://streamerspace.com.br/api/v1/kick/sources`. Use `Authorization: Bearer <access_token>` da conta Streamer Space em todas as requisições. A API aceita tanto o token emitido pelo login por código quanto os JWTs do provedor legado com emissor e audiência configurados. Renove o token pelo fluxo de login da conta ao receber `401`.
 
 ## Login com Neon Auth
 
 1. Habilite Neon Auth na branch do Postgres usada pelo site. Ative somente Google em Authentication Providers e desative e-mail/senha e outros provedores na branch. Cadastre as origens confiáveis do site e do ambiente de desenvolvimento. Se usar credenciais próprias do Google, copie para o Google Cloud a URI de redirecionamento exibida pelo Neon. O Neon retorna ao site em /api/auth/callback.
 2. No servidor, defina NEON_AUTH_BASE_URL com a URL completa do Auth da branch, incluindo o caminho até /auth. Configure STREAMER_AUTH_ISSUER e STREAMER_AUTH_AUDIENCE com os valores exatos de iss e aud esperados para o JWT do Neon e STREAMER_AUTH_JWKS_URL com o endpoint de chaves públicas da mesma branch. Confirme os valores com a configuração confiável do projeto. O emissor precisa ser idêntico no site, nas funções e no Edge, inclusive a barra final.
 3. Use STREAMER_ACCOUNTS_DATABASE_URL para a conexão da aplicação e STREAMER_ACCOUNTS_MIGRATION_URL para a conexão direta da mesma branch. Execute `npm run accounts:migrate` para criar as tabelas da aplicação. O Neon gerencia as tabelas de autenticação separadamente.
-4. Apenas em `.env.local`, configure `STREAMER_DEVICE_JWT_SECRET` com 32 bytes aleatórios em hexadecimal minúsculo. O aplicativo recebe apenas o JWT de acesso, válido por 15 minutos. A sessão opaca do Neon permanece no servidor.
+4. Configure `STREAMER_DEVICE_JWT_SECRET` com 32 bytes aleatórios em hexadecimal minúsculo. Use uma chave exclusiva no contexto `production` da Netlify, no escopo `Functions`, que inclui o SSR e a função Edge do YouTube. Use outra chave em `.env.local`. O aplicativo recebe o JWT de acesso, válido por 15 minutos. A sessão opaca do Neon permanece no servidor.
 
 ### Desktop 0.113.0-beta.1
 
 Durante a transição do login, defina `STREAMER_WEB_AUTH_ISSUER` com o emissor do Neon Auth usado pelo site. As variáveis `STREAMER_AUTH_ISSUER`, `STREAMER_AUTH_AUDIENCE` e `STREAMER_AUTH_JWKS_URL` continuam a identificar o provedor dos tokens Bearer em uso pelo desktop. Defina os vínculos entre contas após confirmar a titularidade.
 
-Para testar localmente, defina `$env:STREAMER_SPACE_ACCOUNT_DEV_ORIGIN = 'http://localhost:4321'` no PowerShell antes de iniciar o executável de debug. As rotas de ativação e o JWT de teste só funcionam no servidor de desenvolvimento em loopback. Quando as assinaturas de produção estiverem disponíveis, prepare as rotas para produção, publique e valide primeiro o site. Só depois habilite a integração em uma nova versão do aplicativo.
+Para testar localmente, defina `$env:STREAMER_SPACE_ACCOUNT_DEV_ORIGIN = 'http://localhost:4321'` no PowerShell antes de iniciar o executável de debug. O build de produção usa `https://streamerspace.com.br` para a ativação. Publique e valide o site antes de habilitar a integração em uma nova versão do aplicativo.
 
 1. Envie `POST /api/v1/account/device/start` sem corpo. Mostre `userCode` e abra `/conta/desktop/` no navegador padrão. Mantenha `deviceCode` em memória no aplicativo.
 2. Após o login ou cadastro Google, confirme a conta e o código no site. Consulte `POST /api/v1/account/device/token` com `{"deviceCode":"..."}` respeitando `interval` e `expiresIn` em segundos. Aguarde em 202 e aumente o intervalo em 429 ou 503. Encerre em 403 ou 410.
 3. Em 200, use `accessToken` como Bearer em `GET /api/v1/account/me`. O JWT HS256 do desktop tem emissor, audiência e tipo próprios. O identificador já inclui os vínculos da conta. Ao receber 401, inicie nova conexão.
-4. O botão **Atualizar plano** repete a consulta com o mesmo token. Verifique que `account.id` permaneceu igual, que `expiresAt` está em milissegundos e que `plan` acompanha a assinatura de teste local ou o benefício vigente. Um plano indisponível vem como `null`. O nome é opcional.
+4. O botão **Atualizar plano** repete a consulta com o mesmo token. Verifique que `account.id` permaneceu igual, que `expiresAt` está em milissegundos e que `plan` vem como `free` ou `pro` conforme o benefício vigente ou a assinatura de teste local. `name` e `plan` podem estar ausentes quando os dados correspondentes estiverem indisponíveis.
+
+### Validação da publicação
+
+Confirme a migração `009-desktop.sql` e as permissões de leitura e escrita da conexão da aplicação em `ss_device_codes` e `ss_device_limits`. As tabelas de perfil e limites do YouTube vêm das migrações `001` e `002`. Configure o Neon Auth de produção para aceitar `https://streamerspace.com.br` e confirme que o SSR persiste a sessão OAuth no Netlify Blobs. Quando houver benefícios, confirme também `STREAMER_BENEFITS_DATABASE_URL` e as migrações correspondentes.
+
+Registre o ID do deploy publicado. No domínio público, confirme o retorno do Google à ativação, a aprovação, a recusa, o vencimento, o limite de tentativas e a impossibilidade de trocar o mesmo código duas vezes. Com o token emitido, consulte `/api/v1/account/me`, liste as fontes Kick e teste um canal autorizado e um sem autorização. Valide os metadados e o streaming do chat de uma live pública do YouTube. Use na validação uma conta com ID e permissões conhecidos.
 
 ### Contas anteriores
 
