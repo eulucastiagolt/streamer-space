@@ -11,6 +11,8 @@ Base em produção `https://streamerspace.com.br/api/v1/kick/sources`. Use `Auth
 
 ### Desktop 0.113.0-beta.1
 
+Durante a transição do login, defina `STREAMER_WEB_AUTH_ISSUER` com o emissor do Neon Auth usado pelo site. As variáveis `STREAMER_AUTH_ISSUER`, `STREAMER_AUTH_AUDIENCE` e `STREAMER_AUTH_JWKS_URL` continuam a identificar o provedor dos tokens Bearer em uso pelo desktop. Defina os vínculos entre contas após confirmar a titularidade.
+
 Para testar localmente, defina `$env:STREAMER_SPACE_ACCOUNT_DEV_ORIGIN = 'http://localhost:4321'` no PowerShell antes de iniciar o executável de debug. As rotas de ativação e o JWT de teste só funcionam no servidor de desenvolvimento em loopback. Quando as assinaturas de produção estiverem disponíveis, prepare as rotas para produção, publique e valide primeiro o site. Só depois habilite a integração em uma nova versão do aplicativo.
 
 1. Envie `POST /api/v1/account/device/start` sem corpo. Mostre `userCode` e abra `/conta/desktop/` no navegador padrão. Mantenha `deviceCode` em memória no aplicativo.

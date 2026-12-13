@@ -5,6 +5,10 @@ import { localDesktop } from './local-desktop.ts';
 
 let verifier: { issuer: string; audience: string; url: string; keys: ReturnType<typeof createRemoteJWKSet> } | undefined;
 
+export function webAccountIssuer() {
+  return process.env.STREAMER_WEB_AUTH_ISSUER?.trim() || process.env.STREAMER_AUTH_ISSUER?.trim();
+}
+
 export function accountId(issuer: string, subject: string, env = process.env) {
   const id = createHash('sha256').update(JSON.stringify([issuer, subject])).digest('hex');
   const aliases = JSON.parse(env.STREAMER_ACCOUNT_ALIASES || '{}');

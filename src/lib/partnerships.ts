@@ -1,7 +1,7 @@
 import { neon } from '@neondatabase/serverless';
 import { createHash, randomBytes } from 'node:crypto';
 import { agencyBenefit } from './agencies.ts';
-import { accountId } from './streamer-account.ts';
+import { accountId, webAccountIssuer } from './streamer-account.ts';
 
 type User = { id: string; email?: string; emailVerified?: boolean };
 export const kinds = ['Streamer','Embaixador','Campanha','Equipe'];
@@ -74,7 +74,7 @@ export async function change(user: User, data: FormData) {
       INSERT INTO ss_audit(actor,action,target) SELECT ${actor},'Parceiro criado',id FROM added RETURNING target`;
   } else if (action === 'grant') {
     const partner = get('partner'), recipient = get('account'), days = Number(get('days'));
-    const issuer = process.env.STREAMER_AUTH_ISSUER?.trim();
+    const issuer = webAccountIssuer();
     if (!uuid.test(partner) || !/^[a-f0-9]{64}$/.test(recipient) || !get('days') ||
         !terms.has(days) || get('confirm') !== 'yes' || !issuer) throw Error('Dados inválidos');
     const users = await neon(process.env.STREAMER_ACCOUNTS_DATABASE_URL!)`SELECT id FROM neon_auth."user"`;

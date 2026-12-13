@@ -1,7 +1,7 @@
 import './local-env';
 import { localDesktop } from './local-desktop';
 import type { APIContext, APIRoute } from 'astro';
-import { accountId } from './streamer-account';
+import { accountId, webAccountIssuer } from './streamer-account';
 
 const key = 'neon-google-session';
 const pending = 'neon-google-challenge';
@@ -25,8 +25,10 @@ function validEndpoint(value?: string) {
 
 export function localLoginHint(url: URL) {
   if (!import.meta.env.DEV) return '';
-  const invalid = ['NEON_AUTH_BASE_URL', 'STREAMER_AUTH_ISSUER']
-    .filter(name => !validEndpoint(process.env[name]?.trim()));
+  const invalid = [
+    !validEndpoint(process.env.NEON_AUTH_BASE_URL?.trim()) && 'NEON_AUTH_BASE_URL',
+    !validEndpoint(webAccountIssuer()) && (process.env.STREAMER_WEB_AUTH_ISSUER?.trim() ? 'STREAMER_WEB_AUTH_ISSUER' : 'STREAMER_AUTH_ISSUER'),
+  ].filter(Boolean);
   if (invalid.length) {
     return `Configure ${invalid.join(' e ')} com URLs HTTPS em .env.local e reinicie o servidor de desenvolvimento.`;
   }
@@ -38,7 +40,7 @@ export function localLoginHint(url: URL) {
 
 function config() {
   const base = process.env.NEON_AUTH_BASE_URL?.trim().replace(/\/+$/, '');
-  const issuer = process.env.STREAMER_AUTH_ISSUER?.trim();
+  const issuer = webAccountIssuer();
   if (!base || !issuer || !validEndpoint(base) || !validEndpoint(issuer)) {
     throw new Error('Neon Auth indisponível');
   }
