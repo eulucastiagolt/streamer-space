@@ -1,92 +1,200 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { billing, localBilling } from '../src/lib/test-billing.ts';
+import { billing, billingAvailable, billingReference, localBilling, sellingPro } from '../src/lib/billing.ts';
 
-const origin = 'http://localhost:4321';
-const env = { STREAMER_BILLING_SANDBOX: 'true', ABACATE_PAY_API_KEY: 'abc_dev_fake', ABACATE_MONTHLY_ID: 'prod_m', ABACATE_ANNUAL_ID: 'prod_a' };
-const json = data => Response.json({ data });
+const url = new URL('http://localhost:4321');
+const back = url.origin + '/conta/faturamento/';
+const checkoutUrl = 'https://checkout.stripe.com/c/pay/test';
+const env = {
+  STREAMER_BILLING_SANDBOX: 'true', STRIPE_SECRET_KEY: 'sk_test_fake',
+  STRIPE_MONTHLY_PRICE_ID: 'price_month', STRIPE_ANNUAL_PRICE_ID: 'price_year',
+};
+const reference = billingReference('user');
+const price = {
+  id: 'price_year', livemode: false, active: true, currency: 'brl', unit_amount: 29900,
+  recurring: { interval: 'year', interval_count: 1 },
+};
+const monthly = { ...price, id: 'price_month', unit_amount: 2990, recurring: { interval: 'month', interval_count: 1 } };
+const session = {
+  id: 'cs_test_order', livemode: false, client_reference_id: reference, mode: 'subscription',
+  metadata: { streamer_price: price.id }, status: 'open', payment_status: 'unpaid', amount_total: 29900,
+  currency: 'brl', success_url: back, url: checkoutUrl, subscription: null,
+};
+const subscription = {
+  id: 'sub_mine', livemode: false, status: 'active', canceled_at: null, cancel_at_period_end: false,
+  items: { has_more: false, data: [{ price, quantity: 1, current_period_end: 1830297600 }] },
+};
 
-test('requer ativação explícita e bloqueia produção, acesso remoto e chaves reais', () => {
+test('Stripe exige ativação explícita, localhost, modo dev, chave de teste e preços distintos', () => {
   const disabled = { ...env, STREAMER_BILLING_SANDBOX: undefined };
-  assert.equal(localBilling(new URL(origin), true, env), true);
-  assert.equal(localBilling(new URL(origin), true, disabled), false);
-  assert.equal(localBilling(new URL(origin), false, env), false);
-  assert.equal(localBilling(new URL('https://localhost.example'), true, env), false);
-  assert.throws(() => billing(origin, 'user', disabled));
-  assert.throws(() => billing(origin, 'user', { ...env, ABACATE_PAY_API_KEY: 'abc_prod_fake' }));
-  assert.throws(() => billing('https://example.org', 'user', env));
+  assert.equal(localBilling(url, true, env), true);
+  assert.equal(localBilling(url, true, disabled), false);
+  assert.throws(() => billing(url, true, 'user', disabled));
+  assert.throws(() => billing(url, false, 'user', env));
+  assert.throws(() => billing(new URL('https://localhost.example'), true, 'user', env));
+  assert.throws(() => billing(url, true, 'user', { ...env, STRIPE_SECRET_KEY: 'sk_live_fake' }));
+  assert.throws(() => billing(url, true, 'user', { ...env, STRIPE_ANNUAL_PRICE_ID: 'price_month' }));
 });
 
-test('reutiliza o checkout e só confirma uma assinatura ativa da mesma conta', async t => {
-  const rows = [];
-  let subscriptions = [];
-  let cancellations = 0;
-  t.mock.method(globalThis, 'fetch', async (url, options) => {
-    const path = new URL(url).pathname;
-    if (path.endsWith('/checkouts/list')) {
-      const externalId = new URL(url).searchParams.get('externalId');
-      return json(rows.filter(row => row.externalId === externalId));
-    }
-    if (path.endsWith('/subscriptions/list')) return json(subscriptions);
-    if (path.endsWith('/subscriptions/cancel')) {
-      cancellations++;
+test('reutiliza checkout, confirma assinatura da conta e permite nova tentativa após cancelar', async t => {
+  let row;
+  const keys = [];
+  const expired = [];
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    const target = new URL(input);
+    assert.equal(target.origin, 'https://api.stripe.com');
+    if (target.pathname === '/v1/prices/price_year') return Response.json(price);
+    if (target.pathname === '/v1/prices/price_month') return Response.json(monthly);
+    if (target.pathname.endsWith('/expire')) {
       assert.equal(options.method, 'POST');
-      assert.deepEqual(JSON.parse(options.body), { id: 'subs_1' });
-      subscriptions[0].status = 'CANCELLED';
-      return json(subscriptions[0]);
+      assert.equal(target.pathname, '/v1/checkout/sessions/' + row.id + '/expire');
+      assert.equal(row.status, 'open');
+      expired.push(row.id);
+      row = { ...row, status: 'expired', url: null };
+      return Response.json(row);
     }
-    assert.equal(path, '/v2/subscriptions/create');
-    const body = JSON.parse(options.body);
-    assert.deepEqual(body.items, [{ id: 'prod_a', quantity: 1 }]);
-    assert.deepEqual(body.card, { maxInstallments: 12, passFeesToCustomer: false });
-    const existing = rows.find(row => row.externalId === body.externalId);
-    if (existing) return json(existing);
-    const row = { ...body, id: 'bill_' + (rows.length + 1), devMode: true, amount: 29900,
-      status: 'PENDING', url: 'https://app.abacatepay.com/test-' + (rows.length + 1) };
-    rows.push(row);
-    return json(row);
+    if (target.pathname === '/v1/subscriptions/sub_mine') {
+      assert.equal(options.method, 'DELETE');
+      row = { ...row, subscription: { ...subscription, status: 'canceled' } };
+      return Response.json(row.subscription);
+    }
+    assert.equal(target.pathname, '/v1/checkout/sessions');
+    if (options.method === 'GET') {
+      assert.equal(target.searchParams.get('expand[]'), 'data.subscription');
+      if (!target.searchParams.has('starting_after')) {
+        return Response.json({ data: [{ ...session, id: 'cs_test_other', client_reference_id: billingReference('other') }], has_more: true });
+      }
+      assert.equal(target.searchParams.get('starting_after'), 'cs_test_other');
+      return Response.json({ data: row ? [row] : [], has_more: false });
+    }
+    assert.equal(options.body.get('mode'), 'subscription');
+    assert.equal(options.body.get('allowed_payment_method_types[0]'), 'card');
+    assert.equal(options.body.get('client_reference_id'), reference);
+    const selected = options.body.get('line_items[0][price]') === price.id ? price : monthly;
+    assert.equal(options.body.get('line_items[0][price]'), selected.id);
+    assert.equal(options.body.get('success_url'), back);
+    keys.push(options.headers['Idempotency-Key']);
+    row = {
+      ...session, id: 'cs_test_order' + keys.length, metadata: { streamer_price: selected.id },
+      amount_total: selected.unit_amount,
+    };
+    return Response.json(row);
   });
-  const client = billing(origin, 'user', env);
-  await Promise.all([client.checkout('annual'), client.checkout('annual')]);
-  assert.equal(await client.checkout('annual'), rows[0].url);
-  assert.equal(rows.length, 1);
+  const client = billing(url, true, 'user', env);
+  assert.deepEqual(await Promise.all([client.checkout('annual'), client.checkout('annual')]), [checkoutUrl, checkoutUrl]);
+  assert.equal(keys.length, 1);
+  assert.equal(await client.checkout('monthly'), checkoutUrl);
+  assert.equal(await client.checkout('annual'), checkoutUrl);
+  assert.deepEqual(expired, ['cs_test_order1', 'cs_test_order2']);
+  row = { ...row, status: 'complete', payment_status: 'paid', subscription };
+  const state = await client.status();
+  assert.equal(state.active, 'annual');
+  assert.equal(state.plans.find(item => item.plan === 'annual').active.currentPeriodEnd, new Date(1830297600000).toISOString());
+  assert.equal(await client.checkout('monthly'), back);
+  await assert.rejects(client.cancel('annual', 'sub_other'));
+  await client.cancel('annual', subscription.id);
   assert.equal((await client.status()).active, undefined);
-  rows[0].status = 'PAID';
-  subscriptions = [{ status: 'ACTIVE', checkoutId: 'bill_other' }];
-  await assert.rejects(client.status());
-  subscriptions = [{ id: 'subs_1', devMode: true, status: 'ACTIVE', checkoutId: 'bill_1' }];
-  subscriptions[0].currentPeriodEnd = '2027-12-01T12:00:00Z';
-  const status = await client.status();
-  assert.equal(status.active, 'annual');
-  assert.equal(status.plans.find(p => p.paid).active.currentPeriodEnd, subscriptions[0].currentPeriodEnd);
-  assert.equal((await billing(origin, 'other', env).status()).active, undefined);
-  assert.equal(await client.checkout('monthly'), origin + '/conta/faturamento/');
-  await assert.rejects(billing(origin, 'other', env).cancel('annual', 'subs_1'));
-  await assert.rejects(client.cancel('annual', 'subs_old'));
-  await assert.rejects(client.cancel('monthly', 'subs_1'));
-  subscriptions[0].devMode = false;
-  await assert.rejects(client.status());
-  await assert.rejects(client.cancel('annual', 'subs_1'));
-  assert.equal(cancellations, 0);
-  subscriptions[0].devMode = true;
-  await client.cancel('annual', 'subs_1');
-  await assert.rejects(client.cancel('annual', 'subs_1'));
-  assert.equal(cancellations, 1);
-  assert.equal((await client.status()).plans.find(p => p.paid).plan, "annual");
-  assert.equal((await client.status()).active, undefined);
-  const next = await client.checkout('annual');
-  assert.equal(next, rows[1].url);
-  assert.notEqual(rows[0].externalId, rows[1].externalId);
-  assert.equal(await client.checkout('annual'), next);
+  assert.equal(await client.checkout('annual'), checkoutUrl);
+  assert.equal(keys.length, 4);
+  assert.equal(new Set(keys).size, 4);
 });
 
-test('recusa checkout fora do ambiente de teste ou em domínio externo', async t => {
-  const row = { id: 'bill_2', devMode: false, amount: 2990, status: 'PENDING', url: 'https://app.abacatepay.com/test' };
-  t.mock.method(globalThis, 'fetch', async (_, options) =>
-    options.body ? json({ ...JSON.parse(options.body), ...row }) : json([]));
-  const client = billing(origin, 'user', env);
-  await assert.rejects(client.checkout('monthly'));
-  row.devMode = true;
-  row.url = 'https://example.org/test';
-  await assert.rejects(client.checkout('monthly'));
+test('bloqueia checkout externo, preço incorreto e confirmação sem assinatura de teste válida', async t => {
+  let row = { ...session, url: 'https://example.org' };
+  let configuredPrice = price;
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    if (new URL(input).pathname === '/v1/prices/price_year') return Response.json(configuredPrice);
+    assert.equal(options.method, 'GET');
+    return Response.json({ data: row ? [row] : [], has_more: false });
+  });
+  const client = billing(url, true, 'user', env);
+  await assert.rejects(client.checkout('annual'), /Endereço de checkout inválido/);
+  row = { ...session, status: 'complete', payment_status: 'paid', subscription: { ...subscription, livemode: true } };
+  assert.equal((await client.status()).active, undefined);
+  await assert.rejects(client.checkout('annual'), /Assinatura pendente/);
+  row = { ...session, status: 'complete', payment_status: 'unpaid', subscription };
+  assert.equal((await client.status()).active, undefined);
+  row = undefined;
+  configuredPrice = { ...price, recurring: { interval: 'month', interval_count: 1 } };
+  await assert.rejects(client.checkout('annual'), /Preço da Stripe inválido/);
+});
+
+test('produção isola o cliente Stripe, mantém acesso ao suspender vendas e cancela só a renovação', async t => {
+  const official = new URL('https://streamerspace.com.br');
+  const account = 'a'.repeat(64);
+  const ref = billingReference(account);
+  const customer = 'cus_fixture';
+  const liveEnv = {
+    ...env, STREAMER_BILLING_LIVE: 'true', STRIPE_LIVE_SECRET_KEY: 'rk_live_fixture',
+    STRIPE_LIVE_MONTHLY_PRICE_ID: monthly.id, STRIPE_LIVE_ANNUAL_PRICE_ID: price.id,
+    STREAMER_ACCOUNTS_DATABASE_URL: 'postgresql://test:fixture@db.example.com/test',
+  };
+  const paused = { ...liveEnv, STREAMER_BILLING_LIVE: 'false' };
+  assert.equal(sellingPro(url, false, liveEnv), false);
+  assert.equal(sellingPro(new URL('https://preview.netlify.app'), false, liveEnv), false);
+  assert.equal(sellingPro(official, false, { ...liveEnv, STRIPE_LIVE_SECRET_KEY: env.STRIPE_SECRET_KEY }), false);
+  assert.equal(billingAvailable(official, false, paused), true);
+  assert.equal(sellingPro(official, false, paused), false);
+  assert.equal(sellingPro(official, false, liveEnv), true);
+
+  let mapped;
+  let row;
+  const livePrice = { ...price, livemode: true };
+  const renewal = Math.floor(Date.now() / 1000) + 86400;
+  const active = {
+    ...subscription, livemode: true,
+    items: { has_more: false, data: [{ price: livePrice, quantity: 1, current_period_end: renewal }] },
+  };
+  const customerRows = value => Response.json({
+    fields: [{ name: 'customer_id', dataTypeID: 25 }], rows: value ? [[value]] : [],
+  });
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    const target = new URL(input);
+    if (target.origin === 'https://api.example.com') {
+      const { query, params } = JSON.parse(options.body);
+      assert.equal(params[0], account);
+      if (query.includes('INSERT')) {
+        assert.equal(params[1], customer);
+        mapped = customer;
+      }
+      return customerRows(mapped);
+    }
+    assert.equal(target.origin, 'https://api.stripe.com');
+    assert.equal(options.headers.Authorization, 'Bearer rk_live_fixture');
+    if (target.pathname === '/v1/customers') {
+      assert.equal(options.body.get('metadata[streamer_account]'), ref);
+      return Response.json({ id: customer, livemode: true, metadata: { streamer_account: ref } });
+    }
+    if (target.pathname === '/v1/prices/price_year') return Response.json(livePrice);
+    if (target.pathname === '/v1/subscriptions/sub_mine') {
+      assert.equal(options.method, 'POST');
+      assert.equal(options.body.get('cancel_at_period_end'), 'true');
+      row.subscription = { ...active, cancel_at_period_end: true };
+      return Response.json(row.subscription);
+    }
+    assert.equal(target.pathname, '/v1/checkout/sessions');
+    if (options.method === 'GET') {
+      assert.equal(target.searchParams.get('customer'), customer);
+      return Response.json({ data: row ? [{ ...row, customer: 'cus_other' }, row] : [], has_more: false });
+    }
+    assert.equal(options.body.get('customer'), customer);
+    row = {
+      ...session, id: 'cs_live_fixture', livemode: true, customer, client_reference_id: ref,
+      success_url: official.origin + '/conta/faturamento/',
+    };
+    return Response.json(row);
+  });
+
+  const client = billing(official, false, account, liveEnv);
+  assert.equal((await client.status()).active, undefined);
+  assert.equal(await client.checkout('annual'), checkoutUrl);
+  assert.equal((await client.status()).open.plan, 'annual');
+  row = { ...row, status: 'complete', payment_status: 'paid', subscription: active };
+  await assert.rejects(client.cancel('annual', 'sub_other'));
+  await client.cancel('annual', subscription.id);
+  const subscriber = billing(official, false, account, paused);
+  await assert.rejects(subscriber.checkout('monthly'), /Checkout indisponível/);
+  const state = await subscriber.status();
+  assert.equal(state.active, 'annual');
+  assert.equal(state.plans.find(item => item.plan === 'annual').active.cancelsAtPeriodEnd, true);
 });

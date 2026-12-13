@@ -1,0 +1,269 @@
+import { createHash } from 'node:crypto';
+import { checkoutOrigin, proPlans, type ProPlan } from './pro-plans.ts';
+import { saveStripeCustomer, stripeCustomer } from './stripe-customers.ts';
+
+export function localBilling(url: URL, dev: boolean, env = process.env) {
+  return dev && env.STREAMER_BILLING_SANDBOX === 'true' &&
+    ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+}
+
+function billingConfig(url: URL, dev: boolean, env: NodeJS.ProcessEnv) {
+  const live = !dev && url.origin === 'https://streamerspace.com.br' && Boolean(env.STREAMER_ACCOUNTS_DATABASE_URL);
+  if (!live && !localBilling(url, dev, env)) return;
+  const key = live ? env.STRIPE_LIVE_SECRET_KEY : env.STRIPE_SECRET_KEY;
+  const monthly = live ? env.STRIPE_LIVE_MONTHLY_PRICE_ID : env.STRIPE_MONTHLY_PRICE_ID;
+  const annual = live ? env.STRIPE_LIVE_ANNUAL_PRICE_ID : env.STRIPE_ANNUAL_PRICE_ID;
+  const keyPattern = live ? /^(sk|rk)_live_[a-zA-Z0-9_]+$/ : /^(sk|rk)_test_[a-zA-Z0-9_]+$/;
+  if (!key || !keyPattern.test(key) || !monthly || !annual ||
+      !monthly.startsWith('price_') || !annual.startsWith('price_') || monthly === annual) return;
+  return { key, live, prices: { monthly, annual } };
+}
+
+export function billingAvailable(url: URL, dev: boolean, env = process.env) {
+  return Boolean(billingConfig(url, dev, env));
+}
+
+export function sellingPro(url: URL, dev: boolean, env = process.env) {
+  const config = billingConfig(url, dev, env);
+  return !!config && (!config.live || env.STREAMER_BILLING_LIVE === 'true');
+}
+
+type Price = {
+  id: string;
+  livemode: boolean;
+  active: boolean;
+  currency: string;
+  unit_amount: number | null;
+  recurring: { interval: string; interval_count: number } | null;
+};
+
+type Subscription = {
+  id: string;
+  livemode: boolean;
+  status: string;
+  canceled_at: number | null;
+  cancel_at_period_end: boolean;
+  items: { has_more: boolean; data: { price: Price; quantity: number; current_period_end: number }[] };
+};
+
+type Session = {
+  id: string;
+  livemode: boolean;
+  client_reference_id: string | null;
+  mode: string;
+  metadata: Record<string, string> | null;
+  status: string;
+  payment_status: string;
+  amount_total: number | null;
+  currency: string | null;
+  customer: string | null;
+  created: number;
+  expires_at: number;
+  success_url: string | null;
+  url: string | null;
+  subscription: Subscription | string | null;
+};
+
+type Page<T> = { data: T[]; has_more: boolean };
+
+export const billingReference = (account: string) =>
+  'ss-' + createHash('sha256').update(account).digest('hex').slice(0, 32);
+
+const plans = ['monthly', 'annual'] as const;
+const pending = new Map<string, { plan: ProPlan; request: Promise<string> }>();
+const date = (unix: number) => new Date(unix * 1000).toISOString();
+
+function matchesPrice(price: Price, plan: ProPlan, id: string, live: boolean) {
+  return price.id === id && price.livemode === live && price.currency === 'brl' &&
+    price.unit_amount === proPlans[plan].price && price.recurring?.interval === proPlans[plan].interval &&
+    price.recurring.interval_count === 1;
+}
+
+function checkoutUrl(value: string | null) {
+  if (!value) throw Error('Checkout sem endereço');
+  if (new URL(value).origin !== checkoutOrigin) throw Error('Endereço de checkout inválido');
+  return value;
+}
+
+export function stripeBilling(url: URL, dev: boolean, env = process.env) {
+  const config = billingConfig(url, dev, env);
+  if (!config) throw Error('Configure a Stripe');
+  const { key, live, prices } = config;
+
+  async function request<T>(path: string, method = 'GET', body?: URLSearchParams, idempotencyKey?: string): Promise<T> {
+    const response = await fetch('https://api.stripe.com/v1/' + path, {
+      method, body, redirect: 'error', signal: AbortSignal.timeout(8000),
+      headers: {
+        Authorization: 'Bearer ' + key,
+        'Stripe-Version': '2026-11-18.endive',
+        ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
+      },
+    });
+    if (!response.ok) throw Error('Falha na consulta à Stripe');
+    return response.json();
+  }
+
+  function checkoutPlan(session: Session) {
+    if (session.livemode !== live || session.mode !== 'subscription' ||
+        !session.id.startsWith(live ? 'cs_live_' : 'cs_test_') || !session.client_reference_id ||
+        !/^ss-[a-f0-9]{32}$/.test(session.client_reference_id) || session.currency !== 'brl') return;
+    return plans.find(plan => session.metadata?.streamer_price === prices[plan] &&
+      session.amount_total === proPlans[plan].price);
+  }
+
+  function readSubscription(session: Session, plan: ProPlan) {
+    const sub = session.subscription;
+    if (session.status !== 'complete' || !sub || typeof sub === 'string' || sub.livemode !== live ||
+        !/^sub_[a-zA-Z0-9]+$/.test(sub.id) || sub.items?.has_more !== false || sub.items.data.length !== 1) return;
+    const [item] = sub.items.data;
+    if (item.quantity !== 1 || !matchesPrice(item.price, plan, prices[plan], live)) return;
+    return {
+      id: sub.id,
+      status: sub.status,
+      currentPeriodEnd: date(item.current_period_end),
+      canceledAt: sub.status === 'canceled' && sub.canceled_at ? date(sub.canceled_at) : undefined,
+      cancelsAtPeriodEnd: sub.cancel_at_period_end,
+    };
+  }
+
+  async function sessions(reference?: string, customer?: string) {
+    const rows = [];
+    const seen = new Set<string>();
+    const query = new URLSearchParams({ limit: '100', 'expand[]': 'data.subscription' });
+    if (customer) query.set('customer', customer);
+    for (;;) {
+      const { data, has_more } = await request<Page<Session>>('checkout/sessions?' + query);
+      if (!Array.isArray(data) || typeof has_more !== 'boolean') throw Error('Resposta inválida da Stripe');
+      for (const session of data) {
+        if ((reference && session.client_reference_id !== reference) || (customer && session.customer !== customer)) continue;
+        const plan = checkoutPlan(session);
+        if (plan) rows.push({ session, plan, subscription: readSubscription(session, plan) });
+        else if (reference && session.status !== 'expired') throw Error('Checkout incompatível');
+      }
+      if (!has_more) return rows;
+      const cursor = data.at(-1)?.id;
+      if (!cursor || seen.has(cursor)) throw Error('Paginação inválida da Stripe');
+      seen.add(cursor);
+      query.set('starting_after', cursor);
+    }
+  }
+
+  async function createCustomer(reference: string) {
+    const customer = await request<{ id: string; livemode: boolean; metadata: Record<string, string> }>(
+      'customers', 'POST', new URLSearchParams({ 'metadata[streamer_account]': reference }), 'customer-' + reference);
+    if (!/^cus_[a-zA-Z0-9]+$/.test(customer.id) || customer.livemode !== live ||
+        customer.metadata.streamer_account !== reference) throw Error('Cliente Stripe inválido');
+    return customer.id;
+  }
+
+  async function createCheckout(plan: ProPlan, reference: string, back: string, customer?: string, previous?: string, replace?: string) {
+    const id = prices[plan];
+    const price = await request<Price>('prices/' + encodeURIComponent(id));
+    if (!price.active || !matchesPrice(price, plan, id, live)) throw Error('Preço da Stripe inválido');
+    if (replace) {
+      const expired = await request<Session>('checkout/sessions/' + encodeURIComponent(replace) + '/expire',
+        'POST', undefined, 'expire-' + replace);
+      if (expired.id !== replace || expired.client_reference_id !== reference ||
+          expired.livemode !== live || expired.status !== 'expired') throw Error('Expiração do checkout não confirmada');
+    }
+    const body = new URLSearchParams({
+      mode: 'subscription',
+      client_reference_id: reference,
+      'metadata[streamer_price]': id,
+      'line_items[0][price]': id,
+      'line_items[0][quantity]': '1',
+      'allowed_payment_method_types[0]': 'card',
+      locale: 'pt-BR',
+      success_url: back,
+      cancel_url: back,
+    });
+    if (customer) body.set('customer', customer);
+    const session = await request<Session>('checkout/sessions', 'POST', body, reference + '-' + (previous ?? 'first'));
+    if (checkoutPlan(session) !== plan || session.client_reference_id !== reference ||
+        (customer && session.customer !== customer) || session.success_url !== back ||
+        session.status !== 'open') throw Error('Checkout da Stripe inválido');
+    return checkoutUrl(session.url);
+  }
+
+  async function cancelSubscription(id: string) {
+    const path = 'subscriptions/' + encodeURIComponent(id);
+    const result = live
+      ? await request<Subscription>(path, 'POST', new URLSearchParams({ cancel_at_period_end: 'true' }))
+      : await request<Subscription>(path, 'DELETE');
+    if (result.id !== id || result.livemode !== live ||
+        (live ? !result.cancel_at_period_end && result.status !== 'canceled' : result.status !== 'canceled')) {
+      throw Error('Cancelamento não confirmado');
+    }
+  }
+
+  return { live, sessions, createCustomer, createCheckout, cancelSubscription };
+}
+
+export function billing(url: URL, dev: boolean, account: string, env = process.env) {
+  const stripe = stripeBilling(url, dev, env);
+  const back = url.origin + '/conta/faturamento/';
+  const reference = billingReference(account);
+
+  async function status() {
+    const customer = stripe.live ? await stripeCustomer(account, env) : undefined;
+    const checkouts = stripe.live && !customer ? [] : await stripe.sessions(reference, customer);
+    const planStates = plans.map(plan => {
+      const active = checkouts.find(row => row.plan === plan && row.session.payment_status === 'paid' &&
+        row.subscription?.status === 'active' &&
+        (!stripe.live || Date.parse(row.subscription.currentPeriodEnd) > Date.now()))?.subscription;
+      const manageable = active ?? checkouts.find(row => row.plan === plan && row.subscription &&
+        ['active', 'past_due', 'unpaid', 'trialing', 'paused'].includes(row.subscription.status))?.subscription;
+      return { plan, active, manageable };
+    });
+    const open = checkouts.find(({ session }) => session.status === 'open');
+    const blocked = checkouts.some(({ session, subscription }) => session.status === 'complete' &&
+      (!subscription || !['canceled', 'incomplete_expired'].includes(subscription.status)));
+    return {
+      active: planStates.find(item => item.active)?.plan,
+      plans: planStates,
+      open: open && {
+        id: open.session.id, plan: open.plan,
+        url: open.session.success_url === back ? checkoutUrl(open.session.url) : undefined,
+      },
+      blocked,
+      previous: checkouts[0]?.session.id,
+      customer,
+    };
+  }
+
+  async function start(plan: ProPlan) {
+    const state = await status();
+    if (state.active) return back;
+    if (state.blocked) throw Error('Assinatura pendente');
+    if (state.open) {
+      if (!state.open.url) throw Error('Já existe um checkout aberto em outro endereço');
+      if (state.open.plan === plan) return state.open.url;
+    }
+    const customer = stripe.live && !state.customer
+      ? await saveStripeCustomer(account, await stripe.createCustomer(reference), env)
+      : state.customer;
+    return stripe.createCheckout(plan, reference, back, customer, state.previous, state.open?.id);
+  }
+
+  async function checkout(plan: ProPlan) {
+    if (!sellingPro(url, dev, env)) throw Error('Checkout indisponível');
+    const requestKey = (stripe.live ? 'live-' : 'test-') + reference;
+    const current = pending.get(requestKey);
+    if (current) {
+      if (current.plan !== plan) throw Error('Já existe um checkout em preparação');
+      return current.request;
+    }
+    const request = start(plan).finally(() => pending.delete(requestKey));
+    pending.set(requestKey, { plan, request });
+    return request;
+  }
+
+  async function cancel(plan: ProPlan, expectedId: string) {
+    const item = (await status()).plans.find(item => item.plan === plan);
+    const subscription = stripe.live ? item?.manageable : item?.active;
+    if (!subscription || subscription.id !== expectedId) throw Error('Assinatura indisponível');
+    if (!stripe.live || !subscription.cancelsAtPeriodEnd) await stripe.cancelSubscription(subscription.id);
+  }
+
+  return { checkout, status, cancel };
+}

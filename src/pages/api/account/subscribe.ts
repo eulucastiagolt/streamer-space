@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { currentWebAccount, sameWebOrigin } from '../../../lib/streamer-web-login';
-import { billing, localBilling } from '../../../lib/test-billing';
+import { billing, sellingPro } from '../../../lib/billing';
 
 export const prerender = false;
 
@@ -11,7 +11,7 @@ export const POST: APIRoute = async context => {
   const fail = (status: number, error: string) => json
     ? Response.json({ error }, { status, headers })
     : new Response(null, { status, headers });
-  if (!localBilling(url, import.meta.env.DEV)) return fail(404, 'unavailable');
+  if (!sellingPro(url, import.meta.env.DEV)) return fail(404, 'unavailable');
   if (!sameWebOrigin(context)) return fail(403, 'forbidden');
   const plan = (await request.formData().catch(() => null))?.get('plan');
   if (plan !== 'monthly' && plan !== 'annual') return fail(400, 'invalid_plan');
@@ -19,7 +19,7 @@ export const POST: APIRoute = async context => {
   try {
     const account = await currentWebAccount(session);
     if (!account) return json ? fail(401, 'authentication_required') : redirect(back, 303);
-    const location = await billing(url.origin, account.id).checkout(plan);
+    const location = await billing(url, import.meta.env.DEV, account.id).checkout(plan);
     return json ? Response.json({ location }, { headers })
       : new Response(null, { status: 303, headers: { ...headers, Location: location } });
   } catch {

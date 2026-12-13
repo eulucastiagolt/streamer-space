@@ -7,7 +7,7 @@ import { issueDesktopToken, signingKey } from '../src/lib/desktop-jwt.ts';
 import { decideDevice, pollDevice, startDevice } from '../src/lib/device.ts';
 import { getProfile } from '../src/lib/streamer-profile.ts';
 import { accountPlan } from '../src/lib/account-plan.ts';
-import { billingReference } from '../src/lib/test-billing.ts';
+import { billingReference } from '../src/lib/billing.ts';
 
 test('mesmo JWT acompanha ativação e cancelamento e isola o sandbox', async t => {
   const id = random();
@@ -15,32 +15,41 @@ test('mesmo JWT acompanha ativação e cancelamento e isola o sandbox', async t 
   const auth = request(await issueDesktopToken(id, signingKey(env)));
   const url = new URL('http://localhost:4321/api/v1/account/me');
   const refresh = async () => accountPlan((await streamerIdentity(auth, env, true)).id, null, url, true);
-  const config = { STREAMER_BILLING_SANDBOX: 'true', ABACATE_PAY_API_KEY: 'abc_dev_mock', ABACATE_MONTHLY_ID: 'prod_m', ABACATE_ANNUAL_ID: 'prod_a' };
+  const config = { STREAMER_BILLING_SANDBOX: 'true', STRIPE_SECRET_KEY: 'sk_test_mock', STRIPE_MONTHLY_PRICE_ID: 'price_month', STRIPE_ANNUAL_PRICE_ID: 'price_year' };
   for (const [key, value] of Object.entries(config)) {
     const old = process.env[key];
     t.after(() => { if (old === undefined) delete process.env[key]; else process.env[key] = old; });
     process.env[key] = value;
   }
-  let status = 'PENDING';
-  const externalId = billingReference(id, 'monthly');
+  let status = 'open';
   const api = t.mock.method(globalThis, 'fetch', async input => {
-    const target = new URL(input);
-    if (status === 'ERROR') throw Error('offline');
-    if (target.pathname.endsWith('/checkouts/list')) {
-      return Response.json({ data: target.searchParams.get('externalId') === externalId ? [{
-        externalId, devMode: true, id: 'bill_test', amount: 2990, items: [{id:'prod_m',quantity:1}],
-        url: 'https://app.abacatepay.com/test', status: status === 'PENDING' ? status : 'PAID',
-      }] : [] });
-    }
-    return Response.json({ data: [{ checkoutId: 'bill_test', status, devMode: true }] });
+    assert.equal(new URL(input).pathname, '/v1/checkout/sessions');
+    if (status === 'error') throw Error('offline');
+    const open = status === 'open';
+    return Response.json({ has_more: false, data: [{
+      id: 'cs_test_order', livemode: false, client_reference_id: billingReference(id),
+      mode: 'subscription', metadata: { streamer_price: 'price_month' }, amount_total: 2990, currency: 'brl',
+      status: open ? 'open' : 'complete', payment_status: open ? 'unpaid' : 'paid',
+      url: 'https://checkout.stripe.com/c/pay/test', success_url: url.origin + '/conta/faturamento/',
+      subscription: open ? null : {
+        id: 'sub_test', livemode: false, status,
+        items: { has_more: false, data: [{
+          quantity: 1, current_period_end: 1830297600,
+          price: {
+            id: 'price_month', livemode: false, currency: 'brl', unit_amount: 2990,
+            recurring: { interval: 'month', interval_count: 1 },
+          },
+        }] },
+      },
+    }] });
   });
   assert.equal(await refresh(), 'free');
-  status = 'ACTIVE';
+  status = 'active';
   assert.equal(await refresh(), 'pro');
   assert.equal(await accountPlan(random(), null, url, true), 'free');
-  status = 'CANCELLED';
+  status = 'canceled';
   assert.equal(await refresh(), 'free');
-  status = 'ERROR';
+  status = 'error';
   assert.equal(await refresh(), null);
   const calls = api.mock.callCount();
   assert.equal(await accountPlan(id, { until: null }, url, true), 'pro');

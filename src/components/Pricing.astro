@@ -1,9 +1,12 @@
 ---
 import { routes } from '../lib/site-locales';
 import { proPlans } from '../lib/pro-plans';
+import { sellingPro } from '../lib/billing';
 import Icon from './Icon.astro';
 
 const compareUrl = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/planos/comparar/`;
+const canSubscribe = !import.meta.env.DEV && sellingPro(Astro.url, import.meta.env.DEV);
+const accountUrl = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/conta/faturamento/`;
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const monthly = proPlans.monthly.price;
 const annually = proPlans.annual.price;
@@ -27,7 +30,7 @@ const plans = [
     icon: 'gift',
     price: formatPrice(annually / 12),
     description: 'Economize em um ano de lives com todos os recursos Pro.',
-    note: `Total anual previsto de ${formatPrice(annually)}`,
+    note: `Total anual de ${formatPrice(annually)}`,
     features: proFeatures,
   },
   {
@@ -43,16 +46,16 @@ const plans = [
 
 const questions = [
   { question: 'Mensal e anual têm os mesmos recursos?', answer: 'Sim. Os dois períodos dão acesso aos mesmos recursos Pro. A cobrança anual cobre 12 meses.' },
-  { question: 'Como funcionariam a renovação e o cancelamento?', answer: 'A proposta é renovar a assinatura ao fim de cada período. Se você cancelar a renovação, o acesso Pro continua até o fim do período pago.' },
+  { question: 'Como funcionam a renovação e o cancelamento?', answer: 'A assinatura renova ao fim de cada período. Se você cancelar a renovação, o acesso Pro continua até o fim do período pago.' },
   { question: 'O que acontece com minhas telas e meus fluxos quando o Pro termina?', answer: 'A proposta é preservar suas configurações e deixar você escolher quais telas e fluxos ficam ativos dentro dos limites do Grátis.' },
 ] as const;
 ---
 <section class="pricing section-band" id="planos" aria-labelledby="pricing-title">
   <div class="shell">
     <div class="section-intro pricing-intro">
-      <p class="eyebrow">Prévia dos planos</p>
+      {!canSubscribe && <p class="eyebrow">Prévia dos planos</p>}
       <h2 id="pricing-title">Planos para a sua live</h2>
-      <p>Comece com o Grátis. Os planos Pro terão mais telas, automações e interações com o público.</p>
+      <p>{canSubscribe ? 'O Pro inclui mais telas, automações e interações com o público.' : 'Comece com o Grátis. Os planos Pro terão mais telas, automações e interações com o público.'}</p>
     </div>
 
     <div class="pricing-grid">
@@ -69,6 +72,8 @@ const questions = [
           <div class="plan-action">
             {id === 'free' ? (
               <a class="primary-button" href={routes.download}><Icon name="download" size={17} /> Comece grátis</a>
+            ) : canSubscribe ? (
+              <a class="primary-button" href={accountUrl}>Assinar {name}</a>
             ) : (
               <button class="primary-button" type="button" disabled aria-label={`${name} em breve`}>Em breve</button>
             )}
@@ -80,7 +85,7 @@ const questions = [
       ))}
     </div>
 
-    <p class="pricing-notice">Preços e limites dos planos Pro em avaliação.</p>
+    {!canSubscribe && <p class="pricing-notice">Preços e limites dos planos Pro em avaliação.</p>}
 
     <a class="comparison-link text-button" href={compareUrl}>Comparar Grátis e Pro <Icon name="chevron" size={18} /></a>
 

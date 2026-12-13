@@ -4,7 +4,7 @@ import AdminShell from './AdminShell.astro';
 import { adminBilling } from '../lib/admin-billing';
 import { neon } from '@neondatabase/serverless';
 import { accountId, webAccountIssuer } from '../lib/streamer-account';
-import { localBilling } from '../lib/test-billing';
+import { billingAvailable } from '../lib/billing';
 import SiteLayout from '../layouts/SiteLayout.astro';
 import Icon from './Icon.astro';
 import { kinds, terms } from '../lib/partnerships';
@@ -54,8 +54,9 @@ function billingDate(value?: string | null) {
 }
 const action = Astro.url.searchParams.get('acao');
 
-const sandbox = localBilling(Astro.url, import.meta.env.DEV);
-const report = financial && sandbox && user && data ? await adminBilling(user,Astro.url,true,accounts).catch(()=>null) : null;
+const billingEnabled = billingAvailable(Astro.url, import.meta.env.DEV);
+const billingEnvironment = import.meta.env.DEV ? "Ambiente de teste" : "Produção";
+const report = financial && billingEnabled && user && data ? await adminBilling(user,Astro.url,import.meta.env.DEV,accounts).catch(()=>null) : null;
 const records=report ?? [];
 const subscriptions=records.filter(r=>r.kind==='Assinatura');
 const active=subscriptions.filter(r=>r.state==='Ativa');
@@ -63,7 +64,7 @@ const overdue=records.filter(r=>r.state==='Em atraso');
 const charges=records.filter(r=>r.kind==='Checkout');
 const live=grants.filter(g=>g.status==='Ativo');
 const money=(n:number)=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(n/100);
-const renewal=active.filter(r=>r.date && Date.parse(r.date)>=Date.now() && Date.parse(r.date)<=Date.now()+7*86400000);
+const renewal=active.filter(r=>r.label==='Próxima cobrança' && Date.parse(r.date)>=Date.now() && Date.parse(r.date)<=Date.now()+7*86400000);
 const stats = [
  ['Assinaturas ativas',report?active.length:'—','Assinaturas'],
  ['Em atraso',report?overdue.length:'—','Atrasos'],
@@ -143,7 +144,7 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
           </form>}</>}
       </>}
     </section> : <>
-    {financial && <p role={report?'status':'alert'}>{report?'AbacatePay · Ambiente de teste · Atualizado às '+new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'}):sandbox?'Consulta financeira indisponível. Confira o sandbox da AbacatePay.':'A consulta financeira está disponível apenas no ambiente local de teste.'} <a href={adminPath(section)}>Atualizar</a></p>}
+    {financial && <p role={report?'status':'alert'}>{report?'Stripe · '+billingEnvironment+' · Atualizado às '+new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'}):billingEnabled?'Consulta financeira indisponível. Confira a Stripe.':'A consulta financeira da Stripe está desativada.'} <a href={adminPath(section)}>Atualizar</a></p>}
     {financial && !registered && <p role="alert">Neon Auth indisponível. Exibindo perfis locais sem confirmar o cadastro.</p>}
     {action==='erro' && <p role="alert">Não foi possível concluir. Confira os dados, nomes e códigos duplicados.</p>}
     {action==='ok' && <p role="status">Alteração salva.</p>}
@@ -198,9 +199,9 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
     </section>}
     {lists.filter(([title])=>title===viewTitle).map(([title,items])=><section id={title} data-unavailable={!report?"yes":"no"}>
       <h2>{title}</h2>
-      {title==='Pagamentos' && report && <p>AbacatePay · {charges.filter(r=>r.state==='Pago').length} checkouts pagos de {charges.length} no ambiente de teste. Pagamentos recorrentes não incluídos.</p>}
+      {title==='Pagamentos' && report && <p>Stripe · {charges.filter(r=>r.state==='Pago').length} checkouts pagos de {charges.length}. Esta lista mostra o primeiro checkout de cada assinatura.</p>}
       {title==='Pagamentos' && report && charges.some(r=>!r.account) && <p>{charges.filter(r=>!r.account).length} checkouts sem conta vinculada. Consulte os identificadores em Detalhes.</p>}
-      {title==='Atrasos' && <p>Assinaturas marcadas em atraso ou checkouts pendentes apàs o vencimento. Um mesmo cliente pode ter vários registros.</p>}
+      {title==='Atrasos' && <p>Assinaturas com cobrança em atraso na Stripe.</p>}
       {items.map((r,i)=><div class="row ledger" data-state={r.state} data-group={r.plan} data-key={r.account}>
         <div><b>{r.name}</b><p>{r.plan} · {r.kind}</p></div>
         <div><b>{money(r.amount)}</b><p>{r.label} · {billingDate(r.date)}</p></div>

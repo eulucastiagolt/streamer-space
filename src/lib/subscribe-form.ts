@@ -1,3 +1,5 @@
+import { checkoutOrigin } from './pro-plans';
+
 for (const form of document.querySelectorAll<HTMLFormElement>('form[data-subscribe]')) {
   const button = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
   const status = form.querySelector<HTMLElement>('[role="status"]')!;
@@ -27,7 +29,7 @@ for (const form of document.querySelectorAll<HTMLFormElement>('form[data-subscri
       const { location: destination } = await response.json();
       if (typeof destination !== 'string' || !destination) throw Error('Endereço indisponível');
       const url = new URL(destination, location.origin);
-      if (url.origin !== location.origin && url.origin !== 'https://app.abacatepay.com') {
+      if (url.origin !== location.origin && url.origin !== checkoutOrigin) {
         throw Error('Endereço inválido');
       }
       const link = document.createElement('a');

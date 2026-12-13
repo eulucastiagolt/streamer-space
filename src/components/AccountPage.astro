@@ -4,7 +4,7 @@ import SiteLayout from '../layouts/SiteLayout.astro';
 import { freePlan } from '../lib/streamer-account';
 import { localLoginHint } from '../lib/streamer-web-login';
 import type { loadAccountPage } from '../lib/account-page';
-import { billing, localBilling } from '../lib/test-billing';
+import { billing, billingAvailable, sellingPro } from '../lib/billing';
 import { proPlans } from '../lib/pro-plans';
 import { benefit, isAdmin } from '../lib/partnerships';
 import { syncAgencyIdentity } from '../lib/agencies';
@@ -29,11 +29,13 @@ const name = profile?.display_name || account?.name || 'Minha conta';
 const initials = name.trim().split(/\s+/u).slice(0, 2).map(word => Array.from(word)[0]).join('').toLocaleUpperCase('pt-BR');
 const home = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
 const endpoint = `${home}api/account/profile`;
-const sandbox = localBilling(Astro.url, import.meta.env.DEV);
+const sandbox = import.meta.env.DEV;
+const billingEnabled = billingAvailable(Astro.url, sandbox);
+const canSubscribe = sellingPro(Astro.url, sandbox);
 let state: Awaited<ReturnType<ReturnType<typeof billing>['status']>> | undefined;
-if (sandbox && account) {
+if (billingEnabled && account) {
   try {
-    state = await billing(Astro.url.origin, account.id).status();
+    state = await billing(Astro.url, import.meta.env.DEV, account.id).status();
   } catch {
     // A falha de consulta não deve liberar o Pro nem iniciar outra cobrança.
   }
@@ -41,7 +43,7 @@ if (sandbox && account) {
 const money = (amount: number) => (amount / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const savings = proPlans.monthly.price * 12 - proPlans.annual.price;
 const active = state?.active;
-const unavailable = sandbox && !state;
+const unavailable = billingEnabled && !state;
 const partnerships = !!process.env.STREAMER_BENEFITS_DATABASE_URL;
 const grant = account ? await (async () => {
   await syncAgencyIdentity(account.id, account.emailVerified ? account.email : undefined);
@@ -52,7 +54,8 @@ const periodEnd = state?.plans.find(item => item.plan === active)?.active?.curre
 const periodDate = periodEnd && Number.isFinite(Date.parse(periodEnd))
   ? new Date(periodEnd).toLocaleDateString('pt-BR', { timeZone: periodEnd.length === 10 ? 'UTC' : 'America/Sao_Paulo' })
   : null;
-const offers = active ? [active] : grant ? [] : (['monthly', 'annual'] as const);
+const managedPlan = state?.plans.find(item => item.manageable)?.plan;
+const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : (['monthly', 'annual'] as const);
 ---
 
 <SiteLayout title={tabs[tab] + " · Minha conta · Streamer Space"} description="Gerencie seu perfil, a segurança e o plano da sua conta Streamer Space." signedIn={!!account} accountName={name} accountPhoto={account?.photo} accountEmail={account?.email}>
@@ -63,7 +66,7 @@ const offers = active ? [active] : grant ? [] : (['monthly', 'annual'] as const)
     {import.meta.env.DEV && account && !process.env.STREAMER_ACCOUNTS_DATABASE_URL &&
       <p role="status">Login concluído. Para carregar o perfil, configure STREAMER_ACCOUNTS_DATABASE_URL em .env.local e reinicie o servidor.</p>}
     {loginError && <p role="alert">Não foi possível concluir o acesso à conta. Tente novamente.</p>}
-    {sandbox && tab === 'faturamento' && !account && <p>Entre na sua conta para testar a assinatura sem cobrança real.</p>}
+    {canSubscribe && tab === 'faturamento' && !account && <p>{sandbox ? 'Entre na sua conta para testar a assinatura sem cobrança real.' : 'Entre na sua conta para assinar o Pro.'}</p>}
     {account ? (
       <div class="account-layout">
         <aside class="account-sidebar">
@@ -112,7 +115,7 @@ const offers = active ? [active] : grant ? [] : (['monthly', 'annual'] as const)
                 {grant ? <>
                   <h3 id="benefit-title">Pro · {grant.name}</h3>
                   <p>{grant.until ? 'Válido até ' + new Date(grant.until).toLocaleDateString('pt-BR') : 'Benefício vitalício'} · Sem cobrança ou renovação</p>
-                  {active && <p>A assinatura de teste permanece separada deste benefício.</p>}
+                  {active && <p>A assinatura permanece separada deste benefício.</p>}
                 </> : <p role="alert">Não foi possível consultar os benefícios.</p>}
                 {grant && Astro.url.searchParams.get('beneficio')==='ok' && <p role="status">Benefício ativado.</p>}
               </div>}
@@ -128,21 +131,24 @@ const offers = active ? [active] : grant ? [] : (['monthly', 'annual'] as const)
 
               {(!grant || active) && <div class="plan-title">
                 <h3 id={active || unavailable ? 'plan-title' : undefined}>{active ? 'Plano atual' : unavailable ? 'Assinatura' : 'Planos Pro'}</h3>
-                {sandbox && <a href={home + 'conta/faturamento/'}>Atualizar situação</a>}
+                {billingEnabled && <a href={home + 'conta/faturamento/'}>Atualizar situação</a>}
               </div>}
 
-              {sandbox && Astro.url.searchParams.get('erro') === 'checkout' && <p role="alert">Não foi possível abrir o checkout. Tente novamente.</p>}
-              {sandbox && !state && <p role="alert">Não foi possível confirmar a assinatura de teste. Atualize a situação em instantes.</p>}
+              {billingEnabled && Astro.url.searchParams.get('erro') === 'checkout' && <p role="alert">Não foi possível abrir o checkout. Tente novamente.</p>}
+              {unavailable && <p role="alert">Não foi possível confirmar a assinatura. Atualize a situação em instantes.</p>}
+              {state?.blocked && !active && <p role="status">Já existe uma assinatura em aberto. Confira a situação na Stripe.</p>}
+              {state?.open && !state.open.url && <p role="status">Retome o checkout no endereço em que ele foi aberto.</p>}
               <div class="offers">
-                {sandbox && state && !active && result === 'cancelada' &&
-                  <p class="cancel-notice" role="status">Assinatura de teste cancelada. Não haverá novas renovações.</p>}
-                {sandbox && Astro.url.searchParams.get('erro') === 'cancelamento' &&
+                {billingEnabled && state && result === 'cancelada' &&
+                  <p class="cancel-notice" role="status">{sandbox ? 'Assinatura de teste cancelada.' : 'A renovação da assinatura foi cancelada.'}</p>}
+                {billingEnabled && Astro.url.searchParams.get('erro') === 'cancelamento' &&
                   <p class="cancel-notice" role="alert">Não foi possível confirmar o cancelamento. Atualize a situação antes de tentar novamente.</p>}
                 {!unavailable && offers.map(plan => {
                   const annual = plan === 'annual';
                   const offer = proPlans[plan];
                   const item = state?.plans.find(item => item.plan === plan);
-                  const pending = item?.url;
+                  const subscription = sandbox ? item?.active : item?.manageable;
+                  const pending = state?.open?.plan === plan;
                   return (
                     <div class:list={['offer', { annual, subscribed: !!active }]}>
                       <div class="offer-heading">
@@ -151,36 +157,35 @@ const offers = active ? [active] : grant ? [] : (['monthly', 'annual'] as const)
                           : annual && <span>Economize {money(savings)}/ano</span>}
                       </div>
                       <div class="price"><strong>{money(annual && !active ? offer.price / 12 : offer.price)}</strong> / {active && annual ? 'ano' : 'mês'}</div>
-                      <p>{active && annual ? 'Cobrança anual' : annual ? money(offer.price) + (sandbox ? ' à vista ou em até 12x no cartão' : ' por ano') : 'Cobrança mensal'}</p>
+                      <p>{active && annual ? 'Cobrança anual' : annual ? money(offer.price) + ' por ano' : 'Cobrança mensal'}</p>
                       {active && periodDate && <p>Fim do período atual em <time datetime={periodEnd}>{periodDate}</time></p>}
-                      {sandbox && item?.active && (
+                      {subscription?.cancelsAtPeriodEnd && <p>Renovação cancelada.</p>}
+                      {subscription && !subscription.cancelsAtPeriodEnd && (
                         <div class="cancel-plan">
-                          <button type="button" class="account-login" aria-haspopup="dialog" aria-controls="cancel-dialog">Cancelar assinatura</button>
+                          <button type="button" class="account-login" aria-haspopup="dialog" aria-controls="cancel-dialog">{sandbox ? 'Cancelar assinatura' : 'Cancelar renovação'}</button>
                           <dialog id="cancel-dialog" aria-labelledby="cancel-title" aria-describedby="cancel-description">
                             <h2 id="cancel-title">Cancelar o {offer.name}?</h2>
-                            <p id="cancel-description">Sua conta voltará ao plano Grátis imediatamente e não haverá renovação.</p>
+                            <p id="cancel-description">{sandbox ? 'Sua conta voltará ao plano Grátis imediatamente.' : 'Seu acesso Pro continua até o fim do período pago.'}</p>
                             <form action={home + 'api/account/cancel-subscription'} method="post">
                               <input type="hidden" name="plan" value={plan} />
-                              <input type="hidden" name="subscription" value={item.active.id} />
+                              <input type="hidden" name="subscription" value={subscription.id} />
                               <button class="account-login" type="button" autofocus>Manter assinatura</button>
                               <button class="account-login" type="submit" name="confirm" value="yes">Confirmar cancelamento</button>
                             </form>
                           </dialog>
                         </div>
                       )}
-                      {!active && sandbox && state && (
+                      {canSubscribe && !active && state && !state.blocked && (!state.open || state.open.url) && (
                         <form action={home + 'api/account/subscribe'} method="post" data-subscribe>
                           <input type="hidden" name="plan" value={plan} />
                           <button class={annual ? 'account-signup' : 'account-login'} type="submit">
-                            {pending ? 'Retomar checkout' : 'Testar ' + offer.name} <span aria-hidden="true">→</span>
+                            {pending ? 'Retomar checkout' : state.open ? 'Trocar para ' + offer.name : (sandbox ? 'Testar ' : 'Assinar ') + offer.name} <span aria-hidden="true">→</span>
                           </button>
                           <p role="status"></p>
-                          {state.plans.some(item => item.url) && (
-                            <small class:list={{ 'status-placeholder': !pending }}>Pagamento pendente</small>
-                          )}
+                          {pending && <small>Pagamento pendente</small>}
                         </form>
                       )}
-                      {!sandbox && <small>Em breve</small>}
+                      {!canSubscribe && !subscription && <small>Em breve</small>}
                     </div>
                   );
                 })}
@@ -374,14 +379,12 @@ const offers = active ? [active] : grant ? [] : (['monthly', 'annual'] as const)
   :global(body:has(#cancel-dialog[open])) { overflow: hidden; }
   @media (max-width: 520px) { #cancel-dialog form { flex-direction: column; } }
   .offer small { margin-top: .65rem; display: block; color: var(--accent-hover); }
-  .status-placeholder { visibility: hidden; }
   .benefits { margin: 0; padding: 0; list-style: none; gap: .5rem 1rem; color: var(--muted); }
   .benefits li::before { content: '✓'; color: var(--green); margin-right: .45rem; }
   @container (min-width: 621px) and (max-width: 790px) {
     .offer-heading { min-height: 4rem; align-content: start; }
   }
   @container (max-width: 620px) {
-    .offer .status-placeholder { display: none; }
     .offers { grid-template-columns: minmax(0,1fr); }
     .current-plan p { width: 100%; padding: 0; border: 0; }
     .current-plan a { margin: 0; }
