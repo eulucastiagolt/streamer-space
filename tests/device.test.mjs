@@ -15,7 +15,7 @@ test('mesmo JWT acompanha ativação e cancelamento e isola o sandbox', async t 
   const auth = request(await issueDesktopToken(id, signingKey(env)));
   const url = new URL('http://localhost:4321/api/v1/account/me');
   const refresh = async () => accountPlan((await streamerIdentity(auth, env, true)).id, null, url, true);
-  const config = { ABACATE_PAY_API_KEY: 'abc_dev_mock', ABACATE_MONTHLY_ID: 'prod_m', ABACATE_ANNUAL_ID: 'prod_a' };
+  const config = { STREAMER_BILLING_SANDBOX: 'true', ABACATE_PAY_API_KEY: 'abc_dev_mock', ABACATE_MONTHLY_ID: 'prod_m', ABACATE_ANNUAL_ID: 'prod_a' };
   for (const [key, value] of Object.entries(config)) {
     const old = process.env[key];
     t.after(() => { if (old === undefined) delete process.env[key]; else process.env[key] = old; });

@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { proPlans, type ProPlan } from './pro-plans.ts';
 
-export function localBilling(url: URL, dev: boolean) {
-  return dev && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+export function localBilling(url: URL, dev: boolean, env = process.env) {
+  return dev && env.STREAMER_BILLING_SANDBOX === 'true' &&
+    ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
 }
 
 export type Checkout = {
@@ -18,7 +19,7 @@ const annualCard = { maxInstallments: 12, passFeesToCustomer: false };
 
 export function billing(origin: string, account: string, env = process.env) {
   const key = env.ABACATE_PAY_API_KEY;
-  if (!key?.startsWith('abc_dev_') || !localBilling(new URL(origin), true)) throw Error('Sandbox indisponível');
+  if (!key?.startsWith('abc_dev_') || !localBilling(new URL(origin), true, env)) throw Error('Sandbox indisponível');
   const products = { monthly: env.ABACATE_MONTHLY_ID, annual: env.ABACATE_ANNUAL_ID };
   const back = origin + '/conta/faturamento/';
   const reference = (plan: ProPlan) => billingReference(account, plan);

@@ -3,12 +3,16 @@ import { test } from 'node:test';
 import { billing, localBilling } from '../src/lib/test-billing.ts';
 
 const origin = 'http://localhost:4321';
-const env = { ABACATE_PAY_API_KEY: 'abc_dev_fake', ABACATE_MONTHLY_ID: 'prod_m', ABACATE_ANNUAL_ID: 'prod_a' };
+const env = { STREAMER_BILLING_SANDBOX: 'true', ABACATE_PAY_API_KEY: 'abc_dev_fake', ABACATE_MONTHLY_ID: 'prod_m', ABACATE_ANNUAL_ID: 'prod_a' };
 const json = data => Response.json({ data });
 
-test('bloqueia produção, acesso remoto e chaves reais', () => {
-  assert.equal(localBilling(new URL(origin), false), false);
-  assert.equal(localBilling(new URL('https://localhost.example'), true), false);
+test('requer ativação explícita e bloqueia produção, acesso remoto e chaves reais', () => {
+  const disabled = { ...env, STREAMER_BILLING_SANDBOX: undefined };
+  assert.equal(localBilling(new URL(origin), true, env), true);
+  assert.equal(localBilling(new URL(origin), true, disabled), false);
+  assert.equal(localBilling(new URL(origin), false, env), false);
+  assert.equal(localBilling(new URL('https://localhost.example'), true, env), false);
+  assert.throws(() => billing(origin, 'user', disabled));
   assert.throws(() => billing(origin, 'user', { ...env, ABACATE_PAY_API_KEY: 'abc_prod_fake' }));
   assert.throws(() => billing('https://example.org', 'user', env));
 });

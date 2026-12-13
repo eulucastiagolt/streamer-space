@@ -1,12 +1,10 @@
 ---
 import { routes } from '../lib/site-locales';
+import { proPlans } from '../lib/pro-plans';
 import Icon from './Icon.astro';
 
 const compareUrl = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/planos/comparar/`;
 const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
-import { proPlans } from '../lib/pro-plans';
-import { localBilling } from '../lib/test-billing';
-const sandbox = localBilling(Astro.url, import.meta.env.DEV);
 const monthly = proPlans.monthly.price;
 const annually = proPlans.annual.price;
 const formatPrice = (cents: number) => currency.format(cents / 100);
@@ -29,7 +27,7 @@ const plans = [
     icon: 'gift',
     price: formatPrice(annually / 12),
     description: 'Economize em um ano de lives com todos os recursos Pro.',
-    note: sandbox ? `${formatPrice(annually)} à vista ou em até 12x no cartão` : `Pagando no anual, o total é ${formatPrice(annually)}`,
+    note: `Total anual previsto de ${formatPrice(annually)}`,
     features: proFeatures,
   },
   {
@@ -54,7 +52,7 @@ const questions = [
     <div class="section-intro pricing-intro">
       <p class="eyebrow">Prévia dos planos</p>
       <h2 id="pricing-title">Planos para a sua live</h2>
-      <p>Comece com o Grátis e passe para o Pro quando quiser mais telas, automações e interações com o público.</p>
+      <p>Comece com o Grátis. Os planos Pro terão mais telas, automações e interações com o público.</p>
     </div>
 
     <div class="pricing-grid">
@@ -72,13 +70,7 @@ const questions = [
             {id === 'free' ? (
               <a class="primary-button" href={routes.download}><Icon name="download" size={17} /> Comece grátis</a>
             ) : (
-              sandbox ? (
-                <form action="/api/account/subscribe" method="post" data-subscribe>
-                  <input type="hidden" name="plan" value={id} />
-                  <button class="primary-button" type="submit">Testar {name}</button>
-                  <p class="plan-note" role="status"></p>
-                </form>
-              ) : <button class="primary-button" type="button" disabled aria-label={`${name} em breve`}>Em breve</button>
+              <button class="primary-button" type="button" disabled aria-label={`${name} em breve`}>Em breve</button>
             )}
           </div>
           <ul class="plan-features" role="list">
@@ -88,7 +80,7 @@ const questions = [
       ))}
     </div>
 
-    <p class="pricing-notice">{sandbox ? 'Modo de teste da AbacatePay. Entre na sua conta e use apenas dados fictícios no checkout. Nenhuma cobrança real será feita.' : 'Preços e limites em avaliação. As assinaturas ainda não estão disponíveis.'}</p>
+    <p class="pricing-notice">Preços e limites dos planos Pro em avaliação.</p>
 
     <a class="comparison-link text-button" href={compareUrl}>Comparar Grátis e Pro <Icon name="chevron" size={18} /></a>
 
@@ -106,9 +98,6 @@ const questions = [
   </div>
 </section>
 
-<script>
-  import '../lib/subscribe-form';
-</script>
 <style>
   .pricing {
     padding-block: clamp(3rem, 6.5vw, 6rem);
