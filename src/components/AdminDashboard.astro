@@ -3,7 +3,7 @@ import AdminAccess from './AdminAccess.astro';
 import AdminShell from './AdminShell.astro';
 import { adminBilling } from '../lib/admin-billing';
 import { neon } from '@neondatabase/serverless';
-import { accountId } from '../lib/streamer-account';
+import { accountId, webAccountIssuer } from '../lib/streamer-account';
 import { localBilling } from '../lib/test-billing';
 import SiteLayout from '../layouts/SiteLayout.astro';
 import Icon from './Icon.astro';
@@ -24,7 +24,7 @@ const { user, allowed, data } = dashboard;
 const { benefits, partners, passes, grants, audit, accounts: profiles } = data ?? {benefits:[],partners:[],passes:[],grants:[],audit:[],accounts:[]};
 const p = partners.find(row=>row.id===partnerId);
 async function registeredAccounts() {
-  const issuer = process.env.STREAMER_AUTH_ISSUER?.trim();
+  const issuer = webAccountIssuer();
   const connection = process.env.STREAMER_ACCOUNTS_DATABASE_URL;
   if (!issuer || !connection) throw Error('Neon Auth indisponível');
   const sql = neon(connection);
