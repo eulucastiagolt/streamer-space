@@ -35,8 +35,9 @@ async function registeredAccounts() {
     return { id, display_name: String(names.get(id) || user.name || 'Sem nome') };
   }).sort((a,b) => a.display_name.localeCompare(b.display_name,'pt-BR'));
 }
-const financial = ['resumo','contas','pagamentos','assinaturas','atrasos','renovacoes'].includes(section);
-const registered = data && (financial || (formPage && section==='beneficiarios')) ? await registeredAccounts().catch(() => null) : null;
+const financial = ['pagamentos','assinaturas','atrasos','renovacoes'].includes(section);
+const usesAccountDirectory = financial || section === 'contas' || (formPage && section === 'beneficiarios');
+const registered = data && usesAccountDirectory ? await registeredAccounts().catch(() => null) : null;
 const accounts = registered ?? profiles;
 const invite = data && section==='convites' && !formPage ? await Astro.session?.get('partnerInvite') as { owner:string; secret:string } | undefined : undefined;
 if (invite) Astro.session?.delete('partnerInvite');
@@ -54,9 +55,9 @@ function billingDate(value?: string | null) {
 }
 const action = Astro.url.searchParams.get('acao');
 
-const billingEnabled = billingAvailable(Astro.url, import.meta.env.DEV);
+const billingEnabled = financial && billingAvailable(Astro.url, import.meta.env.DEV);
 const billingEnvironment = import.meta.env.DEV ? "Ambiente de teste" : "Produção";
-const report = financial && billingEnabled && user && data ? await adminBilling(user,Astro.url,import.meta.env.DEV,accounts).catch(()=>null) : null;
+const report = billingEnabled && user && data ? await adminBilling(user,Astro.url,import.meta.env.DEV,accounts).catch(()=>null) : null;
 const records=report ?? [];
 const subscriptions=records.filter(r=>r.kind==='Assinatura');
 const active=subscriptions.filter(r=>r.state==='Ativa');
@@ -65,11 +66,6 @@ const charges=records.filter(r=>r.kind==='Checkout');
 const live=grants.filter(g=>g.status==='Ativo');
 const money=(n:number)=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(n/100);
 const renewal=active.filter(r=>r.label==='Próxima cobrança' && Date.parse(r.date)>=Date.now() && Date.parse(r.date)<=Date.now()+7*86400000);
-const stats = [
- ['Assinaturas ativas',report?active.length:'—','Assinaturas'],
- ['Em atraso',report?overdue.length:'—','Atrasos'],
- ['Licenças em uso',live.length,'Beneficiários'],
-];
 const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',overdue],['Renovações',renewal]] as const;
 ---
 <SiteLayout title={(data ? 'Administração' : allowed ? 'Painel indisponível' : 'Acesso restrito') + ' · Streamer Space'} description="Gestão de assinantes e parcerias" signedIn={!!user} accountName={user?.name} accountPhoto={user?.photo} accountEmail={user?.email}>
@@ -144,8 +140,8 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
           </form>}</>}
       </>}
     </section> : <>
-    {financial && <p role={report?'status':'alert'}>{report?'Stripe · '+billingEnvironment+' · Atualizado às '+new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'}):billingEnabled?'Consulta financeira indisponível. Confira a Stripe.':'A consulta financeira da Stripe está desativada.'} <a href={adminPath(section)}>Atualizar</a></p>}
-    {financial && !registered && <p role="alert">Neon Auth indisponível. Exibindo perfis locais sem confirmar o cadastro.</p>}
+    {financial && <p role={report?'status':'alert'}>{report?'Stripe · '+billingEnvironment+' · Atualizado às '+new Date().toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo'}):billingEnabled?'Consulta financeira indisponível. Confira a Stripe.':'A consulta financeira da Stripe está desativada.'} <a href={adminPath(section) + Astro.url.search}>Atualizar</a></p>}
+    {usesAccountDirectory && !registered && <p role="alert">Neon Auth indisponível. Exibindo perfis locais sem confirmar o cadastro.</p>}
     {action==='erro' && <p role="alert">Não foi possível concluir. Confira os dados, nomes e códigos duplicados.</p>}
     {action==='ok' && <p role="status">Alteração salva.</p>}
     {link && <section><h2>Convite de uso único</h2><label>Copie o link agora. Ele só aparece uma vez.
@@ -159,11 +155,12 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
       <button class="account-login" id="clear">Limpar filtros</button>
     </div>
     {section==="resumo" && <div id="Resumo" data-view>
-      <div class="stats">{stats.map(([label,value,target])=><a href={adminPath(adminSectionForTitle(String(target)))}>{label}<strong>{value}</strong></a>)}</div>
+      <div class="stats"><a href={adminPath('beneficiarios')}>Licenças em uso<strong>{live.length}</strong></a></div>
       <section><h2>Próximas ações</h2>
-        <a class="row" href={adminPath("atrasos")}>Verificar atrasos <b>{report?overdue.length:'—'} →</b></a>
-        <a class="row" href={adminPath('renovacoes')}>Renovações nos próximos 7 dias <b>{report?renewal.length:'—'} →</b></a>
-        <a class="row" href={adminPath("pagamentos", { filter: "Pendente" })}>Checkouts pendentes <b>{report?charges.filter(r=>r.state==='Pendente').length:'—'} →</b></a>
+        <a class="row" href={adminPath('assinaturas')}>Ver assinaturas <b>→</b></a>
+        <a class="row" href={adminPath('atrasos')}>Verificar atrasos <b>→</b></a>
+        <a class="row" href={adminPath('renovacoes')}>Renovações nos próximos 7 dias <b>→</b></a>
+        <a class="row" href={adminPath('pagamentos', { filter: 'Pendente' })}>Checkouts pendentes <b>→</b></a>
         <a class="row" href={adminPath("parceiros")}>Vagas disponíveis em parcerias <b>{partners.reduce((n,p)=>n+p.capacity-p.used,0)} →</b></a>
       </section>
       <section><h2>Últimas alterações</h2>
@@ -173,20 +170,18 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
     </div>}
     {viewTitle==="Contas" && <section id="Contas"><h2 id="accounts-title">{registered ? 'Contas cadastradas' : 'Perfis locais'}</h2>
       <table aria-labelledby="accounts-title">
-        <thead><tr><th scope="col">Conta</th><th scope="col">Situação</th><th scope="col">Ações</th></tr></thead>
+        <thead><tr><th scope="col">Conta</th><th scope="col">Benefício</th><th scope="col">Ações</th></tr></thead>
         <tbody>
       {accounts.map(a=>{
-        const plans=active.filter(r=>r.account===a.id);
         const grant=live.find(g=>g.account_id===a.id);
-        const state=plans.length?'Assinante':grant?'Beneficiário':report?'Sem Pro':'Sem consulta';
+        const state=grant?'Ativo':'Sem benefício ativo';
         const name = a.display_name?.trim() || 'Sem nome';
-        const detail = [...plans.map(p=>p.plan), grant?.name].filter(Boolean).join(' · ');
-        return <tr class="row" data-key={a.id} data-state={state} data-group={grant?.name || plans[0]?.plan}>
+        return <tr class="row" data-key={a.id} data-state={state} data-group={grant?.name}>
           <th scope="row"><div class="identity">
             <span aria-hidden="true">{name.split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]).join('').toUpperCase()}</span>
             <div>{name}<code>{a.id.slice(0,12)}</code></div>
           </div></th>
-          <td><span class="status-chip">{state}</span>{detail && <p>{detail}</p>}</td>
+          <td><span class="status-chip">{state}</span>{grant && <p>{grant.name}</p>}</td>
           <td><div class="account-actions-list">
             <a href={adminPath("assinaturas", { query: a.id })}><Icon name="layers" size={16}/>Assinaturas</a>
             <a href={adminPath("pagamentos", { query: a.id })}><Icon name="receipt" size={16}/>Pagamentos</a>
@@ -385,7 +380,7 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
   .stats a, a.row { width:100%; }
   .stats a:hover { border-color:var(--accent); }
   .stats a:first-child { background:radial-gradient(ellipse at top right,#35274e,transparent 85%),var(--surface); }
-  .stats a:nth-child(2) strong, [data-state="Em atraso"] .badge { color:#ff919e; }
+  [data-state="Em atraso"] .badge { color:#ff919e; }
   .filters { display:flex; flex-wrap:wrap; gap:.75rem; align-items:end; }
   .filters label { flex:1 1 10rem; min-width:0; }
   .filters label:first-child { flex-grow:2; }
