@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { issueDesktopToken } from '../src/lib/desktop-jwt.ts';
 
 test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 65000 }, async t => {
   const entries = new Map();
@@ -66,6 +67,10 @@ test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 65000 }, 
   const jwk = { ...await exportJWK(loginKey.publicKey), kid: 'login-key', alg: 'RS256' };
   const anaSubject = randomUUID();
   const biaSubject = randomUUID();
+  const anaId = createHash('sha256').update(JSON.stringify([issuer, anaSubject])).digest('hex');
+  const desktopKey = randomBytes(32);
+  process.env.STREAMER_DEVICE_JWT_SECRET = desktopKey.toString('hex');
+  const anaDesktop = await issueDesktopToken(anaId, desktopKey);
   const jwt = (sub, audience = 'streamer-api', expiry = '5m') => new SignJWT({})
     .setProtectedHeader({ alg: 'RS256', kid: 'login-key' })
     .setIssuer(issuer).setSubject(sub).setAudience(audience).setExpirationTime(expiry).sign(loginKey.privateKey);
@@ -217,6 +222,7 @@ test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 65000 }, 
   ]);
   assert.ok(starts.every(result => [200, 202].includes(result.status)));
   assert.equal((await call(ana)).data.sources[0].status, 'active');
+  assert.deepEqual(await call(anaDesktop), await call(ana));
   assert.equal(subscriptions.get(123).size, 6);
   assert.deepEqual(creates, [123]);
 
@@ -258,7 +264,7 @@ test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 65000 }, 
   assert.equal((await relay(wrongAudience, 'alpha')).status, 401);
   assert.equal((await relay(ana)).status, 400);
   assert.equal((await relay(ana, 'missing')).status, 404);
-  assert.equal((await relay(ana, 'beta')).status, 403);
+  assert.equal((await relay(anaDesktop, 'beta')).status, 403);
 
   async function openRelay(token, channel, watched, event) {
     const pending = relay(token, channel);
@@ -266,7 +272,7 @@ test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 65000 }, 
     assert.equal((await send(webhook(watched, event))).status, 204);
     return pending;
   }
-  const initial = await openRelay(ana, 'alpha', 123, 10);
+  const initial = await openRelay(anaDesktop, 'alpha', 123, 10);
   assert.equal(initial.status, 200);
   assert.equal(initial.data.live, true);
   assert.equal(initial.data.viewerCount, 42);
@@ -349,8 +355,8 @@ test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 65000 }, 
   const credentials = await web('/api/v1/account/me', { headers: { Authorization: 'Bearer ' + ana } });
   assert.equal(credentials.status, 200);
   const profile = await credentials.json();
-  assert.equal(profile.account.id, createHash('sha256').update(JSON.stringify([issuer, anaSubject])).digest('hex'));
-  assert.deepEqual(profile, { account: { id: profile.account.id, expiresAt: profile.account.expiresAt, partnership: null } });
+  assert.equal(profile.account.id, anaId);
+  assert.deepEqual(profile, { account: { id: anaId, expiresAt: profile.account.expiresAt, plan: 'free', partnership: null } });
   assert.ok(Number.isSafeInteger(profile.account.expiresAt) && profile.account.expiresAt > Date.now());
   assert.equal((await web('/api/v1/account/me')).status, 401);
   assert.equal((await web('/api/v1/account/me', { headers: { Authorization: 'Bearer e30.e30.e30' } })).status, 401);

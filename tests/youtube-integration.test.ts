@@ -3,6 +3,9 @@ import { randomBytes } from 'node:crypto';
 import { test } from 'node:test';
 import { neon } from '@neondatabase/serverless';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import youtubeEdge from '../netlify/edge-functions/youtube-stream.ts';
+import { issueDesktopToken } from '../src/lib/desktop-jwt.ts';
+import { accountId } from '../src/lib/streamer-account.ts';
 import { GET as getConfig } from '../src/pages/api/v1/integrations/multichat/config';
 import { youtubeIntegration } from '../src/lib/youtube-integration';
 import { reserveYoutubeRequest } from '../src/lib/youtube-limits';
@@ -30,6 +33,9 @@ test('public config, authenticated YouTube streaming and shared limits', async (
   const { publicKey, privateKey } = await generateKeyPair('RS256');
   const jwk = { ...await exportJWK(publicKey), kid: 'test' };
   const subject = randomBytes(12).toString('hex');
+  const desktopKey = randomBytes(32);
+  process.env.STREAMER_DEVICE_JWT_SECRET = desktopKey.toString('hex');
+  const desktopToken = await issueDesktopToken(accountId(issuer, subject), desktopKey);
   const sign = (expiration: string | number) => new SignJWT({})
     .setProtectedHeader({ alg: 'RS256', kid: 'test' }).setIssuer(issuer).setAudience(audience)
     .setSubject(subject).setExpirationTime(expiration).sign(privateKey);
@@ -143,7 +149,19 @@ test('public config, authenticated YouTube streaming and shared limits', async (
     await assert.rejects(reader.read());
     await second.body!.cancel();
     assert.equal(upstreamAborted, 2);
-    const resumed = await api('stream', start + '&pageToken=' + encodeURIComponent(batch.nextPageToken), token);
+    const runtime = globalThis as typeof globalThis & { Netlify?: { env: { get(name: string): string | undefined } } };
+    const originalNetlify = runtime.Netlify;
+    runtime.Netlify = { env: { get: name => process.env[name] } };
+    let resumed;
+    try {
+      resumed = await youtubeEdge(new Request(
+        'https://streamerspace.com.br/api/v1/integrations/youtube/liveChat/messages/stream?' +
+          start + '&pageToken=' + encodeURIComponent(batch.nextPageToken),
+        { headers: { Authorization: 'Bearer ' + desktopToken } },
+      ));
+    } finally {
+      runtime.Netlify = originalNetlify;
+    }
     assert.equal(resumed.status, 200);
     assert.deepEqual(await resumed.json(), [batch]);
 
