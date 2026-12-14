@@ -1,6 +1,10 @@
 ---
 interface Props { home: string }
+import { desktopUserCode } from '../lib/device-user-code';
 const { home } = Astro.props;
+const desktop = Astro.url.pathname.replace(/\/$/, '') === '/conta/desktop';
+const codes = desktop ? Astro.url.searchParams.getAll('user_code') : [];
+const userCode = codes.length === 1 && desktopUserCode(codes[0]);
 ---
 <dialog id="login-dialog" aria-labelledby="login-heading">
   <div class="login-body">
@@ -13,7 +17,8 @@ const { home } = Astro.props;
       <p>Use sua conta do Google para entrar ou criar seu perfil.</p>
       <form method="post" action={home + 'api/auth/login'}>
         {Astro.url.pathname.startsWith(home + 'conta/') && <input type="hidden" name="section" value={Astro.url.pathname.slice(home.length).split('/')[1]} />}
-        {import.meta.env.DEV && Astro.url.pathname.startsWith('/conta/desktop/') && <input type="hidden" name="desktop" value="yes" />}
+        {desktop && <input type="hidden" name="desktop" value="yes" />}
+        {userCode && <input type="hidden" name="user_code" value={userCode} />}
         {Astro.url.pathname.startsWith('/agencia/') && <input type="hidden" name="agency" value="yes" />}
         <button class="google">
           <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">

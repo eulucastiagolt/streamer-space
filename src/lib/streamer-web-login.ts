@@ -1,4 +1,5 @@
 import './local-env';
+import { desktopUserCode } from './device-user-code';
 import { desktopOrigin } from './desktop-origin';
 import type { APIContext, APIRoute } from 'astro';
 import { accountId, webAccountIssuer } from './streamer-account';
@@ -9,7 +10,7 @@ const pending = 'neon-google-challenge';
 const verifierName = 'neon_auth_session_verifier';
 const cookieName = '__Secure-neon-auth.session_token';
 type WebLogin = { cookie: string; origin: string; base: string; issuer: string; authenticatedAt?: number; expiresAt?: number };
-type LoginChallenge = WebLogin & { admin?: boolean; section?: 'perfil' | 'seguranca' | 'faturamento'; desktop?: boolean; agency?: boolean; invite?: string; until: number };
+type LoginChallenge = WebLogin & { admin?: boolean; section?: 'perfil' | 'seguranca' | 'faturamento'; desktop?: boolean; userCode?: string; agency?: boolean; invite?: string; until: number };
 
 function originOf({ site, url }: APIContext) {
   return import.meta.env.DEV ? url.origin : site?.origin;
@@ -67,6 +68,14 @@ function sessionCookie(response: Response) {
   return response.headers.getSetCookie().find(value => value.startsWith(cookieName + '='))?.split(';')[0];
 }
 
+function desktopReturn(code?: string) {
+  return '/conta/desktop/' + (code ? '?user_code=' + encodeURIComponent(code) : '');
+}
+
+function loginFailure(destination: string, reason: string) {
+  return go('', destination + (destination.includes('?') ? '&' : '?') + 'erro=' + reason);
+}
+
 export const login: APIRoute = async context => {
   if (!sameWebOrigin(context)) return new Response(null, { status: 403, headers: { 'Cache-Control': 'no-store' } });
   const { session } = context;
@@ -79,25 +88,26 @@ export const login: APIRoute = async context => {
     const section = requested === 'seguranca' || requested === 'faturamento' ? requested : 'perfil';
     const agency = form?.get('agency') === 'yes';
     const desktop = desktopOrigin(context.url) && !agency && form?.get('desktop') === 'yes';
-    if (desktop) destination = '/conta/desktop/';
+    const userCode = desktop ? desktopUserCode(form?.get('user_code')) : undefined;
+    if (desktop) destination = desktopReturn(userCode);
     const token = String(form?.get('invite') ?? '');
     const invite = agency && /^[a-f0-9]{64}$/.test(token) ? token : undefined;
     const { base, issuer } = config();
     const response = await neon(origin, 'sign-in/social', {
       provider: 'google', callbackURL: origin + '/api/auth/callback',
-      errorCallbackURL: origin + destination + '?erro=login',
+      errorCallbackURL: origin + (desktop ? desktopReturn() : destination) + '?erro=login',
     });
     if (!response.ok) {
       if (import.meta.env.DEV) console.warn('[Neon Auth] sign-in/social HTTP', response.status, origin);
       if (import.meta.env.DEV && response.status === 404) {
         const failure = await response.json().catch(() => null);
-        if (failure?.cause?.error === 'endpoint not found') return go('', destination + '?erro=neon-endpoint');
+        if (failure?.cause?.error === 'endpoint not found') return loginFailure(destination, 'neon-endpoint');
       }
-      return go('', destination + '?erro=indisponivel');
+      return loginFailure(destination, 'indisponivel');
     }
     const target = new URL((await response.json()).url);
     if (target.origin !== 'https://accounts.google.com' && target.origin !== new URL(base).origin) {
-      return go('', destination + '?erro=login');
+      return loginFailure(destination, 'login');
     }
     // Neon used both spellings during its OAuth cookie migration.
     const challenge = response.headers.getSetCookie()
@@ -105,12 +115,12 @@ export const login: APIRoute = async context => {
       .find(value => /^__Secure-neon-auth\.session_chall[ea]nge=.+/.test(value));
     if (!challenge) {
       if (import.meta.env.DEV) console.warn('[Neon Auth] Resposta sem cookie de desafio OAuth.');
-      return go('', destination + '?erro=indisponivel');
+      return loginFailure(destination, 'indisponivel');
     }
-    session.set(pending, { admin: form?.get("admin") === "yes", section, desktop, agency, invite, base, issuer, origin, cookie: challenge, until: Date.now() + 600000 } satisfies LoginChallenge, { ttl: 600 });
+    session.set(pending, { admin: form?.get("admin") === "yes", section, desktop, userCode, agency, invite, base, issuer, origin, cookie: challenge, until: Date.now() + 600000 } satisfies LoginChallenge, { ttl: 600 });
     return go('', target.href);
   } catch {
-    return go('', destination + '?erro=indisponivel');
+    return loginFailure(destination, 'indisponivel');
   }
 };
 
@@ -120,8 +130,8 @@ export const callback: APIRoute = async ({ session, url }) => {
   let destination = '/conta/perfil/';
   try {
     const transaction = await session.get(pending) as LoginChallenge | undefined;
-    if (transaction?.desktop && desktopOrigin(url) && transaction.origin === url.origin) destination = '/conta/desktop/';
-    const loginError = () => go('', destination + '?erro=login');
+    if (transaction?.desktop && desktopOrigin(url) && transaction.origin === url.origin) destination = desktopReturn(transaction.userCode);
+    const loginError = () => loginFailure(destination, 'login');
     if (!verifier || verifier.length > 4096 || url.searchParams.has('error') ||
         !transaction || transaction.until <= Date.now() || transaction.origin !== url.origin || transaction.base !== config().base ||
         transaction.issuer !== config().issuer) return loginError();
@@ -138,7 +148,7 @@ export const callback: APIRoute = async ({ session, url }) => {
     if (agency) return go('', invite ? '/agencia/ativar/#' + invite : '/agencia/');
     return go('', '/conta/' + (section ?? 'perfil') + '/?sessao=iniciada');
   } catch {
-    return go('', destination + '?erro=indisponivel');
+    return loginFailure(destination, 'indisponivel');
   }
 };
 

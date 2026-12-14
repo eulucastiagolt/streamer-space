@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { validUserCode } from './device-user-code.ts';
 import { issueDesktopToken, signingKey } from './desktop-jwt.ts';
 import { deviceDb as db, deviceHash as hash, findDeviceSession } from './device-sessions.ts';
 
@@ -43,7 +44,7 @@ export async function startDevice(ip: string) {
 export async function decideDevice(ip: string, account: string, input: string, approve: boolean) {
   if (!await allowed('account:'+account, 6) || !await allowed('confirm:'+ip, 30)) return 429;
   const code = input.trim().toUpperCase();
-  if (!/^[A-F0-9]{5}-?[A-F0-9]{5}$/.test(code)) return 410;
+  if (!validUserCode(code)) return 410;
   const sql = db();
   const [row] = await sql`
     UPDATE ss_device_codes SET state=${approve ? 'approved' : 'denied'},

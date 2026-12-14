@@ -5,6 +5,7 @@ import { currentWebAccount, sameWebOrigin } from '../../../lib/streamer-web-logi
 import { getProfile } from '../../../lib/streamer-profile';
 import { syncAgencyIdentity } from '../../../lib/agencies';
 import { decideDevice } from '../../../lib/device';
+import { desktopUserCode, validUserCode, userCodePattern } from '../../../lib/device-user-code';
 import { listDeviceSessions, revokeDeviceSession } from '../../../lib/device-sessions';
 import { desktopOrigin, desktopNotFound } from '../../../lib/desktop-origin';
 
@@ -16,6 +17,8 @@ Astro.response.headers.set('Referrer-Policy', 'same-origin');
 Astro.response.headers.set('X-Robots-Tag', 'noindex');
 const session = Astro.session!;
 const post = Astro.request.method === 'POST';
+const codes = Astro.url.searchParams.getAll('user_code');
+let userCode = codes.length === 1 ? desktopUserCode(codes[0]) : '';
 let account;
 let name;
 let csrf = '';
@@ -25,6 +28,9 @@ const deviceDate = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short',
 });
 let error = Astro.url.searchParams.has('erro') ? 'Não foi possível entrar. Tente novamente.' : '';
+if (!post && codes.length && !validUserCode(userCode)) {
+  error = 'Código inválido. Confira os dois blocos de cinco caracteres no aplicativo.';
+}
 try {
   account = await currentWebAccount(session);
   if (post && !account) {
@@ -44,6 +50,7 @@ try {
     } else if (post) {
       const form = await Astro.request.formData();
       const action = form.get('decision');
+      userCode = desktopUserCode(form.get('code'));
       if (!csrf || form.get('csrf') !== csrf || !['approve', 'deny', 'revoke'].includes(String(action))) {
         Astro.response.status = 403;
         error = 'Confirmação inválida. Tente novamente.';
@@ -56,7 +63,7 @@ try {
       } else {
         const approve = action === 'approve';
         if (approve) await syncAgencyIdentity(account.id, account.emailVerified ? account.email : undefined);
-        const status = await decideDevice(Astro.clientAddress, account.id, String(form.get('code')), approve);
+        const status = await decideDevice(Astro.clientAddress, account.id, userCode, approve);
         Astro.response.status = status;
         if (status === 200) {
           session.delete(key);
@@ -92,14 +99,16 @@ try {
         !account ? <form method="post" action="/api/auth/login">
           <p>Entre ou crie sua conta com o Google para usar seu plano no computador.</p>
           <input type="hidden" name="desktop" value="yes" />
+          {userCode && <><p>Código do aplicativo <strong>{userCode}</strong></p>
+            <input type="hidden" name="user_code" value={userCode} /></>}
           <button class="account-signup">Continuar com Google</button>
         </form> : csrf && <form method="post" action="/conta/desktop/">
           <p>Você vai conectar o aplicativo à conta <strong>{name}</strong> ({account.email}).</p>
           <input type="hidden" name="csrf" value={csrf} />
           <label>Código exibido no aplicativo
-            <input name="code" autocomplete="one-time-code" required maxlength="11" placeholder="ABCDE-12345" pattern="[a-fA-F0-9]{5}-?[a-fA-F0-9]{5}" />
+            <input name="code" value={userCode} autocomplete="one-time-code" required maxlength="11" placeholder="ABCDE-12345" pattern={userCodePattern} />
           </label>
-          <p>Use apenas um código gerado no seu computador. Nunca digite um código enviado por outra pessoa.</p>
+          <p>Confirme apenas se o código acima for igual ao exibido no aplicativo do seu computador. Nunca use um código enviado por outra pessoa.</p>
           <div>
             <button class="account-signup" name="decision" value="approve">Conectar esta conta</button>
             <button class="account-login" name="decision" value="deny">Recusar</button>
