@@ -103,11 +103,11 @@ test('public config, authenticated YouTube streaming and shared limits', async (
   try {
     const config = await getConfig({} as never);
     assert.deepEqual(await config.json(), {
-      youtube: true, twitchClientId: 'twitch123', spotifyClientId: null, googleTtsFree: false,
+      youtube: true, twitchClientId: 'twitch123', spotifyClientId: null, googleTtsFree: false, googleTtsExtendedLocales: true,
     });
     process.env.STREAMER_SPACE_OFFICIAL_TWITCH_CLIENT_ID = 'wrong-id';
     assert.deepEqual(await (await getConfig({} as never)).json(), {
-      youtube: true, twitchClientId: null, spotifyClientId: null, googleTtsFree: false,
+      youtube: true, twitchClientId: null, spotifyClientId: null, googleTtsFree: false, googleTtsExtendedLocales: true,
     });
     for (const bearer of [undefined, expiredToken]) {
       const metaError = await api('videos', meta, bearer);

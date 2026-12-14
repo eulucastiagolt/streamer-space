@@ -36,22 +36,30 @@ test('Standard voices and shared quota on development Neon', {skip:process.env.T
     }
     assert.equal(options.headers['X-Goog-Api-Key'],'mock');
     if (blocked) return Response.json({error:{message:'secret',details:[{reason:'API_KEY_SERVICE_BLOCKED'}]}},{status:403});
-    if (path === '/v1/voices') return Response.json({voices:['A','B'].map(v=>({name:'pt-BR-Standard-'+v}))});
+    if (path === '/v1/voices') return Response.json({voices:['pt-BR','cmn-CN','cmn-TW','fil-PH','yue-HK']
+      .flatMap(code=>['A','B'].map(v=>({name:code+'-Standard-'+v})))});
     assert.equal(path,'/v1/text:synthesize');
     assert.equal(JSON.parse(options.body).audioConfig.audioEncoding,'MP3');
     calls++;
     return Response.json({audioContent:'SUQz'});
   });
-  const speak = (suffix='A',text='Oi') => synthesize(new Request(url,{method:'POST',
-    headers:{authorization:'Bearer '+token},body:JSON.stringify({text,voice:'pt-BR-'+suffix,languageCode:'pt-BR',rate:1})}),env);
+  const speak = (suffix='A',text='Oi',languageCode='pt-BR',prefix=languageCode) => synthesize(new Request(url,{method:'POST',
+    headers:{authorization:'Bearer '+token},body:JSON.stringify({text,voice:prefix+'-'+suffix,languageCode,rate:1})}),env);
+  for (const code of ['c-CN','cmnn-CN','cmn-cn','cmn']) assert.equal((await speak('Standard-A','Oi',code)).status,400);
+  assert.equal((await speak('Standard-A','Oi','cmn-CN','cmn-TW')).status,400);
+  assert.equal((await speak('Neural2-A','Oi','fil-PH')).status,400);
   assert.equal((await speak('WaveNet-A')).status,400);
   assert.equal((await speak('Standard-A')).status,429);
-  await sql.query("INSERT INTO "+table+"(month_start,external_ceiling,verified_until) VALUES(date_trunc('month',now() AT TIME ZONE 'America/Los_Angeles'),3799992,now()+interval '1 hour')");
+  await sql.query("INSERT INTO "+table+"(month_start,external_ceiling,verified_until) VALUES(date_trunc('month',now() AT TIME ZONE 'America/Los_Angeles'),3799984,now()+interval '1 hour')");
   assert.equal(await ttsAvailable(env),false);
   const denied = await speak('Standard-A');
   assert.equal(denied.status,502);
   assert.deepEqual(await denied.json(),{error:'API_KEY_SERVICE_BLOCKED'});
   blocked = false;
+  assert.equal((await speak('Standard-Z','Oi','yue-HK')).status,400);
+  for(const code of ['cmn-CN','cmn-TW','fil-PH','yue-HK']) {
+    assert.equal((await speak('Standard-A','Oi',code)).status,200);
+  }
   for(const voice of ['Standard-A','Standard-B']) {
     const r=await speak(voice);
     assert.equal(r.status,200);
@@ -64,5 +72,5 @@ test('Standard voices and shared quota on development Neon', {skip:process.env.T
   assert.equal(results.filter(r=>r.status===429).length,6);
   assert.equal(await ttsAvailable(env),false);
   assert.equal((await speak('Standard-B')).status,429);
-  assert.equal(calls,4);
+  assert.equal(calls,8);
 });

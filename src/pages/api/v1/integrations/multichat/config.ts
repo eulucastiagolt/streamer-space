@@ -1,3 +1,4 @@
+import '../../../../../lib/local-env';
 import type { APIRoute } from 'astro';
 import { ttsAvailable } from '../../../../../lib/google-tts';
 
@@ -10,5 +11,6 @@ export const GET: APIRoute = async () => {
     twitchClientId: /^[A-Za-z0-9]{1,80}$/.test(twitch) ? twitch : null,
     spotifyClientId: null,
     googleTtsFree: await ttsAvailable(),
+    googleTtsExtendedLocales: true,
   }, { headers: { 'Cache-Control': 'no-store' } });
 };

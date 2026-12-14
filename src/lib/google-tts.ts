@@ -60,9 +60,10 @@ export async function synthesize(request: Request, env = process.env) {
     if (!account) return fail(401);
     const body = await request.json().catch(() => null);
     const { text, voice, languageCode, rate } = body ?? {};
+    const locale = typeof voice === 'string' && /^([a-z]{2,3}-[A-Z]{2})-Standard-[A-Z]$/.exec(voice)?.[1];
     if (typeof text !== 'string' || !text.trim() || Buffer.byteLength(text) > 5000 ||
-        typeof voice !== 'string' || !/^[a-z]{2}-[A-Z]{2}-Standard-[A-Z]$/.test(voice) ||
-        languageCode !== voice.slice(0, 5) || !Number.isFinite(rate) || rate < 0.5 || rate > 2) return fail(400);
+        !locale || languageCode !== locale ||
+        !Number.isFinite(rate) || rate < 0.5 || rate > 2) return fail(400);
     const key = env.STREAMER_SPACE_OFFICIAL_YOUTUBE_API_KEY?.trim();
     if (!key) return Response.json({error:'TTS_UNCONFIGURED'}, {status:503, headers});
     if (!await quota(0, env).catch(() => false)) return fail(429);
