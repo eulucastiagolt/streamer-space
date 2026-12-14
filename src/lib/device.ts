@@ -24,7 +24,7 @@ async function allowed(bucket: string, limit: number) {
   return !!row;
 }
 
-export async function startDevice(ip: string) {
+export async function startDevice(ip: string, deviceName: string | null = null) {
   signingKey();
   if (!await allowed('start:'+ip, 20)) return reply(429);
   const sql = db();
@@ -35,10 +35,20 @@ export async function startDevice(ip: string) {
     sql`DELETE FROM ss_device_codes WHERE expires_at <= now()`,
     sql`DELETE FROM ss_device_limits WHERE resets_at <= now()`,
     sql`DELETE FROM ss_device_sessions WHERE expires_at <= now()`,
-    sql`INSERT INTO ss_device_codes(device_hash,user_hash,expires_at)
-        VALUES (${hash(deviceCode)},${hash(code)},now()+make_interval(secs => ${expiresIn}))`,
+    sql`INSERT INTO ss_device_codes(device_hash,user_hash,expires_at,device_name)
+        VALUES (${hash(deviceCode)},${hash(code)},now()+make_interval(secs => ${expiresIn}),${deviceName})`,
   ]);
   return reply(200, { deviceCode, userCode, expiresIn, interval });
+}
+
+export async function pendingDevice(account: string, input: string) {
+  if (!validUserCode(input)) return { status: 410 } as const;
+  if (!await allowed('preview:'+account, 30)) return { status: 429 } as const;
+  const sql = db();
+  const [device] = await sql`SELECT device_name FROM ss_device_codes
+    WHERE user_hash=${hash(input.toUpperCase().replace('-', ''))}
+      AND state='pending' AND expires_at>now()`;
+  return device ? { status: 200, name: device.device_name as string | null } as const : { status: 410 } as const;
 }
 
 export async function decideDevice(ip: string, account: string, input: string, approve: boolean) {
@@ -63,19 +73,20 @@ export async function pollDevice(ip: string, code: unknown) {
   const sessionId = randomUUID();
   const [row] = await sql`
     WITH locked AS (
-      SELECT device_hash,state,account_id,next_poll,expires_at FROM ss_device_codes
+      SELECT device_hash,state,account_id,next_poll,expires_at,device_name FROM ss_device_codes
       WHERE device_hash=${hash(code)} FOR UPDATE
     ), consumed AS (
       UPDATE ss_device_codes d SET
         next_poll=clock_timestamp()+make_interval(secs => ${interval}),
         state=CASE WHEN l.state='pending' THEN 'pending' ELSE 'used' END,
-        account_id=NULL
+        account_id=NULL,
+        device_name=CASE WHEN l.state='pending' THEN l.device_name ELSE NULL END
       FROM locked l WHERE d.device_hash=l.device_hash AND l.state!='used'
         AND l.expires_at>clock_timestamp() AND l.next_poll<=clock_timestamp()
-      RETURNING l.state,l.account_id
+      RETURNING l.state,l.account_id,l.device_name
     ), session AS (
-      INSERT INTO ss_device_sessions(id,account_id,refresh_hash)
-      SELECT ${sessionId},account_id,${hash(refreshToken)} FROM consumed WHERE state='approved'
+      INSERT INTO ss_device_sessions(id,account_id,refresh_hash,device_name,last_seen_at)
+      SELECT ${sessionId},account_id,${hash(refreshToken)},device_name,now() FROM consumed WHERE state='approved'
       RETURNING id
     )
     SELECT consumed.state,consumed.account_id,session.id FROM consumed LEFT JOIN session ON true`;

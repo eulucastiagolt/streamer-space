@@ -103,8 +103,8 @@ test('Postgres: cadastro, perfil preservado, limite, recusa, validade e troca co
       await sql`DELETE FROM ss_device_limits WHERE bucket=ANY(${['start:'+ip,'confirm:'+ip,'account:'+id,'poll:'+ip].map(digest)})`;
       await cleanup`DELETE FROM streamer_accounts WHERE id=${id}`;
     });
-    const start = async () => {
-      const res = await startDevice(ip);
+    const start = async name => {
+      const res = await startDevice(ip, name);
       assert.equal(res.status, 200);
       assert.match(res.headers.get('cache-control'), /no-store/);
       const data = await res.json();
@@ -126,7 +126,8 @@ test('Postgres: cadastro, perfil preservado, limite, recusa, validade e troca co
     assert.equal(await decideDevice(ip, id, denied.userCode, false), 200);
     assert.equal((await pollDevice(ip, denied.deviceCode)).status, 403);
     assert.equal((await pollDevice(ip, denied.deviceCode)).status, 410);
-    const approved = await start();
+    const computerName = 'Estação do Lúcas <OBS> & 🎙';
+    const approved = await start(computerName);
     const decisions = await Promise.all([1,2].map(() => decideDevice(ip, id, approved.userCode, true)));
     assert.deepEqual(decisions.sort(), [200,410]);
     const responses = await Promise.all([1,2].map(() => pollDevice(ip, approved.deviceCode)));
@@ -134,20 +135,23 @@ test('Postgres: cadastro, perfil preservado, limite, recusa, validade e troca co
     const { accessToken, refreshToken } = await responses.find(r => r.status === 200).json();
     assert.match(refreshToken, /^[A-Za-z0-9_-]{43}$/);
     assert.equal((await streamerIdentity(request(accessToken), process.env, true)).id, id);
-    const [saved] = await sql`SELECT id, refresh_hash, created_at, expires_at FROM ss_device_sessions WHERE account_id=${id}`;
+    const [saved] = await sql`SELECT id, refresh_hash, created_at, expires_at, device_name
+      FROM ss_device_sessions WHERE account_id=${id}`;
     assert.equal(saved.refresh_hash, digest(refreshToken));
+    assert.equal(saved.device_name, computerName);
     assert.equal((Date.parse(saved.expires_at) - Date.parse(saved.created_at)) / 86400000, 90);
-    const second = await start();
+    const second = await start(computerName);
     assert.equal(await decideDevice(ip, id, second.userCode, true), 200);
     const otherDevice = await (await pollDevice(ip, second.deviceCode)).json();
     assert.notEqual(otherDevice.refreshToken, refreshToken);
-    assert.equal((await listDeviceSessions(id)).length, 2);
+    assert.deepEqual((await listDeviceSessions(id)).map(row => row.device_name), [computerName, computerName]);
     const anotherAccount = random();
     assert.deepEqual(await listDeviceSessions(anotherAccount), []);
     assert.equal(await revokeDeviceSession(anotherAccount, saved.id), false);
     t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
     t.mock.timers.tick(16 * 60_000);
     assert.equal(await streamerIdentity(request(accessToken), process.env, true), null);
+    await cleanup`UPDATE ss_device_sessions SET last_seen_at=NULL WHERE id=${saved.id}`;
     for (const _ of [1, 2]) {
       const response = await refreshDevice(refreshToken);
       assert.equal(response.status, 200);
@@ -159,6 +163,11 @@ test('Postgres: cadastro, perfil preservado, limite, recusa, validade e troca co
       assert.ok(Math.abs(identity.expiresAt - Date.now() - 900000) < 3000);
     }
     t.mock.timers.reset();
+    const [refreshedSession] = (await listDeviceSessions(id)).filter(row => row.id === saved.id);
+    assert.equal(refreshedSession.device_name, computerName);
+    assert.ok(Date.parse(refreshedSession.last_seen_at) >= Date.parse(saved.created_at));
+    const [stillActive] = (await listDeviceSessions(id)).filter(row => row.id !== saved.id);
+    assert.equal(stillActive.device_name, computerName);
     assert.equal((await refreshDevice(accessToken)).status, 401);
     assert.equal((await refreshDevice(randomBytes(32).toString('base64url'))).status, 401);
     const expiredToken = randomBytes(32).toString('base64url');

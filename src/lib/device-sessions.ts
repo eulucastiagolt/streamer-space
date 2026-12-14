@@ -7,21 +7,37 @@ export const deviceDb = (env = process.env) => neon(env.STREAMER_ACCOUNTS_DATABA
 export async function findDeviceSession(token: unknown) {
   if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) return null;
   const sql = deviceDb();
-  const [session] = await sql`SELECT id, account_id FROM ss_device_sessions
-    WHERE refresh_hash=${deviceHash(token)} AND expires_at>now()`;
+  const [session] = await sql`
+    WITH active AS (
+      SELECT id, account_id FROM ss_device_sessions
+      WHERE refresh_hash=${deviceHash(token)} AND expires_at>now()
+    ), activity AS (
+      UPDATE ss_device_sessions SET last_seen_at=now()
+      WHERE id IN (SELECT id FROM active) AND expires_at>now()
+        AND (last_seen_at IS NULL OR last_seen_at<=now()-interval '1 minute')
+    )
+    SELECT id, account_id FROM active`;
   return session ?? null;
 }
 
 export async function activeDeviceSession(accountId: string, id: string, env: NodeJS.ProcessEnv) {
   const sql = deviceDb(env);
-  const [session] = await sql`SELECT 1 FROM ss_device_sessions
-    WHERE id=${id} AND account_id=${accountId} AND expires_at>now()`;
+  const [session] = await sql`
+    WITH active AS (
+      SELECT id FROM ss_device_sessions
+      WHERE id=${id} AND account_id=${accountId} AND expires_at>now()
+    ), activity AS (
+      UPDATE ss_device_sessions SET last_seen_at=now()
+      WHERE id IN (SELECT id FROM active) AND expires_at>now()
+        AND (last_seen_at IS NULL OR last_seen_at<=now()-interval '1 minute')
+    )
+    SELECT 1 FROM active`;
   return !!session;
 }
 
 export async function listDeviceSessions(accountId: string) {
   const sql = deviceDb();
-  return sql`SELECT id, created_at, expires_at FROM ss_device_sessions
+  return sql`SELECT id, device_name, created_at, expires_at, last_seen_at FROM ss_device_sessions
     WHERE account_id=${accountId} AND expires_at>now()
     ORDER BY created_at DESC, id`;
 }
