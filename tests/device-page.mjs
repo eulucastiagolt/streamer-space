@@ -57,8 +57,13 @@ async function web(path, fields) {
   for (const value of response.headers.getSetCookie()) cookie = value.split(';')[0];
   return response;
 }
-async function start() {
-  const response = await realFetch(origin + api + 'start', {method:'POST'});
+const jsonStart = body => realFetch(origin + api + 'start', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+});
+async function start(deviceName) {
+  const response = deviceName === undefined
+    ? await realFetch(origin + api + 'start', {method:'POST'})
+    : await jsonStart({deviceName});
   assert.equal(response.status, 200);
   const data = await response.json();
   hashes.push(deviceHash(data.deviceCode));
@@ -69,7 +74,12 @@ const poll = deviceCode => realFetch(origin + api + 'token', {
 });
 const csrf = html => html.match(/name="csrf" value="([^"]+)"/)?.[1];
 try {
-  const {userCode, deviceCode, interval} = await start();
+  assert.equal((await jsonStart({deviceName: 'A'.repeat(65)})).status, 400);
+  assert.equal((await jsonStart({deviceName: 15})).status, 400);
+  await start('Á'.repeat(64));
+  const computer = 'Estação <OBS> & 🎙';
+  const escapedComputer = 'Estação &lt;OBS&gt; &amp; 🎙';
+  const {userCode, deviceCode, interval} = await start('  Estação <OBS> & 🎙\u0000\u202E  ');
   const link = page + '?user_code=' + userCode;
   const guest = await (await web(link)).text();
   assert.equal(guest.split('name="user_code" value="' + userCode + '"').length, 3);
@@ -80,6 +90,7 @@ try {
   assert.equal(callback.headers.get('location'), link);
   const signed = await (await web(link)).text();
   assert.ok(signed.includes('name="code" value="' + userCode + '"'));
+  assert.ok(signed.includes(escapedComputer) && !signed.includes(computer));
   assert.ok(csrf(signed));
   assert.equal((await poll(deviceCode)).status, 202);
   const approve = await web(page, {csrf:csrf(signed), code:userCode, decision:'approve'});
@@ -91,25 +102,33 @@ try {
   assert.equal((await poll(deviceCode)).status, 410);
   const devices = '/conta/dispositivos/';
   const list = await (await web(devices)).text();
-  assert.ok(!list.includes('name="code"') && list.includes('Revogar acesso'));
+  assert.ok(!list.includes('name="code"') && list.includes('Desconectar'));
+  assert.ok(list.includes(escapedComputer) && !list.includes(computer));
+  assert.ok(list.includes('Última atividade') && list.includes('Streamer Space Desktop'));
   const device = list.match(/name="device" value="([^"]+)"/)?.[1];
   assert.ok(device && csrf(list));
   assert.equal((await web(devices, {device, csrf:'invalid'})).status, 403);
   assert.equal((await web(devices, {device, csrf:csrf(list)})).status, 303);
   assert.ok((await (await web(devices)).text()).includes('Nenhum dispositivo conectado'));
   const manual = await (await web(page)).text();
-  assert.ok(!manual.includes('Revogar acesso'));
-  assert.ok(csrf(manual) && manual.includes('name="code"') && !manual.includes('name="code" value="' + userCode));
-  const submit = (code, decision='approve') => web(page, {csrf:csrf(manual), code, decision});
-  assert.equal((await submit(userCode)).status, 410);
+  assert.ok(manual.includes('name="user_code"') && manual.includes('Revisar conexão'));
+  assert.equal((await web(link)).status, 410);
   const bad = await (await web(page + '?user_code=' + deviceCode)).text();
   assert.ok(!bad.includes(deviceCode) && bad.includes('role="alert"'));
-  assert.equal((await submit('invalid')).status, 410);
   const expired = await start();
   await sql`UPDATE ss_device_codes SET expires_at=now() WHERE device_hash=${deviceHash(expired.deviceCode)}`;
-  assert.equal((await submit(expired.userCode)).status, 410);
+  assert.equal((await web(page + '?user_code=' + expired.userCode)).status, 410);
+  const legacy = await start();
+  const legacyReview = await (await web(page + '?user_code=' + legacy.userCode)).text();
+  assert.ok(legacyReview.includes('Deseja conectar o Streamer Space Desktop'));
+  assert.equal((await web(page, {csrf:csrf(legacyReview), code:legacy.userCode, decision:'approve'})).status, 303);
+  assert.equal((await poll(legacy.deviceCode)).status, 200);
+  const legacyList = await (await web(devices)).text();
+  assert.match(legacyList, /<bdi\b[^>]*>Streamer Space Desktop<\/bdi>/);
+  assert.ok(!legacyList.includes(legacy.userCode));
   const refused = await start();
-  assert.equal((await submit(refused.userCode, 'deny')).status, 303);
+  const refusal = await (await web(page + '?user_code=' + refused.userCode)).text();
+  assert.equal((await web(page, {csrf:csrf(refusal), code:refused.userCode, decision:'deny'})).status, 303);
   assert.equal((await poll(refused.deviceCode)).status, 403);
   console.log('Desktop flow OK');
 } finally {

@@ -10,6 +10,7 @@ import { desktopOrigin, desktopNotFound } from '../../lib/desktop-origin';
 export const prerender = false;
 if (!desktopOrigin(Astro.url)) return desktopNotFound();
 Astro.response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+Astro.response.headers.set('Cache-Control', 'private, no-store');
 const data = await loadAccountPage(Astro, 'dispositivos');
 const { account } = data;
 const session = Astro.session!;
@@ -42,9 +43,21 @@ if (account) {
     error = 'Não foi possível atualizar os dispositivos. Tente novamente.';
   }
 }
-const date = new Intl.DateTimeFormat('pt-BR', {
+const connectionDate = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo', dateStyle: 'short',
+});
+const activityDate = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short',
 });
+const relativeTime = new Intl.RelativeTimeFormat('pt-BR');
+const desktopLabel = 'Streamer Space Desktop';
+function formatActivity(value: Date) {
+  const minutes = Math.max(0, Math.floor((Date.now() - value.getTime()) / 60_000));
+  if (minutes === 0) return 'agora';
+  if (minutes < 60) return relativeTime.format(-minutes, 'minute');
+  if (minutes < 1440) return relativeTime.format(-Math.floor(minutes / 60), 'hour');
+  return 'em ' + activityDate.format(value);
+}
 ---
 <AccountPage section="dispositivos" {...data}>
   <div class="devices">
@@ -52,23 +65,30 @@ const date = new Intl.DateTimeFormat('pt-BR', {
       <h3>Conexões ativas {devices && <span>({devices.length})</span>}</h3>
       <a class="account-login" href="/conta/desktop/">Conectar dispositivo</a>
     </header>
-    {error ? <p role="alert">{error}</p> : Astro.url.searchParams.has('revogado') && <p role="status">Acesso revogado.</p>}
+    {error ? <p role="alert">{error}</p> : Astro.url.searchParams.has('revogado') && <p role="status">Dispositivo desconectado.</p>}
     {devices && (devices.length === 0 ? <p>Nenhum dispositivo conectado.</p> : <>
-      <p>Cada conexão representa uma sessão do aplicativo para computador. Horários de Brasília.</p>
       <ul>
-        {devices.map(device => <li>
+        {devices.map(device => {
+          const name = device.device_name || desktopLabel;
+          const created = new Date(device.created_at);
+          const lastSeen = device.last_seen_at ? new Date(device.last_seen_at) : null;
+          return <li>
           <Icon name="monitor" size={24} />
           <div>
-            <strong>Desktop · {device.id.slice(0, 8)}</strong>
-            <p>Conectado em {date.format(new Date(device.created_at))}</p>
-            <p>Acesso válido até {date.format(new Date(device.expires_at))}</p>
+            <strong><bdi>{name}</bdi></strong>
+            {device.device_name && device.device_name !== desktopLabel && <p>{desktopLabel}</p>}
+            <p>Conectado em <time datetime={created.toISOString()}>{connectionDate.format(created)}</time></p>
+            <p>{lastSeen
+              ? <>Última atividade <time datetime={lastSeen.toISOString()} title={activityDate.format(lastSeen)}>{formatActivity(lastSeen)}</time></>
+              : 'Última atividade ainda não registrada'}</p>
           </div>
           <form method="post" action="/conta/dispositivos/">
             <input type="hidden" name="csrf" value={csrf} />
             <input type="hidden" name="device" value={device.id} />
-            <button class="account-login" aria-label={'Revogar acesso do desktop ' + device.id.slice(0, 8)}>Revogar acesso</button>
+            <button class="account-login" aria-label={'Desconectar ' + name + ', conectado em ' + activityDate.format(created)}>Desconectar</button>
           </form>
-        </li>)}
+        </li>;
+        })}
       </ul>
     </>)}
   </div>
@@ -81,7 +101,7 @@ const date = new Intl.DateTimeFormat('pt-BR', {
   p, span { color:var(--muted); font-size:.9rem }
   ul { padding:0; list-style:none }
   li { padding:1rem; background:var(--panel); border:var(--card-border); border-radius:var(--card-radius) }
-  li div { flex:1 1 15rem }
+  li div { flex:1 1 15rem; min-width:0; overflow-wrap:anywhere }
   [role=status] { color:var(--green) }
   [role=alert] { color:#ff919e }
 </style>

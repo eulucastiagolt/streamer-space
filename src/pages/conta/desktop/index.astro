@@ -4,7 +4,7 @@ import SiteLayout from '../../../layouts/SiteLayout.astro';
 import { currentWebAccount, sameWebOrigin } from '../../../lib/streamer-web-login';
 import { getProfile } from '../../../lib/streamer-profile';
 import { syncAgencyIdentity } from '../../../lib/agencies';
-import { decideDevice } from '../../../lib/device';
+import { decideDevice, pendingDevice } from '../../../lib/device';
 import { desktopUserCode, validUserCode, userCodePattern } from '../../../lib/device-user-code';
 import { desktopOrigin, desktopNotFound } from '../../../lib/desktop-origin';
 
@@ -20,6 +20,7 @@ const codes = Astro.url.searchParams.getAll('user_code');
 let userCode = codes.length === 1 ? desktopUserCode(codes[0]) : '';
 let account;
 let name;
+let device: { name: string | null } | undefined;
 let csrf = '';
 let done = '';
 let error = Astro.url.searchParams.has('erro') ? 'Não foi possível entrar. Tente novamente.' : '';
@@ -66,6 +67,15 @@ try {
         error = status === 429 ? 'Muitas tentativas. Aguarde um minuto.' : 'Código inválido, expirado ou já utilizado. Confira a conexão no aplicativo antes de gerar outro código.';
       }
     }
+    if (!post && !done && validUserCode(userCode)) {
+      const pending = await pendingDevice(account.id, userCode);
+      if (pending.status === 200) {
+        device = pending;
+      } else {
+        Astro.response.status = pending.status;
+        error = pending.status === 429 ? 'Muitas consultas. Aguarde um minuto.' : 'Código inválido, expirado ou já utilizado.';
+      }
+    }
     if (!csrf && !done) {
       csrf = randomBytes(32).toString('hex');
       session.set(key, csrf, { ttl: 900 });
@@ -90,17 +100,24 @@ try {
           {userCode && <><p>Código do aplicativo <strong>{userCode}</strong></p>
             <input type="hidden" name="user_code" value={userCode} /></>}
           <button class="account-signup">Continuar com Google</button>
-        </form> : csrf && <form method="post" action="/conta/desktop/">
-          <p>Você vai conectar o aplicativo à conta <strong>{name}</strong> ({account.email}).</p>
+        </form> : device && csrf ? <form method="post" action="/conta/desktop/">
+          {device.name
+            ? <p>Deseja conectar sua conta Streamer Space ao computador <strong><bdi>{device.name}</bdi></strong>?</p>
+            : <p>Deseja conectar o Streamer Space Desktop à sua conta?</p>}
+          <p>Conta <strong>{name}</strong> ({account.email}).</p>
           <input type="hidden" name="csrf" value={csrf} />
-          <label>Código exibido no aplicativo
-            <input name="code" value={userCode} autocomplete="one-time-code" required maxlength="11" placeholder="ABCDE-12345" pattern={userCodePattern} />
-          </label>
+          <input type="hidden" name="code" value={userCode} />
+          <p>Código do aplicativo <strong class="device-code">{userCode}</strong></p>
           <p>Confirme apenas se o código acima for igual ao exibido no aplicativo do seu computador. Nunca use um código enviado por outra pessoa.</p>
           <div>
             <button class="account-signup" name="decision" value="approve">Conectar esta conta</button>
             <button class="account-login" name="decision" value="deny">Recusar</button>
           </div>
+        </form> : <form method="get" action="/conta/desktop/">
+          <label>Código exibido no aplicativo
+            <input name="user_code" autocomplete="one-time-code" required maxlength="11" placeholder="ABCDE-12345" pattern={userCodePattern} />
+          </label>
+          <div><button class="account-signup">Revisar conexão</button></div>
         </form>}
       {account && <a href="/conta/dispositivos/">Ver dispositivos conectados →</a>}
     </section>
@@ -114,6 +131,7 @@ try {
   form,label { display:grid; gap:1rem }
   p { color:var(--muted); margin:0; line-height:1.55 }
   strong { color:var(--text) }
+  .device-code { font-family:var(--font-mono); letter-spacing:.08em }
   [role=alert] { color:#ff919e; margin-bottom:1rem }
   input { width:100%; min-width:0; padding:.85rem; border:1px solid #76727f; border-radius:8px; background:var(--background); color:var(--text); font:600 1.2rem monospace; text-transform:uppercase; letter-spacing:.09em }
   div { display:flex; gap:.75rem; flex-wrap:wrap }
