@@ -11,8 +11,8 @@ import { syncAgencyIdentity } from '../lib/agencies';
 
 
 
-const tabIcons = { perfil: 'users', seguranca: 'settings', faturamento: 'bolt' } as const;
-const tabs = { perfil: 'Perfil', seguranca: 'Segurança', faturamento: 'Plano e faturamento' } as const;
+const tabIcons = { perfil: 'users', seguranca: 'settings', dispositivos: 'monitor', faturamento: 'bolt' } as const;
+const tabs = { perfil: 'Perfil', seguranca: 'Segurança', dispositivos: 'Dispositivos', faturamento: 'Plano e faturamento' } as const;
 type Tab = keyof typeof tabs;
 type Props = { section: Tab } & Awaited<ReturnType<typeof loadAccountPage>>;
 const { section: tab, account, profile, loginUnavailable } = Astro.props;
@@ -101,6 +101,7 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
               </section>
             </>
           ) : <p role="alert">Não foi possível acessar o perfil. Recarregue a página para tentar novamente.</p>)}
+          {tab === 'dispositivos' && <slot />}
           {tab === 'seguranca' && (
             <>
               <section class="account-section" aria-labelledby="devices-title">

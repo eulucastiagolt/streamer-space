@@ -2,7 +2,7 @@ import type { AstroGlobal } from 'astro';
 import { currentWebAccount } from './streamer-web-login';
 import { getProfile } from './streamer-profile';
 
-export async function loadAccountPage(Astro: Pick<AstroGlobal, 'session' | 'url' | 'response'>, tab: 'perfil' | 'seguranca' | 'faturamento') {
+export async function loadAccountPage(Astro: Pick<AstroGlobal, 'session' | 'url' | 'response'>, tab: 'perfil' | 'seguranca' | 'dispositivos' | 'faturamento') {
   Astro.response.headers.set('Cache-Control', 'private, no-store');
   Astro.response.headers.set('X-Robots-Tag', 'noindex');
   let account: Awaited<ReturnType<typeof currentWebAccount>> = null;

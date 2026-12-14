@@ -4,7 +4,7 @@ export const prerender = false;
 // Links antigos e retornos de checkouts anteriores.
 const params = new URLSearchParams(Astro.url.search);
 const requested = params.get('secao');
-const section = requested === 'seguranca' || requested === 'faturamento' ? requested : 'perfil';
+const section = requested === 'seguranca' || requested === 'dispositivos' || requested === 'faturamento' ? requested : 'perfil';
 params.delete('secao');
 const home = import.meta.env.BASE_URL.replace(/\/$/, '');
 return Astro.redirect(`${home}/conta/${section}/` + (params.size ? '?' + params : ''), 302);

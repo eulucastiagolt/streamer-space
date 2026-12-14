@@ -89,7 +89,16 @@ try {
   assert.equal(token.status, 200);
   assert.ok((await token.json()).accessToken);
   assert.equal((await poll(deviceCode)).status, 410);
+  const devices = '/conta/dispositivos/';
+  const list = await (await web(devices)).text();
+  assert.ok(!list.includes('name="code"') && list.includes('Revogar acesso'));
+  const device = list.match(/name="device" value="([^"]+)"/)?.[1];
+  assert.ok(device && csrf(list));
+  assert.equal((await web(devices, {device, csrf:'invalid'})).status, 403);
+  assert.equal((await web(devices, {device, csrf:csrf(list)})).status, 303);
+  assert.ok((await (await web(devices)).text()).includes('Nenhum dispositivo conectado'));
   const manual = await (await web(page)).text();
+  assert.ok(!manual.includes('Revogar acesso'));
   assert.ok(csrf(manual) && manual.includes('name="code"') && !manual.includes('name="code" value="' + userCode));
   const submit = (code, decision='approve') => web(page, {csrf:csrf(manual), code, decision});
   assert.equal((await submit(userCode)).status, 410);

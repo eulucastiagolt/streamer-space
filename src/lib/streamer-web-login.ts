@@ -10,7 +10,7 @@ const pending = 'neon-google-challenge';
 const verifierName = 'neon_auth_session_verifier';
 const cookieName = '__Secure-neon-auth.session_token';
 type WebLogin = { cookie: string; origin: string; base: string; issuer: string; authenticatedAt?: number; expiresAt?: number };
-type LoginChallenge = WebLogin & { admin?: boolean; section?: 'perfil' | 'seguranca' | 'faturamento'; desktop?: boolean; userCode?: string; agency?: boolean; invite?: string; until: number };
+type LoginChallenge = WebLogin & { admin?: boolean; section?: 'perfil' | 'seguranca' | 'dispositivos' | 'faturamento'; desktop?: boolean; userCode?: string; agency?: boolean; invite?: string; until: number };
 
 function originOf({ site, url }: APIContext) {
   return import.meta.env.DEV ? url.origin : site?.origin;
@@ -85,7 +85,7 @@ export const login: APIRoute = async context => {
   try {
     const form = await context.request.formData().catch(() => null);
     const requested = form?.get('section');
-    const section = requested === 'seguranca' || requested === 'faturamento' ? requested : 'perfil';
+    const section = requested === 'seguranca' || requested === 'dispositivos' || requested === 'faturamento' ? requested : 'perfil';
     const agency = form?.get('agency') === 'yes';
     const desktop = desktopOrigin(context.url) && !agency && form?.get('desktop') === 'yes';
     const userCode = desktop ? desktopUserCode(form?.get('user_code')) : undefined;

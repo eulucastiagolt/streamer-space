@@ -1,0 +1,87 @@
+---
+import { randomBytes } from 'node:crypto';
+import AccountPage from '../../components/AccountPage.astro';
+import Icon from '../../components/Icon.astro';
+import { loadAccountPage } from '../../lib/account-page';
+import { sameWebOrigin } from '../../lib/streamer-web-login';
+import { listDeviceSessions, revokeDeviceSession } from '../../lib/device-sessions';
+import { desktopOrigin, desktopNotFound } from '../../lib/desktop-origin';
+
+export const prerender = false;
+if (!desktopOrigin(Astro.url)) return desktopNotFound();
+Astro.response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+const data = await loadAccountPage(Astro, 'dispositivos');
+const { account } = data;
+const session = Astro.session!;
+let devices: Awaited<ReturnType<typeof listDeviceSessions>> | undefined;
+let csrf = '';
+let error = '';
+if (account) {
+  const key = 'device-revoke-' + account.id;
+  csrf = await session.get(key) as string || '';
+  try {
+    if (Astro.request.method === 'POST') {
+      const form = sameWebOrigin(Astro) ? await Astro.request.formData() : null;
+      if (!csrf || form?.get('csrf') !== csrf) {
+        Astro.response.status = 403;
+        error = 'Confirmação inválida. Atualize a página e tente novamente.';
+      } else if (await revokeDeviceSession(account.id, form.get('device'))) {
+        return Astro.redirect('/conta/dispositivos/?revogado=1', 303);
+      } else {
+        Astro.response.status = 404;
+        error = 'Conexão não encontrada.';
+      }
+    }
+    if (!csrf) {
+      csrf = randomBytes(32).toString('hex');
+      session.set(key, csrf, { ttl: 900 });
+    }
+    devices = await listDeviceSessions(account.id);
+  } catch {
+    Astro.response.status = 503;
+    error = 'Não foi possível atualizar os dispositivos. Tente novamente.';
+  }
+}
+const date = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short',
+});
+---
+<AccountPage section="dispositivos" {...data}>
+  <div class="devices">
+    <header>
+      <h3>Conexões ativas {devices && <span>({devices.length})</span>}</h3>
+      <a class="account-login" href="/conta/desktop/">Conectar dispositivo</a>
+    </header>
+    {error ? <p role="alert">{error}</p> : Astro.url.searchParams.has('revogado') && <p role="status">Acesso revogado.</p>}
+    {devices && (devices.length === 0 ? <p>Nenhum dispositivo conectado.</p> : <>
+      <p>Cada conexão representa uma sessão do aplicativo para computador. Horários de Brasília.</p>
+      <ul>
+        {devices.map(device => <li>
+          <Icon name="monitor" size={24} />
+          <div>
+            <strong>Desktop · {device.id.slice(0, 8)}</strong>
+            <p>Conectado em {date.format(new Date(device.created_at))}</p>
+            <p>Acesso válido até {date.format(new Date(device.expires_at))}</p>
+          </div>
+          <form method="post" action="/conta/dispositivos/">
+            <input type="hidden" name="csrf" value={csrf} />
+            <input type="hidden" name="device" value={device.id} />
+            <button class="account-login" aria-label={'Revogar acesso do desktop ' + device.id.slice(0, 8)}>Revogar acesso</button>
+          </form>
+        </li>)}
+      </ul>
+    </>)}
+  </div>
+</AccountPage>
+<style>
+  .devices, ul { display:grid; gap:1rem; min-width:0 }
+  header, li { display:flex; align-items:center; flex-wrap:wrap; gap:1rem }
+  header { justify-content:space-between }
+  h3, ul, p { margin:0 }
+  p, span { color:var(--muted); font-size:.9rem }
+  ul { padding:0; list-style:none }
+  li { padding:1rem; background:var(--panel); border:var(--card-border); border-radius:var(--card-radius) }
+  li div { flex:1 1 15rem }
+  [role=status] { color:var(--green) }
+  [role=alert] { color:#ff919e }
+</style>
