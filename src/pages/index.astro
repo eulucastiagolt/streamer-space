@@ -33,7 +33,7 @@ const features = [
   title="Streamer Space — Seu painel para lives no TikTok"
   description="Gerencie sua live no TikTok, crie overlays para OBS e consulte os downloads do Streamer Space para Windows, Linux e macOS."
 >
-  <section class="hero home-hero" aria-labelledby="hero-title" data-parallax>
+  <section class="hero site-intro home-hero" aria-labelledby="hero-title" data-parallax>
     <div class="shell hero-inner">
       <div class="hero-copy">
         <p class="eyebrow"><Icon name="broadcast" size={18} /> TIKTOK LIVE + OBS</p>
@@ -129,7 +129,7 @@ const features = [
 <style>
   @media (prefers-reduced-motion: no-preference) {
     .home-hero::before {
-      inset-block: -5rem;
+      inset-block: calc(-1 * var(--intro-backdrop-overlap) - 5rem) -5rem;
       translate: 0 calc(var(--parallax, 0) * clamp(4rem, 10vw, 9rem));
     }
     .home-hero :global(:is(.app-window, .preview-caption)) {

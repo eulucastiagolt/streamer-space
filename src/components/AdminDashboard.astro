@@ -18,6 +18,7 @@ interface Props {
 }
 const { section = 'resumo', dashboard } = Astro.props;
 const { formPage, partnerId } = Astro.props;
+const widgets = ['Agora','Assinaturas e pagamentos','Atividade','Atalhos'];
 const coupon = section === 'cupons';
 const viewTitle = adminSections[section];
 const { user, allowed, data } = dashboard;
@@ -68,11 +69,15 @@ const money=(n:number)=>new Intl.NumberFormat('pt-BR',{style:'currency',currency
 const renewal=active.filter(r=>r.label==='Próxima cobrança' && Date.parse(r.date)>=Date.now() && Date.parse(r.date)<=Date.now()+7*86400000);
 const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',overdue],['Renovações',renewal]] as const;
 ---
-<SiteLayout title={(data ? 'Administração' : allowed ? 'Painel indisponível' : 'Acesso restrito') + ' · Streamer Space'} description="Gestão de assinantes e parcerias" signedIn={!!user} accountName={user?.name} accountPhoto={user?.photo}>
+<SiteLayout title={(data ? viewTitle : allowed ? 'Painel indisponível' : 'Acesso restrito') + ' · Streamer Space'} description="Gestão de assinantes e parcerias" signedIn={!!user} accountName={user?.name} accountPhoto={user?.photo}>
   {!data ? (
     <AdminAccess allowed={allowed} signedIn={!!user}/>
   ) : (
-  <AdminShell section={section}>
+  <AdminShell name={user?.name} photo={user?.photo} section={section}>
+    <Fragment slot="options">{section==='resumo' && <details id="screen-options">
+      <summary>Opções de tela</summary>
+      <div><b>Blocos do painel</b>{widgets.map((label,i)=><label><input type="checkbox" checked data-box={i}/>{label}</label>)}</div>
+    </details>}</Fragment>
     <Fragment slot="action">{!formPage && !partnerId && createLabels[section] && <a class="primary-button" href={adminPath(section)+"cadastro/"}>+ {createLabels[section]}</a>}</Fragment>
     {formPage || partnerId ? <section class="editor">
       <a href={adminPath(section)}>← Voltar a {viewTitle}</a>
@@ -155,18 +160,41 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
       <button class="account-login" id="clear">Limpar filtros</button>
     </div>
     {section==="resumo" && <div id="Resumo" data-view>
-      <div class="stats"><a href={adminPath('beneficiarios')}>Licenças em uso<strong>{live.length}</strong></a></div>
-      <section><h2>Próximas ações</h2>
-        <a class="row" href={adminPath('assinaturas')}>Ver assinaturas <b>→</b></a>
-        <a class="row" href={adminPath('atrasos')}>Verificar atrasos <b>→</b></a>
-        <a class="row" href={adminPath('renovacoes')}>Renovações nos próximos 7 dias <b>→</b></a>
-        <a class="row" href={adminPath('pagamentos', { filter: 'Pendente' })}>Checkouts pendentes <b>→</b></a>
-        <a class="row" href={adminPath("parceiros")}>Vagas disponíveis em parcerias <b>{partners.reduce((n,p)=>n+p.capacity-p.used,0)} →</b></a>
-      </section>
-      <section><h2>Últimas alterações</h2>
-        {audit.slice(0,4).map(a=><div class="row"><b>{a.action}</b><time>{new Date(a.created_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})}</time></div>)}
-        <a href={adminPath("auditoria")}>Ver auditoria →</a>
-      </section>
+      <details open class="widget">
+        <summary>{widgets[0]}</summary>
+        <div>
+          <a href={adminPath('parceiros')}>{partners.length} parceiros</a>
+          <a href={adminPath('beneficios')}>{benefits.length} benefícios</a>
+          <a href={adminPath('beneficiarios')}>{live.length} licenças em uso</a>
+          <a href={adminPath('parceiros')}>{partners.reduce((n,p)=>n+p.capacity-p.used,0)} vagas disponíveis</a>
+        </div>
+      </details>
+      <details open class="widget">
+        <summary>{widgets[1]}</summary>
+        <div>
+          <a href={adminPath('assinaturas')}>Ver todas as assinaturas</a>
+          <a href={adminPath('atrasos')}>Verificar atrasos</a>
+          <a href={adminPath('renovacoes')}>Renovações nos próximos 7 dias</a>
+          <a href={adminPath('pagamentos', { filter: 'Pendente' })}>Checkouts pendentes</a>
+        </div>
+      </details>
+      <details open class="widget">
+        <summary>{widgets[2]}</summary>
+        <div>
+          {!audit.length && <p>Nenhuma alteração registrada.</p>}
+          {audit.slice(0,4).map(a=><p><time>{new Date(a.created_at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})}</time><b>{a.action}</b></p>)}
+          <a href={adminPath('auditoria')}>Ver auditoria →</a>
+        </div>
+      </details>
+      <details open class="widget">
+        <summary>{widgets[3]}</summary>
+        <div>
+          <a href="/admin/agencias/cadastro/">Cadastrar agência</a>
+          <a href="/admin/parceiros/cadastro/">Cadastrar parceiro</a>
+          <a href="/admin/beneficios/cadastro/">Cadastrar benefício</a>
+          <a href="/admin/cupons/cadastro/">Cadastrar cupom</a>
+        </div>
+      </details>
     </div>}
     {viewTitle==="Contas" && <section id="Contas"><h2 id="accounts-title">{registered ? 'Contas cadastradas' : 'Perfis locais'}</h2>
       <table aria-labelledby="accounts-title">
@@ -197,6 +225,7 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
       {title==='Pagamentos' && report && <p>Stripe · {charges.filter(r=>r.state==='Pago').length} checkouts pagos de {charges.length}. Esta lista mostra o primeiro checkout de cada assinatura.</p>}
       {title==='Pagamentos' && report && charges.some(r=>!r.account) && <p>{charges.filter(r=>!r.account).length} checkouts sem conta vinculada. Consulte os identificadores em Detalhes.</p>}
       {title==='Atrasos' && <p>Assinaturas com cobrança em atraso na Stripe.</p>}
+      <div class="ledger-head"><span>Conta e plano</span><span>Valor e data</span><span>Situação</span><span>Ações</span></div>
       {items.map((r,i)=><div class="row ledger" data-state={r.state} data-group={r.plan} data-key={r.account}>
         <div><b>{r.name}</b><p>{r.plan} · {r.kind}</p></div>
         <div><b>{money(r.amount)}</b><p>{r.label} · {billingDate(r.date)}</p></div>
@@ -282,6 +311,22 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
 <script>
   import { adminPath, adminSectionForTitle } from '../lib/admin-routes';
   const root=document.querySelector<HTMLElement>('.admin');
+  const boxes=document.querySelectorAll<HTMLDetailsElement>('#Resumo .widget');
+  document.querySelectorAll<HTMLInputElement>('#screen-options input').forEach((input,i)=>{
+    const box=boxes[i];
+    const key='streamer-space:widget:'+i;
+    function save(){
+      try { localStorage.setItem(key,JSON.stringify([input.checked,box.open])); } catch {}
+    }
+    try {
+      const [visible,open]=JSON.parse(localStorage.getItem(key) || '[true,true]');
+      input.checked=visible;
+      box.hidden=!visible;
+      box.open=open;
+    } catch {}
+    input.onchange=()=>{ box.hidden=!input.checked; save(); };
+    box.ontoggle=save;
+  });
   if (root?.querySelector('.editor')) {
     const params = new URLSearchParams(location.search);
     const partner = root.querySelector<HTMLSelectElement>('select[name=partner]');
@@ -375,16 +420,25 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
   .editor button { border:0; align-self:end; }
 
   footer { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1rem; }
-  #Resumo { display:grid; gap:1rem; grid-template-columns:repeat(2,minmax(0,1fr)); }
-  .stats { grid-column:1/-1; }
-  .stats a, a.row { width:100%; }
-  .stats a:hover { border-color:var(--accent); }
-  .stats a:first-child { background:radial-gradient(ellipse at top right,#35274e,transparent 85%),var(--surface); }
+  #Resumo { display:grid; align-items:start; gap:20px; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); }
+  .widget { background:white; box-shadow:0 1px 1px #0001; border:var(--card-border); }
+  .widget summary { padding:9px 12px; color:var(--text); font-weight:600; list-style:none; }
+  .widget summary::after { content:'▾'; float:right; color:var(--muted); }
+  .widget[open] summary::after { content:'▴'; }
+  .widget div { border-top:1px solid #dcdcde; display:grid; gap:10px; padding:14px 12px; font-size:13px; }
+  .widget time { display:block; font-size:12px; }
+  .widget b { color:var(--text); font-size:13px; }
+  #screen-options label { display:flex; gap:8px; margin-top:8px; align-items:center; }
+  #screen-options input { width:auto; }
+  .ledger-head { display:grid; gap:1rem; grid-template-columns:1fr 1fr .7fr 88px; padding:9px 10px; font-weight:600; border-block:var(--card-border); }
+  section:has(.ledger-head) { gap:0; }
+  section:has(.ledger-head) > :is(h2,p) { margin-bottom:12px; }
+  @media(max-width:760px){ .ledger-head { display:none; } }
   [data-state="Em atraso"] .badge { color:#ff919e; }
   .filters { display:flex; flex-wrap:wrap; gap:.75rem; align-items:end; }
   .filters label { flex:1 1 10rem; min-width:0; }
   .filters label:first-child { flex-grow:2; }
-  .row.ledger { display:grid; grid-template-columns:1fr 1fr .7fr auto; }
+  .row.ledger { display:grid; grid-template-columns:1fr 1fr .7fr 88px; }
   :global(html:has(dialog.record:modal)) { overflow:hidden; }
   .record { margin:auto; width:min(32rem,94vw); max-height:88dvh; padding:clamp(1rem,4vw,1.6rem); background:var(--surface); color:var(--text); border:var(--card-border); border-radius:1rem; box-shadow:0 24px 70px #0009; }
   .record::backdrop { background:#060609b0; backdrop-filter:blur(6px); }
@@ -410,10 +464,10 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
   h2 { font-size:1.35rem; }
   a { color:var(--accent-hover); width:fit-content; }
   .row { display:flex; flex-wrap:wrap; gap:1rem; align-items:center; }
-  section,.stats a { padding:clamp(1rem,3vw,1.6rem); border:1px solid var(--line); border-radius:var(--card-radius); background:var(--surface); }
+  section { padding:clamp(1rem,3vw,1.6rem); border:1px solid var(--line); border-radius:var(--card-radius); background:var(--surface); }
   section { display:grid; gap:1rem; scroll-margin-top:6rem; }
-  .stats,form { display:grid; gap:1rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr)); align-items:end; }
-  .stats a,p,label { color:var(--muted); font-size:.9rem; }
+  form { display:grid; gap:1rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr)); align-items:end; }
+  p,label { color:var(--muted); font-size:.9rem; }
   strong { display:block; color:var(--text); font-size:2rem; }
   label { display:grid; gap:.45rem; }
   input,select { padding:.75rem; min-width:0; width:100%; color:var(--text); border:1px solid var(--line); border-radius:9px; background:var(--panel); font:inherit; }

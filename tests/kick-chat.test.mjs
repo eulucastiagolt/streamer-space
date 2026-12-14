@@ -1,3 +1,4 @@
+import { deviceDatabase, deviceResponse } from './device-fixture.mjs';
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
 import { once } from 'node:events';
@@ -70,7 +71,9 @@ test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 65000 }, 
   const anaId = createHash('sha256').update(JSON.stringify([issuer, anaSubject])).digest('hex');
   const desktopKey = randomBytes(32);
   process.env.STREAMER_DEVICE_JWT_SECRET = desktopKey.toString('hex');
-  const anaDesktop = await issueDesktopToken(anaId, desktopKey);
+  const sid = randomUUID();
+  const anaDesktop = await issueDesktopToken(anaId, desktopKey, sid);
+  process.env.STREAMER_ACCOUNTS_DATABASE_URL ||= deviceDatabase;
   const jwt = (sub, audience = 'streamer-api', expiry = '5m') => new SignJWT({})
     .setProtectedHeader({ alg: 'RS256', kid: 'login-key' })
     .setIssuer(issuer).setSubject(sub).setAudience(audience).setExpirationTime(expiry).sign(loginKey.privateKey);
@@ -85,6 +88,7 @@ test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 65000 }, 
   const fetchLocal = globalThis.fetch;
   t.mock.method(globalThis, 'fetch', async (input, options = {}) => {
     const url = new URL(input);
+    if (url.pathname === '/sql' && String(options.body).includes('FROM ss_device_sessions')) return deviceResponse(options,anaId,sid);
     if (url.href === issuer + 'jwks') return Response.json({ keys: [jwk] });
     if (url.href.startsWith(issuer + 'auth/')) {
       assert.equal(options.headers.Origin, site);
@@ -351,6 +355,7 @@ test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 65000 }, 
   assert.deepEqual((await call(ana)).data.sources, []);
   assert.deepEqual((await call(bia)).data.sources, []);
 
+  if (!process.env.TEST_ACCOUNTS_DATABASE_URL) delete process.env.STREAMER_ACCOUNTS_DATABASE_URL;
   const web = (path, options = {}) => send(new Request(site + path, options));
   const credentials = await web('/api/v1/account/me', { headers: { Authorization: 'Bearer ' + ana } });
   assert.equal(credentials.status, 200);
@@ -397,10 +402,18 @@ test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 65000 }, 
   const liveProfile = Boolean(process.env.STREAMER_ACCOUNTS_DATABASE_URL);
   assert.equal(accountPage.status, liveProfile ? 200 : 503);
   assert.match(signedInAccount, /Ana da live/);
-  assert.match(signedInAccount, /class="account-email">ana@example.test/);
+  if (liveProfile) assert.match(signedInAccount, /value="ana@example.test" readonly/);
+  for (const endpoint of ['/api/account/agencies','/api/account/benefits']) {
+    const post = headers => web(endpoint, {
+      method:'POST', headers:{Origin:site,...headers},
+      body:new URLSearchParams({action:'create',scope:'admin',isAdmin:'true',id:anaId}),
+    });
+    assert.equal((await post({Authorization:'Bearer '+anaDesktop})).status,endpoint.endsWith('agencies') ? 403 : 401);
+    assert.equal((await post({Cookie:authenticatedCookie})).status,403);
+  }
   assert.match(signedInAccount, /Baixar aplicativo/);
   assert.match(signedInAccount, /class="account-actions" hidden/);
-  assert.match(signedInAccount, /class="header-account-link" href="\/conta\/perfil\/" aria-current="page">Minha conta/);
+  assert.match(signedInAccount, /class="header-account-link" href="\/conta\/perfil\/" aria-current="page">Ver perfil/);
   assert.deepEqual(await (await web('/api/auth/me', {
     headers: { Cookie: authenticatedCookie },
   })).json(), { authenticated: true, name: 'Ana da live', email: 'ana@example.test', photo: 'https://lh3.googleusercontent.com/a/test' });

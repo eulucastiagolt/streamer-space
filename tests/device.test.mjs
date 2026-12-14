@@ -1,3 +1,4 @@
+import { deviceDatabase, deviceResponse } from './device-fixture.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, createHash, randomUUID } from 'node:crypto';
@@ -12,8 +13,9 @@ import { billingReference } from '../src/lib/billing.ts';
 
 test('mesmo JWT acompanha ativação e cancelamento e isola o sandbox', async t => {
   const id = random();
-  const env = { STREAMER_DEVICE_JWT_SECRET: random() };
-  const auth = request(await issueDesktopToken(id, signingKey(env)));
+  const sid = randomUUID();
+  const env = { STREAMER_ACCOUNTS_DATABASE_URL: deviceDatabase, STREAMER_DEVICE_JWT_SECRET: random() };
+  const auth = request(await issueDesktopToken(id, signingKey(env), sid));
   const url = new URL('http://localhost:4321/api/v1/account/me');
   const refresh = async () => accountPlan((await streamerIdentity(auth, env, true)).id, null, url, true);
   const config = { STREAMER_BILLING_SANDBOX: 'true', STRIPE_SECRET_KEY: 'sk_test_mock', STRIPE_MONTHLY_PRICE_ID: 'price_month', STRIPE_ANNUAL_PRICE_ID: 'price_year' };
@@ -23,7 +25,8 @@ test('mesmo JWT acompanha ativação e cancelamento e isola o sandbox', async t 
     process.env[key] = value;
   }
   let status = 'open';
-  const api = t.mock.method(globalThis, 'fetch', async input => {
+  const api = t.mock.method(globalThis, 'fetch', async (input,options) => {
+    if (new URL(input).pathname === "/sql") return deviceResponse(options,id,sid);
     assert.equal(new URL(input).pathname, '/v1/checkout/sessions');
     if (status === 'error') throw Error('offline');
     const open = status === 'open';
@@ -65,22 +68,25 @@ const request = token => new Request('http://localhost/api/v1/account/me', {
   headers: { Authorization: 'Bearer ' + token },
 });
 
-test('JWT mantém o ID canônico e expira em 15 minutos, sem dados do Google', async () => {
+test('JWT mantém o ID canônico e expira em 15 minutos, sem dados do Google', async t => {
   const id = random();
   const issuer = 'https://auth.example';
-  const env = { STREAMER_DEVICE_JWT_SECRET: random(),
+  const sid = randomUUID();
+  const env = { STREAMER_ACCOUNTS_DATABASE_URL: deviceDatabase, STREAMER_DEVICE_JWT_SECRET: random(),
     STREAMER_ACCOUNT_ALIASES: JSON.stringify({ [accountId(issuer, 'user', {})]: id }) };
-  const token = await issueDesktopToken(accountId(issuer, 'user', env), signingKey(env));
+  const token = await issueDesktopToken(accountId(issuer, 'user', env), signingKey(env), sid);
   assert.equal(await streamerIdentity(request(token), env, false), null);
   const productionRequest = new Request('https://streamerspace.com.br/api/v1/account/me', request(token));
   assert.equal(await streamerIdentity(productionRequest, env, true), null);
   assert.equal(await streamerIdentity(new Request('https://preview.example/', request(token)), env, false), null);
+  t.mock.method(globalThis,'fetch', async (_,options) => deviceResponse(options,id,sid));
+  assert.equal(await streamerIdentity(request(await issueDesktopToken(id, signingKey(env))),env,true),null);
   const identity = await streamerIdentity(request(token), env, true);
   assert.deepEqual(await streamerIdentity(productionRequest, env, false), identity);
   assert.equal(identity.id, id);
   assert.ok(Math.abs(identity.expiresAt - Date.now() - 900000) < 3000);
   const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url'));
-  assert.deepEqual(Object.keys(payload).sort(), ['aud','exp','iat','iss','sub']);
+  assert.deepEqual(Object.keys(payload).sort(), ['aud','exp','iat','iss','sid','sub']);
   assert.equal(await streamerIdentity(request(token), { STREAMER_DEVICE_JWT_SECRET: random() }, true), null);
   assert.equal(await streamerIdentity(request('opaque'), env), null);
 });

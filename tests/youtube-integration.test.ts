@@ -35,7 +35,8 @@ test('public config, authenticated YouTube streaming and shared limits', async (
   const subject = randomBytes(12).toString('hex');
   const desktopKey = randomBytes(32);
   process.env.STREAMER_DEVICE_JWT_SECRET = desktopKey.toString('hex');
-  const desktopToken = await issueDesktopToken(accountId(issuer, subject), desktopKey);
+  const sid = crypto.randomUUID();
+  const desktopToken = await issueDesktopToken(accountId(issuer, subject), desktopKey, sid);
   const sign = (expiration: string | number) => new SignJWT({})
     .setProtectedHeader({ alg: 'RS256', kid: 'test' }).setIssuer(issuer).setAudience(audience)
     .setSubject(subject).setExpirationTime(expiration).sign(privateKey);

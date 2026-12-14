@@ -30,19 +30,19 @@ export function listAgencies() {
     GROUP BY a.id ORDER BY a.name`;
 }
 
-export async function createAgency(form: FormData, adminOrigin: string, dev = false) {
+export async function createAgency(form: FormData, adminOrigin: string, actor: string, dev = false) {
   const name = String(form.get('name') ?? '').trim();
   if (!name || name.length > 100) throw Error('Nome inválido');
   const email = agencyEmail(String(form.get('email') ?? ''));
   const token = randomBytes(32).toString('hex');
-  const [agency] = await agencyDb()`INSERT INTO ss_agencies
+  const [agency] = await agencyDb()`WITH created AS (INSERT INTO ss_agencies
     (name,email,capacity,manage_members,pro_enabled,pro_days,activation_hash,activation_expires)
     VALUES (${name},${email},1,false,false,30,${digest(token)},now()+interval '48 hours')
-    RETURNING id,email`;
+    RETURNING id,email), logged AS (INSERT INTO ss_audit(actor,action,target) SELECT ${actor},'Agência criada',id FROM created) SELECT * FROM created`;
   return { ...await issueLink(agency.email, token, adminOrigin, dev), agencyId: agency.id };
 }
 
-export async function updateAgency(id: string, form: FormData, origin: string, dev = false) {
+export async function updateAgency(id: string, form: FormData, origin: string, actor: string, dev = false) {
   const email = agencyEmail(String(form.get('email') ?? ''));
   const previous = agencyEmail(String(form.get('previousEmail') ?? ''));
   const changed = email !== previous;
@@ -52,7 +52,7 @@ export async function updateAgency(id: string, form: FormData, origin: string, d
   const sql = agencyDb();
   const [, rows] = await sql.transaction([
     sql`SELECT id FROM ss_agencies WHERE id=${id} FOR UPDATE`,
-    sql`UPDATE ss_agencies SET name=${name},capacity=${capacity},pro_days=${days},
+    sql`WITH changed AS (UPDATE ss_agencies SET name=${name},capacity=${capacity},pro_days=${days},
       manage_members=${manage},pro_enabled=${pro},enabled=${enabled},
       email=${email},
       activated_at=CASE WHEN ${changed} THEN NULL ELSE activated_at END,
@@ -62,7 +62,7 @@ export async function updateAgency(id: string, form: FormData, origin: string, d
         WHEN ${enabled} THEN now()+interval '48 hours' ELSE NULL END,
       session_version=CASE WHEN ${changed} OR (enabled AND NOT ${enabled}) THEN gen_random_uuid() ELSE session_version END
       WHERE id=${id} AND email=${previous} AND ${capacity}>=(SELECT count(*) FROM ss_agency_members WHERE agency_id=${id})
-      RETURNING id`,
+      RETURNING id) INSERT INTO ss_audit(actor,action,target) SELECT ${actor},${changed ? 'Acesso da agência alterado' : 'Agência atualizada'},id FROM changed RETURNING target`,
   ], { isolationLevel: 'ReadCommitted' });
   if (!rows.length) throw Error('Cadastro desatualizado ou capacidade insuficiente.');
   if (changed && enabled) return issueLink(email, token, origin, dev);
@@ -86,11 +86,11 @@ async function issueLink(email: string, token: string, adminOrigin: string, dev:
   return { link, emailStatus };
 }
 
-export async function renewAgencyInvite(id: string, adminOrigin: string, dev = false) {
+export async function renewAgencyInvite(id: string, adminOrigin: string, actor: string, dev = false) {
   const token = randomBytes(32).toString('hex');
-  const [agency] = await agencyDb()`UPDATE ss_agencies
+  const [agency] = await agencyDb()`WITH renewed AS (UPDATE ss_agencies
     SET activation_hash=${digest(token)},activation_expires=now()+interval '48 hours'
-    WHERE id=${id} AND enabled RETURNING email`;
+    WHERE id=${id} AND enabled RETURNING id,email), logged AS (INSERT INTO ss_audit(actor,action,target) SELECT ${actor},'Convite de agência renovado',id FROM renewed) SELECT email FROM renewed`;
   if (!agency) throw Error('Agência indisponível');
   return issueLink(agency.email, token, adminOrigin, dev);
 }
@@ -133,18 +133,18 @@ export function agencyMembers(id: string) {
   return agencyDb()`SELECT email,joined_at FROM ss_agency_members WHERE agency_id=${id} ORDER BY joined_at DESC`;
 }
 
-export async function changeAgencyMember(id: string, address: string, operation: 'add' | 'remove', admin: boolean) {
+export async function changeAgencyMember(id: string, address: string, operation: 'add' | 'remove', adminActor: string | null) {
   const email = agencyEmail(address);
   const sql = agencyDb();
   const [, rows] = await sql.transaction([
     sql`SELECT id FROM ss_agencies WHERE id=${id} FOR UPDATE`,
-    operation === 'add' ? sql`INSERT INTO ss_agency_members(agency_id,email)
-      SELECT id,${email} FROM ss_agencies a WHERE id=${id} AND (${admin} OR (enabled AND manage_members))
+    operation === 'add' ? sql`WITH added AS (INSERT INTO ss_agency_members(agency_id,email)
+      SELECT id,${email} FROM ss_agencies a WHERE id=${id} AND (${!!adminActor} OR (enabled AND manage_members))
       AND (SELECT count(*) FROM ss_agency_members WHERE agency_id=a.id)<capacity
-      ON CONFLICT DO NOTHING RETURNING email` :
-      sql`DELETE FROM ss_agency_members m USING ss_agencies a WHERE a.id=m.agency_id
-        AND a.id=${id} AND m.email=${email} AND (${admin} OR (a.enabled AND a.manage_members))
-        RETURNING m.email`,
+      ON CONFLICT DO NOTHING RETURNING agency_id) INSERT INTO ss_audit(actor,action,target) SELECT ${adminActor ?? id},'Associado incluído',agency_id FROM added RETURNING target` :
+      sql`WITH removed AS (DELETE FROM ss_agency_members m USING ss_agencies a WHERE a.id=m.agency_id
+        AND a.id=${id} AND m.email=${email} AND (${!!adminActor} OR (a.enabled AND a.manage_members))
+        RETURNING m.agency_id) INSERT INTO ss_audit(actor,action,target) SELECT ${adminActor ?? id},'Associado removido',agency_id FROM removed RETURNING target`,
   ], { isolationLevel: 'ReadCommitted' });
   if (!rows.length) throw Error('Operação indisponível');
 }

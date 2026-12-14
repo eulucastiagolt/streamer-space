@@ -1,0 +1,22 @@
+---
+import SiteLayout from '../../layouts/SiteLayout.astro';
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+Astro.response.headers.set('Referrer-Policy', 'same-origin');
+Astro.response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+---
+<SiteLayout title="Confirmar acesso" description="Confirme o acesso administrativo com o Google.">
+  <section>
+    <h1>Confirme seu acesso</h1>
+    <p>Para alterar dados administrativos, entre novamente com o Google. A alteração ficou sem salvar. Repita a operação depois de entrar.</p>
+    <form method="post" action="/api/auth/login">
+      <input type="hidden" name="admin" value="yes" />
+      <button class="primary-button">Continuar com Google</button>
+    </form>
+    <a href="/admin/">Voltar ao painel</a>
+  </section>
+</SiteLayout>
+<style>
+  section { max-width:32rem; margin:12vh auto; padding:2rem; display:grid; gap:1.25rem; background:var(--surface); border:var(--card-border); border-radius:var(--card-radius); }
+  h1 { font-size:2rem; }
+</style>

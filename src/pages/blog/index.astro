@@ -11,7 +11,7 @@ const posts = await getPublishedPosts();
 const featuredPosts = posts.slice(0, 3);
 ---
 <SiteLayout title="Blog | Streamer Space" description={description} shareImage={featuredPosts[0]?.data.cover} shareImageAlt={featuredPosts[0]?.data.title}>
-  <section class="hero" aria-labelledby="blog-title">
+  <section class="hero site-intro" aria-labelledby="blog-title">
     <div class="shell hero-inner blog-hero">
       <div class="blog-copy">
         <p class="eyebrow">Blog do Streamer Space</p>

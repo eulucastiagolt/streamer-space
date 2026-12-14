@@ -1,7 +1,7 @@
 .docs-hero {
   padding-block: clamp(2.5rem, 6vw, 5rem);
   border-bottom: 1px solid var(--line);
-  background: radial-gradient(ellipse at 10% 5%, #352330, transparent 75%), var(--background);
+  --intro-background: radial-gradient(ellipse at 10% 5%, #352330, transparent 75%), var(--background);
 }
 
 .docs-hero h1 { margin: .35rem 0 .7rem; font-size: clamp(2.45rem, 6vw, 4.75rem); line-height: 1; }

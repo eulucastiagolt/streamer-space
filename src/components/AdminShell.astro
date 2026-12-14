@@ -1,92 +1,217 @@
 ---
 import Icon from './Icon.astro';
-import { adminPath, adminSections, type AdminSection } from '../lib/admin-routes';
-const { agencies = false, listing = true, section } = Astro.props as { agencies?: boolean; listing?: boolean; section?: AdminSection };
-const tabs=['resumo','contas','assinaturas','pagamentos','atrasos','parceiros','beneficios','cupons','convites','beneficiarios','auditoria'] as const;
-const icons = ['monitor','users','layers','receipt','pulse','broadcast','bolt','gift','send','bolt','settings'] as const;
+import { createLabels, adminPath, adminSections, type AdminSection } from '../lib/admin-routes';
+const { agencies = false, listing = true, section = 'resumo', name, photo } = Astro.props as {
+  agencies?: boolean; listing?: boolean; section?: AdminSection; name?: string; photo?: string;
+};
+
+const items = [
+  ['resumo','dashboard'], ['contas','admin-users'], ['agencias','building'],
+  ['assinaturas','tickets-alt'], ['pagamentos','money'], ['renovacoes','update'], ['atrasos','clock'],
+  ['parceiros','groups'], ['beneficios','awards'], ['cupons','tag'], ['convites','email'], ['beneficiarios','businessperson'],
+  ['auditoria','backup']
+] as const;
+const shortcuts = items.flatMap(([key])=>{
+  const label = key==='agencias' ? 'Cadastrar agência' : createLabels[key];
+  const href = key==='agencias' ? '/admin/agencias/' : adminPath(key);
+  return label ? [{ key, label, href: href+'cadastro/' }] : [];
+});
+const current = agencies ? 'agencias' : section;
+const title = agencies ? 'Agências' : section === 'resumo' ? 'Painel' : adminSections[section];
 ---
-  <div class="admin">
-    <dialog id="admin-drawer" open aria-label="Menu de administração">
-      <div class="drawer-heading">Administração
-        <button type="button" aria-label="Fechar menu"><Icon name="close" size={18}/></button>
-      </div>
-      <nav aria-label="Administração">
-        <a href="/admin/agencias/" aria-current={agencies ? "page" : undefined}><Icon name="users" size={18}/>Agências</a>
-        {tabs.map((tab,i)=><a href={adminPath(tab)} aria-current={section === tab ? 'page' : undefined}><Icon name={icons[i]} size={18}/>{adminSections[tab]}</a>)}
-      </nav>
-      <a class="back-account" href="/conta/perfil/">← Minha conta</a>
-    </dialog>
-    <div class="workspace">
-    <header><div class="page-title">
-      <button type="button" id="drawer-toggle" aria-controls="admin-drawer" aria-expanded="true" aria-label="Menu de administração"><Icon name="menu" size={21}/></button>
-      <h1>{agencies ? 'Agências' : 'Gestão de assinantes'}</h1></div>
-      {agencies ? listing && <a class="primary-button" href="/admin/agencias/cadastro/">+ Cadastrar agência</a>
-        : <slot name="action" />}</header>
+<div class="admin">
+  <div class="toolbar">
+    <button type="button" id="drawer-toggle" aria-controls="admin-drawer" aria-expanded="false" aria-label="Menu de administração"><Icon name="menu" size={21}/></button>
+    <a href="/" title="Visitar site"><svg aria-hidden="true"><use href="/dashicons/dashicons.svg#admin-home"/></svg>Streamer Space</a>
+    <details class="quick">
+      <summary>＋ Novo</summary>
+      <div>{shortcuts.map(({href,label})=><a href={href}>{label}</a>)}</div>
+    </details>
+    <a href="/conta/perfil/" class="profile"><span>Olá, {name || 'Administrador'}</span>{photo ? <img src={photo} alt="" width="24" height="24" referrerpolicy="no-referrer"/> : <Icon name="users" size={18}/>}</a>
+    <form method="post" action="/api/auth/logout"><button aria-label="Sair da conta" title="Sair da conta"><Icon name="logout" size={17}/></button></form>
+  </div>
+  <dialog id="admin-drawer" open aria-label="Menu de administração">
+    <button type="button" id="close-menu"><Icon name="close" size={18}/>Fechar menu</button>
+    <nav aria-label="Administração">
+      {items.map(([key,icon])=>{
+        const label = key==='agencias' ? 'Agências' : key==='resumo' ? 'Painel' : adminSections[key];
+        const shortcut = shortcuts.find(item=>item.key===key);
+        return <div class="branch"><a href={key==='agencias'?'/admin/agencias/':adminPath(key)} title={label} aria-label={label}
+          class:list={{divider:['assinaturas','parceiros','auditoria'].includes(key)}} aria-current={current===key?'page':undefined}>
+          <svg aria-hidden="true"><use href={'/dashicons/dashicons.svg#'+icon}/></svg><span>{label}</span>
+        </a>
+        {shortcut && <div class="submenu">
+          <a href={shortcut.href.replace('cadastro/','')}>Ver {label.toLowerCase()}</a>
+          <a href={shortcut.href} aria-current={Astro.url.pathname===shortcut.href?'page':undefined}>{shortcut.label}</a>
+        </div>}</div>
+      })}
+    </nav>
+    <button type="button" id="fold" aria-label="Recolher menu" title="Recolher menu"><Icon name="chevron" size={18}/><span>Recolher menu</span></button>
+  </dialog>
+  <div class="workspace">
+    <div class="tools">
+      <slot name="options"/>
+      <details><summary>Ajuda</summary>
+        <div><b>{title}</b><p>{current==='resumo' ? 'Use Opções de tela para escolher os blocos do painel. Clique no título de um bloco para recolhê-lo.' : 'Use o menu lateral para acessar as seções. Em Novo, você encontra os atalhos de cadastro.'}</p>
+        <a href="/faq/">Dúvidas frequentes →</a></div>
+      </details>
+    </div>
+    <header><h1>{title}</h1>
+      {agencies ? listing && <a class="primary-button" href="/admin/agencias/cadastro/">Cadastrar agência</a> : <slot name="action" />}
+    </header>
     <slot />
   </div>
 </div>
 <script>
   const root = document.querySelector<HTMLElement>('.admin');
   if (root) {
-  const drawer=root.querySelector<HTMLDialogElement>('#admin-drawer')!;
-  const toggle=root.querySelector<HTMLButtonElement>('#drawer-toggle')!;
-  const compact=matchMedia('(max-width: 960px)');
-  let collapsed=false;
-  function setDrawer(open:boolean){
-    if(drawer.open) drawer.close();
-    if(open) {
-      if(compact.matches) drawer.showModal();
-      else drawer.open=true;
+    const dropdowns=root.querySelectorAll<HTMLDetailsElement>('.quick, .tools details');
+    document.addEventListener('click',event=>{
+      for(const item of dropdowns) if(!item.contains(event.target as Node)) item.open=false;
+    });
+    document.addEventListener('keydown',event=>{
+      if(event.key==='Escape') for(const item of dropdowns) if(item.open){
+        item.open=false;
+        item.querySelector('summary')?.focus();
+      }
+    });
+    const drawer=root.querySelector<HTMLDialogElement>('#admin-drawer')!;
+    const toggle=root.querySelector<HTMLButtonElement>('#drawer-toggle')!;
+    const fold=root.querySelector<HTMLButtonElement>('#fold')!;
+    const compact=matchMedia('(max-width: 782px)');
+    for (const menu of drawer.querySelectorAll<HTMLElement>('.submenu')) {
+      const branch=menu.parentElement!;
+      const position=()=>{
+        const bounds=branch.getBoundingClientRect();
+        menu.style.setProperty('--menu-y', Math.max(32,Math.min(bounds.top,innerHeight-100))+'px');
+        menu.style.setProperty('--menu-x', (drawer.getBoundingClientRect().right-1)+'px');
+      };
+      branch.addEventListener('pointerenter',position);
+      branch.addEventListener('focusin',position);
+      drawer.addEventListener('scroll',()=>{ if(branch.matches(':hover,:focus-within')) position(); });
     }
-    toggle.setAttribute('aria-expanded',String(open));
-  }
-  function toggleDrawer(){
-    if(!compact.matches) collapsed=drawer.open;
-    setDrawer(!drawer.open);
-    if(!drawer.open) toggle.focus();
-  }
-  toggle.onclick=toggleDrawer;
-  drawer.querySelector('button')!.onclick=toggleDrawer;
-  drawer.addEventListener('close',()=>toggle.setAttribute('aria-expanded',String(drawer.open)));
-  drawer.addEventListener('click',event=>{
-    if(compact.matches && event.clientX>drawer.getBoundingClientRect().right) setDrawer(false);
-  });
-  compact.addEventListener('change',()=>setDrawer(!compact.matches && !collapsed));
-  if(compact.matches) setDrawer(false);
-  drawer.querySelector('nav')!.addEventListener('click',event=>{
-    if(compact.matches && (event.target as Element).closest('a')) setDrawer(false);
-  });
+    const key='streamer-space:admin-folded';
+    function resize(){
+      if(drawer.open) drawer.close();
+      drawer.open=!compact.matches;
+      root!.classList.toggle('folded',!compact.matches && fold.getAttribute('aria-expanded')==='false');
+    }
+    function collapse(value:boolean){
+      fold.setAttribute('aria-expanded',String(!value));
+      fold.title=value?'Expandir menu':'Recolher menu';
+      fold.setAttribute('aria-label',fold.title);
+      root!.classList.toggle('folded',value);
+    }
+    try { collapse(localStorage.getItem(key)==='yes'); } catch { collapse(false); }
+    fold.onclick=()=>{
+      const value=!root.classList.contains('folded');
+      collapse(value);
+      try { localStorage.setItem(key,value?'yes':'no'); } catch {}
+    };
+    toggle.onclick=()=>{
+      drawer.showModal();
+      toggle.setAttribute('aria-expanded','true');
+    };
+    drawer.querySelector('button')!.onclick=()=>drawer.close();
+    drawer.onclose=()=>toggle.setAttribute('aria-expanded','false');
+    drawer.onclick=event=>{
+      if(compact.matches && event.clientX>drawer.getBoundingClientRect().right) drawer.close();
+    };
+    compact.addEventListener('change',resize);
+    resize();
+    drawer.querySelector('[aria-current]')?.scrollIntoView({block:'nearest'});
   }
 </script>
 <style>
-  button { cursor:pointer; }
-  .page-title h1 { font-family:var(--font-display); line-height:1.1; }
-  .admin header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1rem; }
-  .admin header :global(a.primary-button) { color:var(--background); }
-  .page-title,.drawer-heading { display:flex; align-items:center; gap:.9rem; }
-  .page-title { min-width:0; }
-  .page-title h1 { font-size:clamp(1.4rem,2vw,2.15rem); }
-  .drawer-heading { justify-content:space-between; font-weight:750; padding:.25rem .35rem .8rem .75rem; border-bottom:1px solid var(--line); }
-  .drawer-heading button,#drawer-toggle { flex:none; display:grid; place-items:center; background:var(--surface); border:var(--card-border); border-radius:10px; color:var(--text); width:42px; height:42px; }
-  .drawer-heading button { width:34px; height:34px; border:none; color:var(--muted); }
-  .drawer-heading button:hover,#drawer-toggle:hover { background:var(--panel); color:var(--accent-hover); }
-  #admin-drawer { position:sticky; top:6rem; inset-inline:0; width:15.5rem; flex:none; max-height:calc(100dvh - 7rem); margin:0; padding:.75rem; color:var(--text); background:var(--surface); border:var(--card-border); border-radius:var(--card-radius); overflow:auto; }
-  #admin-drawer::backdrop { background:#050509aa; backdrop-filter:blur(5px); }
-  .admin nav { display:grid; gap:.25rem; padding-block:.75rem; }
-  nav a,.back-account { display:flex; align-items:center; gap:.75rem; width:100%; padding:.75rem; color:var(--muted); font-weight:600; font-size:.875rem; border-radius:9px; }
-  .back-account { border-top:1px solid var(--line); border-radius:0; padding-bottom:.25rem; }
-  .back-account:hover { color:var(--accent-hover); }
-  nav a:nth-child(3),nav a:nth-child(6),nav a:nth-child(10) { margin-top:.55rem; }
-  nav a[aria-current] { box-shadow:inset 3px 0 var(--accent); }
-  nav a:hover, nav a[aria-current] { background:#ff843c19; color:var(--accent-hover); }
-  :global(body:has(.admin) .header-inner) { width:calc(100% - 2 * clamp(.75rem,1.6vw,2rem)); }
-  :global(body:has(.admin) .site-footer) { display:none; }
+  :global(body:has(.admin) :is(.site-header,.site-footer)) { display:none; }
   :global(html:has(#admin-drawer:modal)) { overflow:hidden; }
-  .admin { display:flex; align-items:flex-start; gap:clamp(1rem,1.6vw,2rem); padding:1.5rem clamp(.75rem,1.6vw,2rem) 2rem; min-height:calc(100dvh - 5rem); overflow-wrap:anywhere; }
-  .workspace { flex:1; display:grid; grid-template-columns:minmax(0,1fr); min-width:0; gap:1.2rem; }
-  @media(max-width:960px) {
-    #admin-drawer { position:fixed; inset:0 auto 0 0; width:min(19rem,88vw); height:100dvh; max-height:100dvh; border-radius:0 1rem 1rem 0; }
-    #admin-drawer[open]:not(:modal) { display:none; }
-    .admin header :global(a.primary-button) { font-size:.85rem; min-height:40px; }
+  .admin {
+    --bar:32px; --rail:160px; --background:#f0f0f1; --surface:white; --panel:white;
+    --text:#1d2327; --muted:#50575e; --line:#c3c4c7; --accent:#2271b1; --accent-hover:#135e96;
+    --green:#136c32; --violet:#674399; --card-radius:2px; --card-border:1px solid var(--line);
+    --font-display:system-ui,sans-serif;
+    color-scheme:light; font:14px/1.5 var(--font-display); overflow-wrap:anywhere;
+    background:var(--background); color:var(--text); min-height:100dvh; padding:var(--bar) 0 0 var(--rail);
   }
+  .toolbar,#admin-drawer { position:fixed; background:#1d2327; color:white; z-index:50; }
+  .toolbar { inset:0 0 auto; height:var(--bar); display:flex; align-items:center; font-size:13px; }
+  button { background:none; border:0; font:inherit; color:inherit; cursor:pointer; }
+  .toolbar a,button,nav a { display:flex; align-items:center; gap:10px; padding:0 11px; min-height:var(--bar); }
+  .profile { margin-left:auto; min-width:0; }
+  .profile span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .toolbar a:hover,button:hover,nav a:hover { background:#2c3338; color:#72aee6; }
+  #admin-drawer { inset:var(--bar) auto 0 0; width:var(--rail); height:calc(100dvh - var(--bar)); max-height:none; margin:0; padding:10px 0; overflow:auto; border:none; font:inherit; }
+  nav a, #fold { width:100%; min-height:36px; }
+  nav a :global(svg) { opacity:.75; flex:none; }
+  .divider,#fold { margin-top:12px; }
+  .branch > a[aria-current] { background:var(--accent); color:white; font-weight:600; position:relative; }
+  .branch > a[aria-current]::after { content:''; position:absolute; right:0; border:8px solid transparent; border-right-color:var(--background); }
+  #fold { color:#c3c4c7; }
+  #fold :global(svg) { transform:rotate(90deg); }
+  .folded { --rail:38px; }
+  .folded #admin-drawer span,#drawer-toggle,#close-menu { display:none; }
+  .folded #fold :global(svg) { transform:rotate(-90deg); }
+  .workspace { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; padding:0 20px 40px; }
+  header { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+  h1 { font:400 24px/1.35 var(--font-display); letter-spacing:normal; margin:0; }
+  .workspace :global(:is(section)) { box-shadow:0 1px 1px #0000000a; padding:16px; }
+  .workspace :global(h2) { font:600 16px/1.4 var(--font-display); letter-spacing:normal; }
+  .workspace :global(:is(.primary-button,.account-login,.account-actions-list a)) { background:#f6f7f7; color:var(--accent-hover); border:1px solid var(--accent); border-radius:3px; min-height:32px; padding:5px 11px; font:500 13px/1.5 var(--font-display); }
+  .workspace :global(button.primary-button),.workspace :global(:is(.primary-button,.account-login,.account-actions-list a):hover) { background:var(--accent); color:white; }
+  .workspace :global(:is(input:not([type=checkbox]),select)) { padding:6px 9px; border:1px solid #8c8f94; border-radius:4px; background:white; color:var(--text); }
+  .workspace :global(:is([role=alert],.agency-row > .actions > .remove:not(:hover),[data-state="Em atraso"] .badge)) { color:#a31521; }
+  .workspace :global(:is(.badge,.status-chip,thead th)) { background:#f0f0f1; }
+  .workspace :global(:is(tr,.ledger):nth-child(even)) { background:#f6f7f7; }
+  .workspace :global(.agency-card) { border-radius:var(--card-radius); }
+  .workspace :global(.ledger) { padding:12px; }
+  .workspace :global(a:not([class])) { color:var(--accent-hover); }
+  .admin :global(:focus-visible) { outline:2px solid #3898db; outline-offset:1px; }
+  @media(max-width:782px){
+    .admin { --bar:46px; padding-left:0; }
+    #drawer-toggle,#close-menu { display:flex; }
+    #fold,#admin-drawer[open]:not(:modal) { display:none; }
+    #admin-drawer { inset:0 auto 0 0; width:min(260px,88vw); height:100dvh; }
+    #admin-drawer::backdrop { background:#0008; }
+    nav a { min-height:44px; }
+    .workspace { padding:0 10px 32px; }
+    .profile span { display:none; }
+  }
+
+  .toolbar svg,nav svg { width:20px; height:20px; fill:currentColor; }
+  nav a { gap:7px; padding:0 9px; font-size:14px; }
+  .branch { display:flow-root; }
+  .submenu { display:none; padding:6px 0; background:#2c3338; }
+  .submenu a { font-size:13px; min-height:29px; padding:5px 12px; color:#dcdcde; }
+  .submenu a[aria-current] { font-weight:600; color:white; }
+  .admin:not(.folded) .branch:has(> a[aria-current]) .submenu { display:block; }
+  @media(min-width:783px){
+    .folded .branch:is(:hover,:focus-within) .submenu,
+    .branch:not(:has(> a[aria-current])):is(:hover,:focus-within) .submenu {
+      display:block; position:fixed; top:var(--menu-y); left:var(--menu-x);
+      width:180px; box-shadow:0 3px 5px #0003; z-index:2;
+    }
+  }
+  .quick { position:relative; }
+  .quick summary { list-style:none; padding:0 10px; line-height:var(--bar); cursor:pointer; }
+  .quick summary:hover,.quick[open] { background:#2c3338; color:#72aee6; }
+  .quick div { position:absolute; background:#2c3338; color:white; min-width:168px; padding:6px 0; box-shadow:0 3px 5px #0003; }
+  .quick a { min-height:28px; }
+  .tools { position:relative; display:flex; justify-content:end; gap:6px; margin-bottom:-10px; }
+  .tools :global(summary) { cursor:pointer; color:#2c3338; background:white; border:1px solid var(--line); border-top:0; padding:4px 12px; font-size:13px; list-style:none; }
+  .tools :global(summary::after) { content:' ▾'; margin-left:6px; }
+  .tools :global(details[open] summary::after) { content:' ▴'; }
+  .tools :global(details > div) { position:absolute; right:0; top:100%; z-index:5; background:white; padding:16px; border:var(--card-border); width:min(100%,440px); box-shadow:0 4px 8px #0001; }
+  .workspace :global(p[role]) { background:white; border-left:4px solid #00a32a; padding:10px 12px; margin:0; box-shadow:0 1px 2px #0002; }
+  .workspace :global(p[role=alert]) { border-color:#d63638; }
+  .workspace :global(:is(.filters,.editor,.agency-card) :is(label,input,select)) { font-size:13px; }
+  .workspace :global(:is(.editor,.agency-card) label) { font-weight:600; }
+  .workspace :global(:is(.editor,.agency-card) :is(input:not([type=checkbox]),select)) { font-weight:400; min-height:32px; }
+  .workspace :global(input[type=checkbox]) { accent-color:var(--accent); }
+  .workspace :global(:is(td,th,.row,.row p)) { font-size:13px; }
+  .workspace :global(:is(td,th)) { padding:9px 10px; }
+  .workspace :global(tbody tr:nth-child(odd)) { background:#f6f7f7; }
+  .workspace :global(tbody tr:nth-child(even)) { background:white; }
+  .workspace :global(.row.ledger) { padding:10px; border:0; }
+  .workspace :global(.row.ledger:hover) { background:#f0f6fc; }
+  @media(max-width:480px){ .quick div { left:-80px; } }
 </style>

@@ -1,8 +1,17 @@
+import {recentLogin} from '../src/lib/recent-login.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
 import {neon} from '@neondatabase/serverless';
 import {change, benefit, overview, isAdmin} from '../src/lib/partnerships.ts';
+
+test('alterações administrativas exigem login recente',()=>{
+  const now=Date.now();
+  assert.equal(recentLogin({},now),false);
+  assert.equal(recentLogin({authenticatedAt:now-900000},now),false);
+  assert.equal(recentLogin({authenticatedAt:now+1},now),false);
+  assert.equal(recentLogin({authenticatedAt:now-899999},now),true);
+});
 
 const form = values => {
   const data = new FormData();
@@ -10,9 +19,10 @@ const form = values => {
   return data;
 };
 const user = () => ({id:randomBytes(32).toString('hex'),email:'example@example.org',emailVerified:true});
-test('apenas o ID configurado administra as parcerias',async()=>{
+test('apenas um administrador cadastrado administra as parcerias',async()=>{
   const outsider = user();
-  assert.equal(isAdmin(outsider),false);
+  process.env.STREAMER_ADMIN_ACCOUNT_ID=outsider.id;
+  assert.equal(await isAdmin(outsider),false);
   await assert.rejects(change(outsider,form({action:'partner'})),/Acesso negado/);
   await assert.rejects(change(outsider,form({action:'grant',confirm:'yes'})),/Acesso negado/);
   await assert.rejects(overview(outsider),/Acesso negado/);
@@ -26,7 +36,12 @@ test('concessão direta exige confirmação, conta e duração explícitas',asyn
       else process.env[key]=previous[key];
     }
   });
-  process.env.STREAMER_ADMIN_ACCOUNT_ID=admin.id;
+  t.mock.method(globalThis,'fetch',async (url,init)=>{
+    const {query,params}=JSON.parse(init.body);
+    assert.match(query,/FROM public.ss_admins/);
+    assert.deepEqual(params,[admin.id]);
+    return Response.json({fields:[{name:'ok',dataTypeID:23}],rows:[['1']]});
+  });
   process.env.STREAMER_AUTH_ISSUER='https://auth.example.test';
   process.env.STREAMER_BENEFITS_DATABASE_URL='postgres://test:test@db.example.test/test';
   const grant={action:'grant',partner:'11111111-1111-1111-1111-111111111111',account:user().id,days:30,confirm:'yes'};
@@ -36,12 +51,13 @@ test('concessão direta exige confirmação, conta e duração explícitas',asyn
 test('concorrência, cotas, revogação e convites em base de teste',{skip:process.env.RUN_PARTNER_TESTS!=='1'},async()=>{
   const sql=neon(process.env.STREAMER_BENEFITS_DATABASE_URL);
   const admin=user(),a=user(),b=user(),c=user();
-  process.env.STREAMER_ADMIN_ACCOUNT_ID=admin.id;
+  await sql`INSERT INTO ss_admins(account_id) VALUES (${admin.id})`;
   const run=(action,values)=>change(admin,form({action,...values}));
   const redeem=(account,code)=>change(account,form({action:'redeem',code}));
   const code='SS-'+randomBytes(10).toString('hex');
-  const {id:partner}=await run('partner',{name:code,kind:'Streamer',capacity:1});
+  let partner;
   try {
+    partner=(await run('partner',{name:code,kind:'Streamer',capacity:1})).id;
     const common={partner,days:30,validity:30};
     const {id:reward}=await run('benefit',{name:code,days:90});
     await assert.rejects(run('coupon',{...common,code,uses:1}),/Dados inválidos/);
@@ -74,6 +90,7 @@ test('concorrência, cotas, revogação e convites em base de teste',{skip:proce
     await assert.rejects(redeem(a,secret));
   } finally {
     await sql.transaction([
+      sql`DELETE FROM ss_admins WHERE account_id=${admin.id}`,
       sql`DELETE FROM ss_audit WHERE actor IN (${admin.id},${a.id},${b.id},${c.id})`,
       sql`UPDATE ss_partners SET coupon=NULL WHERE id=${partner}`,
       sql`DELETE FROM ss_grants WHERE pass IN (SELECT id FROM ss_passes WHERE partner=${partner} OR label=${code.toUpperCase()})`,

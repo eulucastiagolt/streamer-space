@@ -45,7 +45,7 @@ const groups = [
 ] as const;
 ---
 <SiteLayout title="Grátis ou Pro? · Streamer Space" description={description}>
-  <div class="comparison">
+  <div class="comparison site-intro">
     <div class="shell">
       <a class="text-button back" href={`${home}#planos`}><Icon name="chevron" size={18} /> Voltar aos planos</a>
       <header class="comparison-intro">
@@ -86,7 +86,7 @@ const groups = [
 <style>
   .comparison {
     padding-block: clamp(1rem, 3vw, 2.5rem) clamp(3rem, 6vw, 5rem);
-    background: radial-gradient(ellipse at 60% 0%, color-mix(in srgb, var(--violet) 12%, transparent), transparent 55%);
+    --intro-background: radial-gradient(ellipse at 60% 0%, color-mix(in srgb, var(--violet) 12%, transparent), transparent 55%);
   }
   .comparison .shell { max-width: 920px; }
   .back { color: var(--accent-hover); }

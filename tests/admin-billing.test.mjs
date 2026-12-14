@@ -28,5 +28,5 @@ test('distingue pagamentos, checkouts expirados e assinaturas em atraso', () => 
 
 test('bloqueia consulta sem administrador e fora do ambiente local', async () => {
   await assert.rejects(adminBilling({ id: '' }, new URL('http://localhost'), true, []), /restrito/);
-  await assert.rejects(adminBilling({ id: process.env.STREAMER_ADMIN_ACCOUNT_ID }, new URL('https://example.org'), false, []));
+  await assert.rejects(adminBilling({ id: 'a'.repeat(64), emailVerified:false }, new URL('https://example.org'), false, []));
 });

@@ -1,3 +1,4 @@
+import { deviceDatabase, deviceResponse } from './device-fixture.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
@@ -5,7 +6,7 @@ import { issueDesktopToken } from '../src/lib/desktop-jwt.ts';
 
 test('build Netlify habilita o dispositivo somente no domínio oficial', {
   skip: process.env.TEST_DEVICE_BUILD !== 'yes',
-}, async () => {
+}, async t => {
   delete process.env.STREAMER_BENEFITS_DATABASE_URL;
   delete process.env.STREAMER_ACCOUNTS_DATABASE_URL;
   delete process.env.STREAMER_DEVICE_JWT_SECRET;
@@ -44,7 +45,10 @@ test('build Netlify habilita o dispositivo somente no domínio oficial', {
 
   const key = randomBytes(32);
   process.env.STREAMER_DEVICE_JWT_SECRET = key.toString('hex');
-  const accessToken = await issueDesktopToken('c'.repeat(64), key);
+  const sid = crypto.randomUUID();
+  process.env.STREAMER_ACCOUNTS_DATABASE_URL = deviceDatabase;
+  t.mock.method(globalThis,'fetch',async (_,options)=>deviceResponse(options,'c'.repeat(64),sid));
+  const accessToken = await issueDesktopToken('c'.repeat(64), key, sid);
   const bearer = { headers: { Authorization: 'Bearer ' + accessToken } };
   assert.equal((await send('http://127.0.0.1', me, bearer)).status, 401);
   const response = await send(official, me, bearer);

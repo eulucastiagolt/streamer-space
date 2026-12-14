@@ -80,7 +80,7 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
             {Object.entries(tabs).map(([key, label]) => (
               <a href={`${home}conta/${key}/`} aria-current={tab === key ? 'page' : undefined}><Icon name={tabIcons[key as Tab]} size={18} />{label}</a>
             ))}
-            {isAdmin(account) && <a href="/admin/"><Icon name="gift" size={18} />Parcerias</a>}
+            {await isAdmin(account) && <a href="/admin/"><Icon name="gift" size={18} />Parcerias</a>}
           </nav>
           <form method="post" action={`${home}api/auth/logout`}>
             <button class="account-login" type="submit"><Icon name="logout" size={17} />Sair da conta</button>

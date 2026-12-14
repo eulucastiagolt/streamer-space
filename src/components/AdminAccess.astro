@@ -2,7 +2,7 @@
 interface Props { allowed: boolean; signedIn: boolean }
 const { allowed, signedIn } = Astro.props;
 ---
-    <section class="access" aria-labelledby="access-title">
+    <section class="access site-intro" aria-labelledby="access-title">
       <div class="access-card">
         <div class="access-symbol" aria-hidden="true">
           <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -20,7 +20,7 @@ const { allowed, signedIn } = Astro.props;
       </div>
     </section>
 <style>
-  .access { min-height:65svh; display:grid; place-items:center; padding:clamp(2rem,6vw,5rem) 1rem; background:radial-gradient(ellipse at top right,#221b31,transparent 65%),#141418; }
+  .access { min-height:65svh; display:grid; place-items:center; padding:clamp(2rem,6vw,5rem) 1rem; --intro-background:radial-gradient(ellipse at top right,#221b31,transparent 65%),#141418; }
   .access-card { width:min(100%,32rem); display:grid; justify-items:center; gap:1rem; padding:clamp(1.5rem,5vw,3rem); text-align:center; border:var(--card-border); border-radius:var(--card-radius); background:var(--surface); }
   .access-symbol { display:grid; place-items:center; width:4rem; height:4rem; color:var(--violet); background:#b698ff19; border-radius:var(--card-radius); }
   .access-card h1 { font-size:clamp(1.75rem,4vw,2.5rem); }

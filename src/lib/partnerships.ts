@@ -6,7 +6,16 @@ import { accountId, webAccountIssuer } from './streamer-account.ts';
 type User = { id: string; email?: string; emailVerified?: boolean };
 export const kinds = ['Streamer','Embaixador','Campanha','Equipe'];
 export const terms = new Map([[30,'30 dias'],[90,'90 dias'],[365,'1 ano'],[0,'Vitalício']]);
-export const isAdmin = (user?: User | null) => !!user?.id && user.id === process.env.STREAMER_ADMIN_ACCOUNT_ID;
+export async function isAdmin(user?: User | null) {
+  if (!user?.emailVerified || !/^[a-f0-9]{64}$/.test(user.id) || !process.env.STREAMER_BENEFITS_DATABASE_URL) return false;
+  try {
+    const rows = await db()`SELECT 1 FROM public.ss_admins WHERE account_id=${user.id}`;
+    return rows.length === 1;
+  } catch {
+    console.error('[admin] Falha ao consultar permissões.');
+    return false;
+  }
+}
 const db = () => neon(process.env.STREAMER_BENEFITS_DATABASE_URL!);
 const hash = (s: string) => createHash('sha256').update(s.trim().toUpperCase()).digest('hex');
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
@@ -20,7 +29,7 @@ export async function benefit(id: string) {
 }
 
 export async function overview(user: User) {
-  if (!isAdmin(user)) throw Error('Acesso negado');
+  if (!await isAdmin(user)) throw Error('Acesso negado');
   const sql = db();
   const [partners, passes, grants, audit, accounts, benefits] = await sql.transaction([
     sql`SELECT p.*, count(g.id)::int used FROM ss_partners p LEFT JOIN ss_passes c ON c.partner=p.id
@@ -46,7 +55,7 @@ export async function overview(user: User) {
 export async function change(user: User, data: FormData) {
   const get = (k: string) => String(data.get(k) ?? '').trim();
   const action = get('action');
-  if (action !== 'redeem' && !isAdmin(user)) throw Error('Acesso negado');
+  if (action !== 'redeem' && !await isAdmin(user)) throw Error('Acesso negado');
   const sql = db();
   const actor = user.id;
   let statement;

@@ -127,17 +127,28 @@ section[id] { scroll-margin-top: 2rem; }
 .account-signup:hover { background: var(--accent-hover); }
 .header-account-link { white-space: nowrap; }
 
-.hero { position: relative; isolation: isolate; overflow: hidden; border-bottom: 1px solid var(--line); }
-.hero::before {
+/* Let opening sections paint behind the header while their content stays in flow. */
+.site-intro {
+  --intro-backdrop-overlap: 10rem;
+  position: relative;
+  isolation: isolate;
+}
+.site-intro::before {
   content: '';
   position: absolute;
   z-index: -1;
-  inset: 0;
-  background:
+  inset: calc(-1 * var(--intro-backdrop-overlap)) 0 0;
+  pointer-events: none;
+  background: var(--intro-background);
+}
+.hero {
+  border-bottom: 1px solid var(--line);
+  clip-path: inset(calc(-1 * var(--intro-backdrop-overlap)) 0 0);
+  --intro-background:
     radial-gradient(ellipse at 81% 65%, #4a261f 0%, transparent 42%),
     radial-gradient(ellipse at 100% 20%, #271f42 0%, transparent 45%);
-  opacity: .82;
 }
+.hero::before { opacity: .82; }
 .hero-inner { min-height: 570px; display: grid; grid-template-columns: .93fr 1.12fr; align-items: center; gap: clamp(1.5rem, 4vw, 4.5rem); padding-block: clamp(3rem, 6.5vw, 6.5rem); }
 .eyebrow { display: inline-flex; align-items: center; gap: .55rem; color: var(--accent-hover); font: 600 .875rem/1.5 var(--font-mono); letter-spacing: .065em; }
 h1, h2, h3 { font-family: var(--font-display); letter-spacing: -.045em; }
@@ -278,7 +289,7 @@ h2 { font-size: clamp(1.85rem, 3.7vw, 3rem); line-height: 1.14; }
 .integration-list .feature-icon { width: 36px; height: 36px; color: var(--violet); background: #2b2440; }
 .integration-docs { display: inline-block; margin-top: .6rem; color: var(--accent-hover); text-decoration: underline; text-underline-offset: .2em; }
 
-.download-section { border-block: 1px solid var(--line); background: radial-gradient(ellipse at top, #281d1e, transparent 65%), #151519; }
+.download-section { border-bottom: 1px solid var(--line); --intro-background: radial-gradient(ellipse at top, #281d1e, transparent 65%), #151519; }
 .download-heading { max-width: 45rem; margin-inline: auto; text-align: center; }
 .section-icon { margin: 0 auto 1rem; }
 .download-heading h1 { font-size: clamp(2rem, 4vw, 3.5rem); line-height: 1.1; }

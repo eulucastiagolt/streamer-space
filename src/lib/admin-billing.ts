@@ -42,6 +42,6 @@ export function reconcile(accounts: Account[], checkouts: Checkouts) {
 }
 
 export async function adminBilling(user: { id: string }, url: URL, dev: boolean, accounts: Account[]) {
-  if (!isAdmin(user)) throw Error('Acesso restrito');
+  if (!await isAdmin(user)) throw Error('Acesso restrito');
   return reconcile(accounts, await stripeBilling(url, dev).sessions());
 }

@@ -1,3 +1,4 @@
+import { recentLogin } from '../../../lib/recent-login';
 import type { APIRoute } from 'astro';
 import { currentWebAccount, sameWebOrigin } from '../../../lib/streamer-web-login';
 import { isAdmin } from '../../../lib/partnerships';
@@ -30,7 +31,7 @@ export const POST: APIRoute = async context => {
     try {
       const agency = await currentAgency(await currentWebAccount(session));
       if (!agency) return new Response(null, { status: 403 });
-      await changeAgencyMember(agency.id, field('email'), action === 'member-add' ? 'add' : 'remove', false);
+      await changeAgencyMember(agency.id, field('email'), action === 'member-add' ? 'add' : 'remove', null);
       return redirect('/agencia/?resultado=ok', 303);
     } catch {
       return redirect('/agencia/?resultado=erro', 303);
@@ -38,7 +39,8 @@ export const POST: APIRoute = async context => {
   }
 
   const admin = await currentWebAccount(session).catch(() => null);
-  if (!admin || !isAdmin(admin) || !session) return new Response(null, { status: 403 });
+  if (!admin || !await isAdmin(admin) || !session) return new Response(null, { status: 403 });
+  if (!recentLogin(admin)) return context.redirect('/admin/confirmar/', 303);
   const id = field('id');
   if (action !== 'create' && !validAgencyId(id)) return new Response(null, { status: 400 });
   const base = '/admin/agencias/';
@@ -55,15 +57,15 @@ export const POST: APIRoute = async context => {
     const origin = import.meta.env.DEV ? url.origin : site!.origin;
     if (action === 'create' || action === 'invite') {
       const invite = action === 'create'
-        ? await createAgency(data, origin, import.meta.env.DEV)
-        : await renewAgencyInvite(id, origin, import.meta.env.DEV);
+        ? await createAgency(data, origin, admin.id, import.meta.env.DEV)
+        : await renewAgencyInvite(id, origin, admin.id, import.meta.env.DEV);
       session.set('agency-invite', { ...invite, owner: admin.id }, { ttl: 300 });
       if ('agencyId' in invite) return redirect(base + invite.agencyId + '/editar/?resultado=ok', 303);
     } else if (action === 'update') {
-      const invite = await updateAgency(id, data, origin, import.meta.env.DEV);
+      const invite = await updateAgency(id, data, origin, admin.id, import.meta.env.DEV);
       if (invite) session.set('agency-invite', { ...invite, owner: admin.id }, { ttl: 300 });
     } else if (memberAction) {
-      await changeAgencyMember(id, field('email'), action === 'member-add' ? 'add' : 'remove', true);
+      await changeAgencyMember(id, field('email'), action === 'member-add' ? 'add' : 'remove', admin.id);
     } else return new Response(null, { status: 400 });
     return redirect(back + 'resultado=ok', 303);
   } catch {
