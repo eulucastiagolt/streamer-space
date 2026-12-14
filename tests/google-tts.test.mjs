@@ -26,6 +26,7 @@ test('Standard voices and shared quota on development Neon', {skip:process.env.T
   const account = 'f'.repeat(64), sid = randomUUID();
   const token = await issueDesktopToken(account, signingKey(env), sid);
   let calls = 0;
+  let blocked = true;
   const realFetch = globalThis.fetch;
   t.mock.method(globalThis,'fetch',async (input, options) => {
     const path = new URL(input).pathname;
@@ -34,6 +35,7 @@ test('Standard voices and shared quota on development Neon', {skip:process.env.T
       return realFetch(input,{...options,body:options.body.replaceAll('ss_tts_monthly',table)});
     }
     assert.equal(options.headers['X-Goog-Api-Key'],'mock');
+    if (blocked) return Response.json({error:{message:'secret',details:[{reason:'API_KEY_SERVICE_BLOCKED'}]}},{status:403});
     if (path === '/v1/voices') return Response.json({voices:['A','B'].map(v=>({name:'pt-BR-Standard-'+v}))});
     assert.equal(path,'/v1/text:synthesize');
     assert.equal(JSON.parse(options.body).audioConfig.audioEncoding,'MP3');
@@ -46,6 +48,10 @@ test('Standard voices and shared quota on development Neon', {skip:process.env.T
   assert.equal((await speak('Standard-A')).status,429);
   await sql.query("INSERT INTO "+table+"(month_start,external_ceiling,verified_until) VALUES(date_trunc('month',now() AT TIME ZONE 'America/Los_Angeles'),3799992,now()+interval '1 hour')");
   assert.equal(await ttsAvailable(env),false);
+  const denied = await speak('Standard-A');
+  assert.equal(denied.status,502);
+  assert.deepEqual(await denied.json(),{error:'API_KEY_SERVICE_BLOCKED'});
+  blocked = false;
   for(const voice of ['Standard-A','Standard-B']) {
     const r=await speak(voice);
     assert.equal(r.status,200);

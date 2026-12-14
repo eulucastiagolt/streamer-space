@@ -5,6 +5,18 @@ const base = 'https://texttospeech.googleapis.com/v1/';
 const headers = { 'Cache-Control': 'no-store' };
 const fail = (status: number) => new Response(null, { status, headers });
 
+class ProviderError extends Error {}
+
+// Never relay Google's raw error, which may contain credentials or project data.
+async function providerError(response: Response) {
+  const payload = await response.json().catch(() => null);
+  const reason = payload?.error?.details?.find((entry: {reason?: string}) => entry?.reason)?.reason;
+  const known = ['API_KEY_SERVICE_BLOCKED', 'API_KEY_INVALID', 'API_KEY_HTTP_REFERRER_BLOCKED',
+    'API_KEY_IP_ADDRESS_BLOCKED', 'SERVICE_DISABLED', 'BILLING_DISABLED', 'CREDENTIALS_MISSING',
+    'API_KEY_EXPIRED', 'ACCESS_TOKEN_TYPE_UNSUPPORTED', 'CONSUMER_INVALID'];
+  return new ProviderError(known.includes(reason) ? reason : 'GOOGLE_HTTP_' + response.status);
+}
+
 // One shared row across users and function instances. Never refund uncertain requests.
 async function quota(bytes: number, env = process.env, ready = false) {
   const sql = neon(env.STREAMER_ACCOUNTS_DATABASE_URL!);
@@ -26,7 +38,7 @@ async function voices(key: string) {
   const response = await fetch(base + 'voices', {
     headers: { 'X-Goog-Api-Key': key }, redirect: 'error', signal: AbortSignal.timeout(2500),
   });
-  if (!response.ok) throw Error('Catálogo indisponível');
+  if (!response.ok) throw await providerError(response);
   const data = await response.json();
   return new Set<string>(data.voices.map((item: { name: string }) => item.name));
 }
@@ -52,7 +64,7 @@ export async function synthesize(request: Request, env = process.env) {
         typeof voice !== 'string' || !/^[a-z]{2}-[A-Z]{2}-Standard-[A-Z]$/.test(voice) ||
         languageCode !== voice.slice(0, 5) || !Number.isFinite(rate) || rate < 0.5 || rate > 2) return fail(400);
     const key = env.STREAMER_SPACE_OFFICIAL_YOUTUBE_API_KEY?.trim();
-    if (!key) return fail(503);
+    if (!key) return Response.json({error:'TTS_UNCONFIGURED'}, {status:503, headers});
     if (!await quota(0, env).catch(() => false)) return fail(429);
     if (!(await voices(key)).has(voice)) return fail(400);
     // UTF-8 bytes conservatively overestimate billable characters.
@@ -71,7 +83,8 @@ export async function synthesize(request: Request, env = process.env) {
     if (!response.ok) {
       await sql`UPDATE ss_tts_monthly SET female_ok=false, male_ok=false,
         exhausted=exhausted OR ${response.status === 429} WHERE month_start=${ticket.period}`;
-      return fail(response.status === 429 ? 429 : 502);
+      if (response.status === 429) return fail(429);
+      throw await providerError(response);
     }
     const { audioContent } = await response.json();
     if (typeof audioContent !== 'string' || !audioContent) return fail(502);
@@ -82,7 +95,8 @@ export async function synthesize(request: Request, env = process.env) {
     return new Response(Buffer.from(audioContent, 'base64'), {
       headers: { ...headers, 'Content-Type': 'audio/mpeg' },
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof ProviderError) return Response.json({error:error.message}, {status:502, headers});
     return fail(503);
   }
 }
