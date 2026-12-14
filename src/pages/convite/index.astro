@@ -6,7 +6,7 @@ Astro.response.headers.set('Cache-Control','private, no-store');
 Astro.response.headers.set('X-Robots-Tag','noindex');
 const account = await currentWebAccount(Astro.session).catch(() => null);
 ---
-<SiteLayout title="Convite Pro · Streamer Space" description="Ative seu benefício de parceria." signedIn={!!account} accountName={account?.name} accountPhoto={account?.photo} accountEmail={account?.email}>
+<SiteLayout title="Convite Pro · Streamer Space" description="Ative seu benefício de parceria." signedIn={!!account} accountName={account?.name} accountPhoto={account?.photo}>
   <section id="partner-invite">
     <p class="eyebrow">Programa de parcerias</p>
     <h1>Seu convite Pro</h1>

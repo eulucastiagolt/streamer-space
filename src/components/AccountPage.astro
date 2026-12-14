@@ -58,7 +58,7 @@ const managedPlan = state?.plans.find(item => item.manageable)?.plan;
 const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : (['monthly', 'annual'] as const);
 ---
 
-<SiteLayout title={tabs[tab] + " · Minha conta · Streamer Space"} description="Gerencie seu perfil, a segurança e o plano da sua conta Streamer Space." signedIn={!!account} accountName={name} accountPhoto={account?.photo} accountEmail={account?.email}>
+<SiteLayout title={tabs[tab] + " · Minha conta · Streamer Space"} description="Gerencie seu perfil, a segurança e o plano da sua conta Streamer Space." signedIn={!!account} accountName={name} accountPhoto={account?.photo}>
   <section class="account-background" aria-labelledby="account-title">
     <div class="shell account">
     {account && <h1 id="account-title">Minha conta</h1>}

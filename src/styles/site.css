@@ -456,12 +456,15 @@ h2 { font-size: clamp(1.85rem, 3.7vw, 3rem); line-height: 1.14; }
 .account-options button { width: 100%; }
 .account-options :is(a, button):is(:hover, :focus-visible) { background: #ffffff10; color: var(--text); }
 .account-options :is(a, button):hover svg { color: var(--accent); }
-.account-options .header-account-link { color: var(--text); justify-content: space-between; }
-.account-email { overflow: hidden; text-overflow: ellipsis; font-size: .78rem; color: var(--muted); font-weight: 400; }
+.account-options .header-account-link { color: var(--text); margin-block-end: .5rem; }
 .account-links { padding-block: .35rem; border-block: 1px solid #ffffff14; }
-.account-options form { padding-block: .25rem; }
-.account-legal { display: flex; justify-content: space-evenly; background: #ffffff08; border-radius: .875rem; }
-.account-legal a { padding: .55rem .4rem; font-size: .75rem; }
+.account-options form { padding-block: .5rem; }
+.account-legal { display: flex; background: #ffffff08; border-radius: .875rem; }
+.account-legal a { flex: 1 1 auto; justify-content: center; min-height: 44px; padding: .55rem .75rem; border-radius: 0; font-size: .75rem; }
+.account-legal a + a { border-inline-start: 1px solid #ffffff14; }
+.account-legal a:first-child { border-start-start-radius: inherit; border-end-start-radius: inherit; }
+.account-legal a:last-child { border-start-end-radius: inherit; border-end-end-radius: inherit; }
+.account-legal a:focus-visible { outline-offset: -2px; }
 @media (max-width: 860px) {
   .account-menu { position: static; }
   .account-options { right: 0; top: calc(100% + .5rem); }

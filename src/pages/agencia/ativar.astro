@@ -9,7 +9,7 @@ Astro.response.headers.set('X-Robots-Tag','noindex');
 // Preserve Origin for same-site form posts without sharing the invite URL.
 Astro.response.headers.set('Referrer-Policy','strict-origin');
 ---
-<SiteLayout signedIn={!!user} accountName={user?.name} accountPhoto={user?.photo} accountEmail={user?.email} title="Ativar agência · Streamer Space" description="Ative o acesso ao painel de agências.">
+<SiteLayout signedIn={!!user} accountName={user?.name} accountPhoto={user?.photo} title="Ativar agência · Streamer Space" description="Ative o acesso ao painel de agências.">
   <div class="shell agency-shell agency-narrow">
     <h1>Ativar agência</h1>
     <p id="agency-invalid" role="alert">Abra novamente o link original do convite. Se ele expirou ou já foi usado, solicite outro à equipe do Streamer Space.</p>

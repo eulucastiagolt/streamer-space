@@ -39,7 +39,7 @@ const invite = agencies && members && await Astro.session?.get('agency-invite') 
 if (invite) Astro.session?.delete('agency-invite');
 const pendingInvite = invite && invite.owner === user?.id ? invite : null;
 ---
-<SiteLayout title="Agências · Streamer Space" description="Gerencie as agências e seus associados." signedIn={!!user} accountName={user?.name} accountPhoto={user?.photo} accountEmail={user?.email}>
+<SiteLayout title="Agências · Streamer Space" description="Gerencie as agências e seus associados." signedIn={!!user} accountName={user?.name} accountPhoto={user?.photo}>
   {!agencies || !members ? <AdminAccess allowed={allowed} signedIn={!!user}/> : (
   <AdminShell agencies listing={!route}>
   {route && <a href={base}>← Voltar às agências</a>}

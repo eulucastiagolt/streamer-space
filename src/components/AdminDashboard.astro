@@ -68,7 +68,7 @@ const money=(n:number)=>new Intl.NumberFormat('pt-BR',{style:'currency',currency
 const renewal=active.filter(r=>r.label==='Próxima cobrança' && Date.parse(r.date)>=Date.now() && Date.parse(r.date)<=Date.now()+7*86400000);
 const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',overdue],['Renovações',renewal]] as const;
 ---
-<SiteLayout title={(data ? 'Administração' : allowed ? 'Painel indisponível' : 'Acesso restrito') + ' · Streamer Space'} description="Gestão de assinantes e parcerias" signedIn={!!user} accountName={user?.name} accountPhoto={user?.photo} accountEmail={user?.email}>
+<SiteLayout title={(data ? 'Administração' : allowed ? 'Painel indisponível' : 'Acesso restrito') + ' · Streamer Space'} description="Gestão de assinantes e parcerias" signedIn={!!user} accountName={user?.name} accountPhoto={user?.photo}>
   {!data ? (
     <AdminAccess allowed={allowed} signedIn={!!user}/>
   ) : (

@@ -16,11 +16,10 @@ interface Props {
   shareType?: 'website' | 'article';
   signedIn?: boolean;
   accountName?: string;
-  accountEmail?: string;
   accountPhoto?: string;
 }
 
-const { title, description, documentation = false, shareImage, shareImageAlt, shareType = 'website', signedIn, accountName = 'Minha conta', accountPhoto, accountEmail } = Astro.props;
+const { title, description, documentation = false, shareImage, shareImageAlt, shareType = 'website', signedIn, accountName = 'Minha conta', accountPhoto } = Astro.props;
 const home = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
 const logo = `${home}streamer-space.png`;
 const siteUrl = Astro.site ?? Astro.url;
@@ -87,7 +86,7 @@ const navigation = [
               <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.7" /></svg>
             </summary>
             <div class="account-options">
-              <a class="header-account-link" href={account + 'perfil/'} aria-current={currentPath === account + 'perfil/' ? 'page' : undefined}>Minha conta<span class="account-email">{accountEmail}</span></a>
+              <a class="header-account-link" href={account + 'perfil/'} aria-current={currentPath === account + 'perfil/' ? 'page' : undefined}>Ver perfil</a>
               <div class="account-links">
                 <a href={routes.download}><Icon name="download" size={18} />Baixar aplicativo</a>
                 <a href={account + 'faturamento/'}><Icon name="bolt" size={18} />Plano e faturamento</a>
@@ -117,7 +116,6 @@ const navigation = [
         const guest = header.querySelector('.account-actions');
         const name = menu.querySelector('strong');
         const photo = menu.querySelector('img');
-        const email = menu.querySelector('.account-email');
         let request;
 
         function remember() {
@@ -138,7 +136,6 @@ const navigation = [
             name.textContent = label;
             menu.querySelector('.user-photo span').textContent = label.charAt(0);
           }
-          email.textContent = profile?.email || '';
           const url = profile?.photo;
           if (!url) {
             photo.hidden = true;
