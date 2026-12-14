@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { currentWebAccount, sameWebOrigin } from '../../../lib/streamer-web-login';
 import { billing, sellingPro } from '../../../lib/billing';
+import { checkoutEmailEnabled, recordCheckoutLead } from '../../../lib/checkout-email';
 
 export const prerender = false;
 
@@ -13,13 +14,19 @@ export const POST: APIRoute = async context => {
     : new Response(null, { status, headers });
   if (!sellingPro(url, import.meta.env.DEV)) return fail(404, 'unavailable');
   if (!sameWebOrigin(context)) return fail(403, 'forbidden');
-  const plan = (await request.formData().catch(() => null))?.get('plan');
+  const data = await request.formData().catch(() => null);
+  const plan = data?.get('plan');
   if (plan !== 'monthly' && plan !== 'annual') return fail(400, 'invalid_plan');
   const back = '/conta/faturamento/';
   try {
     const account = await currentWebAccount(session);
     if (!account) return json ? fail(401, 'authentication_required') : redirect(back, 303);
-    const location = await billing(url, import.meta.env.DEV, account.id).checkout(plan);
+    const { url: location, id } = await billing(url, import.meta.env.DEV, account.id).checkoutDetails(plan);
+    if (checkoutEmailEnabled() && data?.get('recovery') === 'yes' && account.emailVerified && account.email && id) {
+      await recordCheckoutLead({ id: account.id, email: account.email }, plan, id, !import.meta.env.DEV).catch(() => {
+        console.warn('[email] Não foi possível registrar a autorização de lembrete.');
+      });
+    }
     return json ? Response.json({ location }, { headers })
       : new Response(null, { status: 303, headers: { ...headers, Location: location } });
   } catch {

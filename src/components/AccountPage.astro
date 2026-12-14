@@ -1,4 +1,5 @@
 ---
+import { checkoutEmailEnabled } from '../lib/checkout-email';
 import Icon from './Icon.astro';
 import SiteLayout from '../layouts/SiteLayout.astro';
 import { freePlan } from '../lib/streamer-account';
@@ -183,6 +184,7 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
                       {canSubscribe && !active && state && !state.blocked && (!state.open || state.open.url) && (
                         <form action={home + 'api/account/subscribe'} method="post" data-subscribe>
                           <input type="hidden" name="plan" value={plan} />
+                          {checkoutEmailEnabled() && <label class="checkout-opt-in"><input type="checkbox" name="recovery" value="yes" /> Aceito receber um lembrete por e-mail se não concluir a assinatura.</label>}
                           <button class={annual ? 'account-signup' : 'account-login'} type="submit">
                             {pending ? 'Retomar checkout' : state.open ? 'Trocar para ' + offer.name : (sandbox ? 'Testar ' : 'Assinar ') + offer.name} <span aria-hidden="true">→</span>
                           </button>

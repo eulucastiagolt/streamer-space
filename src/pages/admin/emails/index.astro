@@ -1,0 +1,229 @@
+---
+import AdminAccess from '../../../components/AdminAccess.astro';
+import AdminShell from '../../../components/AdminShell.astro';
+import SiteLayout from '../../../layouts/SiteLayout.astro';
+import { currentWebAccount } from '../../../lib/streamer-web-login';
+import { isAdmin } from '../../../lib/partnerships';
+import { emailStudio } from '../../../lib/email-studio';
+import { agencyEmailContent, emailEvents, emailFields, fieldNames, recoveryEmailContent, renderEmail } from '../../../lib/email-content';
+import { campaignsConfigured, listCampaigns } from '../../../lib/email-campaigns';
+import { checkoutEmailEnabled, checkoutLeads } from '../../../lib/checkout-email';
+import { desktopOrigin } from '../../../lib/desktop-origin';
+
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+Astro.response.headers.set('X-Robots-Tag', 'noindex');
+const user = await currentWebAccount(Astro.session).catch(() => null);
+const allowed = await isAdmin(user);
+const url = '/admin/emails/';
+const endpoint = '/api/admin/emails';
+const tabs = { templates: 'Templates', eventos: 'Eventos', campanhas: 'Campanhas', leads: 'Leads de checkout' } as const;
+const requested = Astro.url.searchParams.get('aba') ?? '';
+const tab = Object.hasOwn(tabs, requested) ? requested as keyof typeof tabs : 'templates';
+const studio = allowed ? await emailStudio().catch(() => null) : null;
+const campaigns = studio && tab === 'campanhas' ? await listCampaigns().catch(() => null) : [];
+const leads = studio && tab === 'leads' ? await checkoutLeads(!import.meta.env.DEV).catch(() => null) : [];
+if (!allowed) Astro.response.status = 403;
+else if (!studio || !campaigns || !leads) Astro.response.status = 503;
+const selected = studio?.templates.find(template => template.id === Astro.url.searchParams.get('id'));
+const kind = selected?.kind ?? (Astro.url.searchParams.get('tipo') === 'marketing' ? 'marketing' : 'transactional');
+const values = selected?.content ?? (kind === 'marketing' ? recoveryEmailContent : agencyEmailContent);
+const sample = kind === 'transactional' ? { agencyEmail: 'agencia@example.org' } : { unsubscribe: '#' };
+const statusMessages: Record<string, string> = {
+  saved: 'Rascunho salvo.',
+  published: 'Vínculo do evento atualizado.',
+  sent: import.meta.env.DEV ? 'O Resend aceitou o envio de teste.' : 'O Resend aceitou a solicitação de envio.',
+  draft: 'Rascunho criado no Resend.',
+  'campaign-sent': 'O Resend aceitou o disparo da campanha.',
+  failed: 'A operação falhou. Se houve uma tentativa de envio, confira o Resend antes de repetir.',
+  invalid: 'Confira os dados e tente novamente.',
+  ineligible: 'O checkout ainda não atende aos critérios de recuperação ou já houve uma tentativa de envio.',
+  unpublished: 'Publique um template para o evento de recuperação de checkout.',
+  unavailable: 'A recuperação de checkout está desativada neste ambiente.',
+  'not-configured': 'O remetente do Resend precisa ser configurado.',
+};
+const result = Astro.url.searchParams.get('resultado') ?? '';
+const message = Object.hasOwn(statusMessages, result) && statusMessages[result];
+const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' });
+const canCampaign = campaignsConfigured() && desktopOrigin(Astro.url);
+---
+<SiteLayout title="E-mails · Streamer Space" description="Gerencie templates e campanhas de e-mail." signedIn={!!user} accountName={user?.name} accountPhoto={user?.photo}>
+  {!allowed ? <AdminAccess allowed={false} signedIn={!!user}/> :
+    <AdminShell emails name={user?.name} photo={user?.photo}>
+      <div class="email-studio">
+        <nav class="email-tabs" aria-label="E-mails">
+          {Object.entries(tabs).map(([key, label]) =>
+            <a href={url + '?aba=' + key} aria-current={tab === key ? 'page' : undefined}>{label}</a>)}
+        </nav>
+        {message && <p class="notice" role="status">{message}</p>}
+        {!studio && <p class="notice" role="alert">Não foi possível carregar os templates. Confira a conexão com o banco e a migração de e-mails.</p>}
+
+        {studio && tab === 'templates' && <div class="studio-grid">
+          <aside class="email-card template-list" aria-label="Templates salvos">
+            <h2>Biblioteca</h2>
+            <div class="email-actions">
+              <a href={url + '?tipo=transacional'}>Novo transacional</a>
+              <a href={url + '?tipo=marketing'}>Novo marketing</a>
+            </div>
+            {studio.templates.length ? <ul>{studio.templates.map(template => (
+              <li><a href={url + '?id=' + template.id} aria-current={template.id === selected?.id ? 'page' : undefined}>{template.name}</a>
+                <small>{template.kind === 'marketing' ? 'Marketing' : 'Transacional'}</small></li>
+            ))}</ul> : <p>Seus templates salvos aparecerão aqui.</p>}
+          </aside>
+          <section class="email-card">
+            <h2>{selected ? 'Editar template' : kind === 'marketing' ? 'Novo template de marketing' : 'Novo template transacional'}</h2>
+            <form id="email-editor" method="post" action={endpoint}>
+              <input type="hidden" name="id" value={selected?.id ?? ''} />
+              <input type="hidden" name="kind" value={kind} />
+              <label>Nome interno<input name="name" required maxlength="100" value={selected?.name ?? ''} /></label>
+              {fieldNames.map(key => <label>{emailFields[key].label}
+                {key === 'message' || key === 'note'
+                  ? <textarea name={key} rows={key === 'message' ? 5 : 2} required={key !== 'note'} maxlength={emailFields[key].limit}>{values[key]}</textarea>
+                  : <input name={key} required maxlength={emailFields[key].limit} value={values[key]} />}
+              </label>)}
+              {kind === 'marketing' && <label>Página do botão para campanhas
+                <input name="campaignPath" maxlength="300" placeholder="/planos/comparar/" value={values.campaignPath ?? ''} />
+              </label>}
+              <div class="email-actions">
+                <button class="primary-button" name="action" value="save">Salvar rascunho</button>
+                <button class="secondary" name="action" value="test" formnovalidate>Simular envio no Resend</button>
+              </div>
+            </form>
+          </section>
+          <section class="email-card email-preview">
+            <div class="preview-heading"><h2>Prévia</h2><label><input id="email-mobile" type="checkbox" /> Celular</label></div>
+            <p id="email-subject"><strong>Assunto</strong> {values.subject}</p>
+            <p id="email-preheader"><strong>Prévia da caixa</strong> {values.preview}</p>
+            <iframe id="rendered-email" title="Prévia do template" sandbox="" srcdoc={renderEmail(values, '#', sample).html}></iframe>
+          </section>
+        </div>}
+
+        {studio && tab === 'eventos' && <div class="email-stack">
+          {Object.entries(emailEvents).map(([key, event]) => {
+            const binding = studio.events.find(item => item.event_key === key);
+            const options = studio.templates.filter(item => item.kind === event.kind);
+            const active = options.find(item => item.id === binding?.template_id);
+            return <section class="email-card">
+              <h2>{event.label}</h2><p><code>{key}</code></p>
+              <p>{key === 'agency.invited' ? 'Enviado ao cadastrar, trocar o e-mail ou renovar o convite de uma agência.' :
+                'Disponível para envio manual após a expiração de um checkout autorizado.'}</p>
+              <p>Em uso: <strong>{active ? active.name + ' · ' + binding?.content.subject : key === 'agency.invited' ? 'Template padrão' : 'Sem template publicado'}</strong></p>
+              <form method="post" action={endpoint}>
+                <input type="hidden" name="event" value={key} />
+                {options.length ? <>
+                  <label>Template<select name="id" required>
+                    <option value="">Selecione um template salvo</option>
+                    {options.map(item => <option value={item.id} selected={item.id === active?.id}>{item.name}</option>)}
+                  </select></label>
+                  <div class="email-actions"><button name="action" value="publish" class="primary-button">Publicar neste evento</button>
+                    {binding && <button class="secondary" name="action" value="reset" formnovalidate>{key === 'agency.invited' ? 'Restaurar padrão' : 'Desvincular template'}</button>}
+                  </div>
+                </> : <p>Crie um template em <a href={url}>Templates</a> para vinculá-lo a este evento.</p>}
+              </form>
+            </section>;
+          })}
+        </div>}
+
+        {studio && tab === 'campanhas' && <div class="email-stack">
+          <section class="email-card">
+            <h2>Nova campanha</h2>
+            <p>Use um template de marketing salvo. O Resend cria um rascunho para o segmento configurado, com link de descadastro no rodapé.</p>
+            {canCampaign ? <form method="post" action={endpoint}>
+              <label>Nome da campanha<input name="name" required maxlength="100" /></label>
+              <label>Template<select name="id" required><option value="">Selecione um template de marketing</option>
+                {studio.templates.filter(item => item.kind === 'marketing').map(item => <option value={item.id}>{item.name}</option>)}
+              </select></label>
+              <button class="primary-button" name="action" value="campaign-create">Criar rascunho de campanha</button>
+            </form> : <p>Configure o remetente e o segmento de marketing do Resend para começar.</p>}
+          </section>
+          <section class="email-card">
+            <h2>Campanhas</h2>
+            {!campaigns ? <p role="alert">Não foi possível carregar as campanhas.</p> : campaigns.length ? <ul class="studio-records">
+              {campaigns.map(row => <li><div><strong>{row.name}</strong>
+                <p>{row.sent_at ? 'Envio aceito pelo Resend' : row.attempted_at ? 'Tentativa registrada. Confira o status no Resend.' : 'Rascunho'} · {date.format(new Date(row.created_at))}</p></div>
+                {canCampaign && !row.attempted_at && <form method="post" action={endpoint}>
+                  <input type="hidden" name="id" value={row.id} />
+                  <label class="check"><input type="checkbox" name="confirm" value="yes" required /> Confirmo o disparo para o segmento de marketing</label>
+                  <button class="primary-button" name="action" value="campaign-send">Disparar campanha</button>
+                </form>}
+              </li>)}
+            </ul> : <p>Nenhuma campanha criada.</p>}
+          </section>
+        </div>}
+
+        {studio && tab === 'leads' && <section class="email-card">
+          <h2>Leads de checkout</h2>
+          <p>Até 100 autorizações dos últimos 30 dias. Antes do envio, o sistema consulta a Stripe para confirmar que o checkout mais recente expirou e que não há assinatura ativa ou checkout em andamento.</p>
+          {!checkoutEmailEnabled() && <p class="notice">A coleta de autorizações e os lembretes estão desativados neste ambiente.</p>}
+          {import.meta.env.DEV && <p>Em desenvolvimento, o Resend simula o envio para o endereço de teste.</p>}
+          {!leads ? <p role="alert">Não foi possível carregar os leads.</p> : leads.length ? <ul class="studio-records">
+            {leads.map(row => <li><div><strong>{row.email}</strong><p>{row.plan === 'annual' ? 'Pro anual' : 'Pro mensal'} · {date.format(new Date(row.authorized_at))}</p></div>
+              {row.opted_out_at ? <span>Descadastrado</span> : row.sent_at ? <span>Envio aceito</span> : row.attempted_at ?
+                <span>Tentativa registrada. Confira o Resend.</span> : checkoutEmailEnabled() && <form method="post" action={endpoint}>
+                  <input type="hidden" name="account" value={row.account_id} />
+                  <button class="primary-button" name="action" value="recover">Verificar e enviar lembrete</button>
+                </form>}
+            </li>)}
+          </ul> : <p>Nenhuma autorização de lembrete registrada.</p>}
+        </section>}
+      </div>
+    </AdminShell>}
+</SiteLayout>
+<script>
+  import { fieldNames, renderEmail, type EmailContent } from '../../../lib/email-content';
+  const editor = document.querySelector<HTMLFormElement>('#email-editor');
+  const frame = document.querySelector<HTMLIFrameElement>('#rendered-email');
+  if (editor && frame) {
+    let pending = 0;
+    editor.addEventListener('input', () => {
+      clearTimeout(pending);
+      pending = window.setTimeout(() => {
+        const fields = new FormData(editor);
+        const content = Object.fromEntries(fieldNames.map(key => [key, String(fields.get(key) ?? '')])) as EmailContent;
+        const options = fields.get('kind') === 'transactional' ? { agencyEmail: 'agencia@example.org' } : { unsubscribe: '#' };
+        frame.srcdoc = renderEmail(content, '#', options).html;
+        for (const [selector, label, value] of [
+          ['#email-subject', 'Assunto', content.subject], ['#email-preheader', 'Prévia da caixa', content.preview],
+        ]) {
+          const field = document.querySelector(selector);
+          const heading = document.createElement('strong');
+          heading.textContent = label;
+          field?.replaceChildren(heading, ' ' + value);
+        }
+      }, 180);
+    });
+    const mobile = document.querySelector<HTMLInputElement>('#email-mobile');
+    mobile?.addEventListener('change', () => frame.classList.toggle('mobile', mobile.checked));
+  }
+</script>
+<style>
+  .email-studio { display:grid; gap:16px; }
+  .email-tabs,.email-actions { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .email-tabs { border-bottom:1px solid var(--line); }
+  .email-tabs a { padding:8px 12px; font-weight:600; border-bottom:3px solid transparent; }
+  .email-tabs a[aria-current] { border-color:var(--accent); color:var(--accent); }
+  .studio-grid { display:grid; grid-template-columns:minmax(145px, .55fr) minmax(250px, 1fr) minmax(0, 1.3fr); gap:16px; align-items:start; }
+  .email-stack { display:grid; gap:16px; max-width:1000px; }
+  .email-card { border:1px solid var(--line); background:var(--surface); padding:18px; min-width:0; }
+  .email-card h2 { font-size:1.1rem; margin-block-end:12px; }
+  .email-card p + p { margin-top:8px; }
+  form { display:grid; gap:12px; margin-top:12px; }
+  label { display:grid; gap:4px; font-weight:600; }
+  input:not([type=checkbox]),textarea,select { width:100%; min-width:0; background:white; color:#1d2327; border:1px solid #8c8f94; border-radius:3px; padding:7px 9px; font:inherit; }
+  textarea { resize:vertical; }
+  .email-card a { color:var(--accent); text-decoration:underline; }
+  .email-card button { justify-self:start; }
+  .secondary { border:1px solid var(--accent); background:var(--surface); color:var(--accent); padding:7px 10px; border-radius:3px; font:inherit; cursor:pointer; }
+  .notice { padding:10px 12px; border:1px solid var(--line); border-left:4px solid var(--accent); background:var(--surface); }
+  .template-list ul,.studio-records { padding:0; list-style:none; margin:12px 0 0; }
+  .template-list li,.studio-records li { border-top:1px solid var(--line); padding:10px 0; }
+  .template-list small { display:block; color:var(--muted); }
+  .template-list a[aria-current] { font-weight:700; }
+  .studio-records li,.preview-heading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:8px; }
+  .studio-records form { margin:0; }
+  .check,.preview-heading label { display:flex; align-items:center; gap:6px; }
+  iframe { display:block; margin:12px auto 0; width:100%; height:560px; border:1px solid var(--line); background:#101013; }
+  iframe.mobile { width:min(100%, 360px); }
+  @media (max-width:1200px) { .studio-grid { grid-template-columns:minmax(0, 1fr) minmax(0, 1fr); } .template-list { grid-column:1 / -1; } }
+  @media (max-width:740px) { .studio-grid { grid-template-columns:minmax(0, 1fr); } }
+</style>

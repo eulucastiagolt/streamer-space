@@ -1,0 +1,94 @@
+---
+import AdminShell from '../../../components/AdminShell.astro';
+import AdminAccess from '../../../components/AdminAccess.astro';
+import SiteLayout from '../../../layouts/SiteLayout.astro';
+import { currentWebAccount } from '../../../lib/streamer-web-login';
+import { isAdmin } from '../../../lib/partnerships';
+import { youtubeUsage, ttsUsage } from '../../../lib/google-usage';
+
+
+export const prerender = false;
+Astro.response.headers.set('Cache-Control','private, no-store');
+Astro.response.headers.set('X-Robots-Tag','noindex');
+const user=await currentWebAccount(Astro.session).catch(()=>null);
+const allowed=await isAdmin(user);
+if (!allowed) Astro.response.status=403;
+const [tts,yt]=allowed ? await Promise.all([
+  ttsUsage().catch(()=>undefined),youtubeUsage().catch(()=>null)
+]) : [null,null];
+function level(used:number,limit:number) {
+  return used>=limit?'Limite atingido':used>=limit*.8?'Atenção':'Dentro do limite';
+}
+const n=(v:number|null)=>v===null?'—':v.toLocaleString('pt-BR');
+const date=(v:string|Date)=>new Date(v).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});
+const links=[
+  ['YouTube Data API','apis/api/youtube.googleapis.com/quotas'],
+  ['Text-to-Speech','apis/api/texttospeech.googleapis.com/quotas'],
+  ['Todas as cotas','iam-admin/quotas'],
+  ['Faturamento','billing'],
+];
+const configured=!!process.env.STREAMER_SPACE_OFFICIAL_YOUTUBE_API_KEY?.trim();
+---
+<SiteLayout title="APIs e cotas · Streamer Space" description="Consumo das integrações" signedIn={!!user} accountName={user?.name} accountPhoto={user?.photo}>
+{!allowed ? <AdminAccess allowed={false} signedIn={!!user}/> :
+<AdminShell apis name={user?.name} photo={user?.photo}>
+  <a slot="action" class="primary-button" href="/admin/apis/">Atualizar</a>
+  <div class="cards">
+    <section>
+      <div class="bar"><h2>Google Text-to-Speech</h2>{tts && configured ? <strong class:list={{ok:tts.valid&&!tts.exhausted&&tts.reserved<tts.budget*.8}}>{!tts.valid||tts.exhausted?'Bloqueado':level(tts.reserved,tts.budget)}</strong> : <strong>{tts===undefined?'Sem leitura':'Bloqueado'}</strong>}</div>
+      <p>Vozes Standard · {tts?.period.slice(0,7) ?? new Date().toLocaleDateString('pt-BR',{month:'long',year:'numeric',timeZone:'America/Los_Angeles'})} · {import.meta.env.DEV?'Desenvolvimento':'Site'}</p>
+      {tts ? <>
+        <div class="numbers">
+          <div>Reservado<b>{n(tts.reserved)}</b></div>
+          <div>Saldo seguro<b>{n(tts.remaining)}</b></div>
+          <div>Limite interno<b>{n(tts.budget)}</b></div>
+        </div>
+        <progress aria-label="Reserva mensal" value={tts.reserved} max={tts.budget||1}/>
+        <p>Franquia de 4 milhões de caracteres. Margem de 200 mil e reserva externa de {n(tts.external_ceiling)}. Cada byte UTF-8 enviado é reservado como um caractere, inclusive em caso de falha.</p>
+        <p>{tts.exhausted?'Franquia bloqueada por limite.':!tts.valid?'Validação vencida.':!tts.tested?'Aguardando validação das duas vozes.':'Validação até '+date(tts.verified_until)+' (Brasília).'}</p>
+      </> : <>
+        <div class="numbers">
+          <div>Franquia mensal<b>{n(4000000)}</b></div>
+          <div>Margem<b>{n(200000)}</b></div>
+          <div>Teto global<b>{n(3800000)}</b></div>
+        </div>
+        <p>{tts===undefined?'Não foi possível consultar o contador. Tente atualizar o painel.':'Ainda não há cota de TTS reservada para este ambiente neste mês.'} O consumo e o saldo estão indisponíveis.</p>
+      </>}
+      {!configured && <p><b>Chave do Google ausente</b>{import.meta.env.DEV?'Configure a chave oficial no .env.local e reinicie o servidor.':'Confira a configuração do servidor.'}</p>}
+    </section>
+    <section>
+      <div class="bar"><h2>YouTube Data API</h2>{yt && <strong class:list={{ok:yt.used<yt.limit*.8}}>{level(yt.used,yt.limit)}</strong>}</div>
+      {yt ? <>
+        <p>Unidades estimadas hoje · Renovação à meia-noite do Pacífico</p>
+        <div class="numbers">
+          <div>Consumo<b>{n(yt.used)}</b></div>
+          <div>Restante<b>{n(yt.remaining)}</b></div>
+          <div>Limite diário<b>{n(yt.limit)}</b></div>
+        </div>
+        <progress aria-label="Consumo diário" value={yt.used} max={yt.limit}/>
+        <p>{n(yt.videos)} consultas de vídeo × 1 unidade · {n(yt.streams)} tentativas de chat × 5 unidades.</p>
+        <p>Contamos a tentativa mesmo se o vídeo não tiver chat disponível. O saldo pode ser menor se outras aplicações usarem a mesma cota.</p>
+      </> : <p>Contador diário indisponível.</p>}
+    </section>
+  </div>
+  <section>
+    <h2>Conferir no Google Cloud</h2>
+    <p>Chave do YouTube e TTS {configured?'configurada':'ausente'} neste ambiente. As estimativas incluem apenas o uso registrado aqui desde a ativação dos contadores. O aviso aparece aos 80%.</p>
+    <nav>{links.map(([name,path])=><a target="_blank" rel="noopener noreferrer" href={'https://console.cloud.google.com/'+path}>{name} ↗</a>)}</nav>
+  </section>
+</AdminShell>}
+</SiteLayout>
+<style>
+.cards,.numbers{display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
+section{border:1px solid var(--line);background:white;min-width:0}
+.bar,nav a{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+strong{color:#8a2424;background:#fcf0f1;padding:4px 9px;border-radius:3px}
+strong.ok{color:#006b38;background:#edfaef}
+p{color:var(--muted);margin:12px 0;line-height:1.6}
+.numbers{grid-template-columns:repeat(3,1fr);margin:20px 0 10px}
+b{display:block;font-size:clamp(17px,2vw,24px);font-variant-numeric:tabular-nums}
+progress{width:100%;accent-color:var(--accent)}
+nav{display:flex;gap:20px;flex-wrap:wrap}nav a{border-top:1px solid #ddd;padding:10px 0;color:var(--accent-hover)}
+@media(max-width:1050px){.cards{grid-template-columns:1fr}}
+@media(max-width:520px){.numbers{grid-template-columns:1fr}}
+</style>

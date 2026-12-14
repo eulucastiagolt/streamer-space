@@ -1,3 +1,4 @@
+import '../../../../../lib/local-env';
 import type { APIRoute } from 'astro';
 import { youtubeIntegration } from '../../../../../lib/youtube-integration';
 

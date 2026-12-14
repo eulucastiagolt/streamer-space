@@ -1,23 +1,24 @@
 ---
 import Icon from './Icon.astro';
 import { createLabels, adminPath, adminSections, type AdminSection } from '../lib/admin-routes';
-const { agencies = false, listing = true, section = 'resumo', name, photo } = Astro.props as {
-  agencies?: boolean; listing?: boolean; section?: AdminSection; name?: string; photo?: string;
+const { agencies = false, emails = false, listing = true, section = 'resumo', name, photo } = Astro.props as {
+  agencies?: boolean; emails?: boolean; listing?: boolean; section?: AdminSection; name?: string; photo?: string;
 };
 
 const items = [
   ['resumo','dashboard'], ['contas','admin-users'], ['agencias','building'],
   ['assinaturas','tickets-alt'], ['pagamentos','money'], ['renovacoes','update'], ['atrasos','clock'],
   ['parceiros','groups'], ['beneficios','awards'], ['cupons','tag'], ['convites','email'], ['beneficiarios','businessperson'],
-  ['auditoria','backup']
+  ['emails','email-alt'], ['apis','chart-bar'], ['auditoria','backup']
 ] as const;
 const shortcuts = items.flatMap(([key])=>{
+  if (key === 'emails' || key === 'apis') return [];
   const label = key==='agencias' ? 'Cadastrar agência' : createLabels[key];
   const href = key==='agencias' ? '/admin/agencias/' : adminPath(key);
   return label ? [{ key, label, href: href+'cadastro/' }] : [];
 });
-const current = agencies ? 'agencias' : section;
-const title = agencies ? 'Agências' : section === 'resumo' ? 'Painel' : adminSections[section];
+const current = Astro.props.apis ? 'apis' : emails ? 'emails' : agencies ? 'agencias' : section;
+const title = current === 'apis' ? 'APIs e cotas' : emails ? 'E-mails' : agencies ? 'Agências' : section === 'resumo' ? 'Painel' : adminSections[section];
 ---
 <div class="admin">
   <div class="toolbar">
@@ -34,9 +35,9 @@ const title = agencies ? 'Agências' : section === 'resumo' ? 'Painel' : adminSe
     <button type="button" id="close-menu"><Icon name="close" size={18}/>Fechar menu</button>
     <nav aria-label="Administração">
       {items.map(([key,icon])=>{
-        const label = key==='agencias' ? 'Agências' : key==='resumo' ? 'Painel' : adminSections[key];
+        const label = key==='apis' ? 'APIs e cotas' : key==='emails' ? 'E-mails' : key==='agencias' ? 'Agências' : key==='resumo' ? 'Painel' : adminSections[key];
         const shortcut = shortcuts.find(item=>item.key===key);
-        return <div class="branch"><a href={key==='agencias'?'/admin/agencias/':adminPath(key)} title={label} aria-label={label}
+        return <div class="branch"><a href={key==='apis'?'/admin/apis/':key==='emails'?'/admin/emails/':key==='agencias'?'/admin/agencias/':adminPath(key)} title={label} aria-label={label}
           class:list={{divider:['assinaturas','parceiros','auditoria'].includes(key)}} aria-current={current===key?'page':undefined}>
           <svg aria-hidden="true"><use href={'/dashicons/dashicons.svg#'+icon}/></svg><span>{label}</span>
         </a>

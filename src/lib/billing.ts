@@ -70,7 +70,8 @@ export const billingReference = (account: string) =>
   'ss-' + createHash('sha256').update(account).digest('hex').slice(0, 32);
 
 const plans = ['monthly', 'annual'] as const;
-const pending = new Map<string, { plan: ProPlan; request: Promise<string> }>();
+type Checkout = { url: string; id?: string };
+const pending = new Map<string, { plan: ProPlan; request: Promise<Checkout> }>();
 const date = (unix: number) => new Date(unix * 1000).toISOString();
 
 function matchesPrice(price: Price, plan: ProPlan, id: string, live: boolean) {
@@ -182,7 +183,7 @@ export function stripeBilling(url: URL, dev: boolean, env = process.env) {
     if (checkoutPlan(session) !== plan || session.client_reference_id !== reference ||
         (customer && session.customer !== customer) || session.success_url !== back ||
         session.status !== 'open') throw Error('Checkout da Stripe inválido');
-    return checkoutUrl(session.url);
+    return { url: checkoutUrl(session.url), id: session.id };
   }
 
   async function cancelSubscription(id: string) {
@@ -227,17 +228,23 @@ export function billing(url: URL, dev: boolean, account: string, env = process.e
       },
       blocked,
       previous: checkouts[0]?.session.id,
+      latestCheckout: checkouts[0] && {
+        id: checkouts[0].session.id,
+        status: checkouts[0].session.status,
+        plan: checkouts[0].plan,
+        expiresAt: checkouts[0].session.expires_at * 1000,
+      },
       customer,
     };
   }
 
-  async function start(plan: ProPlan) {
+  async function start(plan: ProPlan): Promise<Checkout> {
     const state = await status();
-    if (state.active) return back;
+    if (state.active) return { url: back };
     if (state.blocked) throw Error('Assinatura pendente');
     if (state.open) {
       if (!state.open.url) throw Error('Já existe um checkout aberto em outro endereço');
-      if (state.open.plan === plan) return state.open.url;
+      if (state.open.plan === plan) return { url: state.open.url, id: state.open.id };
     }
     const customer = stripe.live && !state.customer
       ? await saveStripeCustomer(account, await stripe.createCustomer(reference), env)
@@ -245,7 +252,7 @@ export function billing(url: URL, dev: boolean, account: string, env = process.e
     return stripe.createCheckout(plan, reference, back, customer, state.previous, state.open?.id);
   }
 
-  async function checkout(plan: ProPlan) {
+  async function checkoutDetails(plan: ProPlan) {
     if (!sellingPro(url, dev, env)) throw Error('Checkout indisponível');
     const requestKey = (stripe.live ? 'live-' : 'test-') + reference;
     const current = pending.get(requestKey);
@@ -258,6 +265,10 @@ export function billing(url: URL, dev: boolean, account: string, env = process.e
     return request;
   }
 
+  async function checkout(plan: ProPlan) {
+    return (await checkoutDetails(plan)).url;
+  }
+
   async function cancel(plan: ProPlan, expectedId: string) {
     const item = (await status()).plans.find(item => item.plan === plan);
     const subscription = stripe.live ? item?.manageable : item?.active;
@@ -265,5 +276,5 @@ export function billing(url: URL, dev: boolean, account: string, env = process.e
     if (!stripe.live || !subscription.cancelsAtPeriodEnd) await stripe.cancelSubscription(subscription.id);
   }
 
-  return { checkout, status, cancel };
+  return { checkout, checkoutDetails, status, cancel };
 }

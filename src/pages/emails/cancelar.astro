@@ -1,0 +1,40 @@
+---
+import SiteLayout from '../../layouts/SiteLayout.astro';
+import { emailUuid } from '../../lib/email-studio';
+import { unsubscribeCheckout } from '../../lib/checkout-email';
+
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+Astro.response.headers.set('X-Robots-Tag', 'noindex');
+Astro.response.headers.set('Referrer-Policy', 'strict-origin');
+const token = Astro.url.searchParams.get('k') ?? '';
+const valid = emailUuid.test(token);
+let completed = false;
+let failed = false;
+if (Astro.request.method === 'POST') {
+  const origin = import.meta.env.DEV ? Astro.url.origin : Astro.site?.origin;
+  if (!valid || Astro.request.headers.get('origin') !== origin) return new Response(null, { status: 403 });
+  try {
+    await unsubscribeCheckout(token);
+    completed = true;
+  } catch {
+    Astro.response.status = 503;
+    failed = true;
+  }
+}
+---
+<SiteLayout title="Cancelar lembrete · Streamer Space" description="Gerencie o recebimento do lembrete de assinatura.">
+  <main class="shell reminder">
+    <h1>Lembrete de assinatura</h1>
+    {completed ? <p role="status">O recebimento desse lembrete foi cancelado.</p> :
+      valid ? <form method="post">
+        {failed && <p role="alert">Não foi possível cancelar agora. Tente novamente.</p>}
+        <p>Confirme para deixar de receber o lembrete sobre a assinatura que você iniciou.</p>
+        <button class="primary-button" type="submit">Cancelar recebimento</button>
+      </form> : <p>O link de cancelamento está incompleto.</p>}
+  </main>
+</SiteLayout>
+<style>
+  .reminder { max-width: 620px; padding-block: 64px; }
+  p { margin-block: 16px; }
+</style>

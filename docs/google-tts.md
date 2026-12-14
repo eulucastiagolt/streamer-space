@@ -1,5 +1,19 @@
 # Google Cloud TTS no site
 
+## Painel e desenvolvimento
+
+Em /admin/apis/ o contador de TTS vem do Neon do ambiente atual. O YouTube
+usa um total diário atualizado junto à reserva existente (migração 016).
+Cada tentativa de stream inclui a consulta de vídeo. A estimativa pode
+superestimar tentativas interrompidas e não inclui usos fora do ambiente.
+O limite padrão de 10.000 unidades pode ser ajustado em YOUTUBE_DAILY_QUOTA.
+
+Em desenvolvimento, nunca copie para o Neon local a linha de produção.
+Só ative uma cota local após descontar a parcela inteira do saldo em produção.
+Uma restauração do banco de desenvolvimento exige nova conferência do consumo.
+Execute node tests/google-local.mjs para testar a autenticação local e acrescente
+--live para consumir a parcela de teste com duas sínteses reais.
+
 O servidor usa STREAMER_SPACE_OFFICIAL_YOUTUBE_API_KEY. A chave precisa permitir
 Text-to-Speech e YouTube. Nunca inclua a chave no aplicativo.
 
