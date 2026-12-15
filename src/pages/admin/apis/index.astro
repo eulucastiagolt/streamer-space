@@ -39,12 +39,13 @@ const configured=!!process.env.STREAMER_SPACE_OFFICIAL_YOUTUBE_API_KEY?.trim();
       <p>Vozes Standard · {tts?.period.slice(0,7) ?? new Date().toLocaleDateString('pt-BR',{month:'long',year:'numeric',timeZone:'America/Los_Angeles'})} · {import.meta.env.DEV?'Desenvolvimento':'Site'}</p>
       {tts ? <>
         <div class="numbers">
-          <div>Reservado<b>{n(tts.reserved)}</b></div>
+          <div>Consumo no site<b>{n(tts.reserved)}</b></div>
           <div>Saldo seguro<b>{n(tts.remaining)}</b></div>
           <div>Limite interno<b>{n(tts.budget)}</b></div>
         </div>
-        <progress aria-label="Reserva mensal" value={tts.reserved} max={tts.budget||1}/>
-        <p>Franquia de 4 milhões de caracteres. Margem de 200 mil e reserva externa de {n(tts.external_ceiling)}. Cada byte UTF-8 enviado é reservado como um caractere, inclusive em caso de falha.</p>
+        <progress aria-label="Consumo mensal da cota interna" value={tts.reserved} max={tts.budget||1}/>
+        <p>O consumo mostra quanto as tentativas de síntese já descontaram da cota interna do site neste mês. Cada byte do texto em UTF-8 conta como um caractere, inclusive se a tentativa falhar.</p>
+        <p>Franquia de 4 milhões de caracteres. Margem de 200 mil e reserva externa de {n(tts.external_ceiling)}.</p>
         <p>{tts.exhausted?'Franquia bloqueada por limite.':!tts.valid?'Validação vencida.':!tts.tested?'Aguardando validação das duas vozes.':'Validação até '+date(tts.verified_until)+' (Brasília).'}</p>
       </> : <>
         <div class="numbers">
