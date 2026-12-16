@@ -80,18 +80,25 @@ async function googleRequest(path: string, params: Record<string, string>, key: 
   throw new YoutubeError(code, status, reasons, rateLimited && /^\d{1,5}$/.test(retryAfter ?? '') ? retryAfter! : undefined);
 }
 
-const videos = new Map<string, { data: VideosResponse; expiresAt: number }>();
+const videos = new Map<string, { data: VideosResponse; fetchedAt: number; full: boolean }>();
 
-async function videoMetadata(videoId: string, key: string, signal: AbortSignal) {
+async function videoMetadata(videoId: string, key: string, signal: AbortSignal, operation: YoutubeOperation) {
+  const full = operation === 'videos';
   const cached = videos.get(videoId);
-  if (cached && cached.expiresAt > Date.now()) return cached.data;
+  if (cached && (!full || cached.full)) {
+    const details = cached.data.items?.find(item => item.id === videoId)?.liveStreamingDetails;
+    const ttl = !full && details?.activeLiveChatId && !details.actualEndTime ? 60_000 : 15_000;
+    if (Date.now() - cached.fetchedAt < ttl) return cached.data;
+  }
 
-  const response = await googleRequest('videos', { id: videoId, part: 'snippet,liveStreamingDetails' }, key,
-    AbortSignal.any([signal, AbortSignal.timeout(5_000)]));
+  const params: Record<string, string> = full
+    ? { id: videoId, part: 'snippet,liveStreamingDetails' }
+    : { id: videoId, part: 'liveStreamingDetails', fields: 'items(id,liveStreamingDetails(activeLiveChatId,actualEndTime))' };
+  const response = await googleRequest('videos', params, key, AbortSignal.any([signal, AbortSignal.timeout(5_000)]));
   const data: VideosResponse = await response.json();
   if (!Array.isArray(data?.items)) throw providerUnavailable();
   if (videos.size >= 128 && !videos.has(videoId)) videos.delete(videos.keys().next().value!);
-  videos.set(videoId, { data, expiresAt: Date.now() + 15_000 });
+  videos.set(videoId, { data, fetchedAt: Date.now(), full });
   return data;
 }
 
@@ -140,7 +147,7 @@ export async function youtubeIntegration(request: Request, operation: YoutubeOpe
 
     let relaying = false;
     try {
-      const data = await videoMetadata(videoId, key, signal);
+      const data = await videoMetadata(videoId, key, signal, operation);
       signal.throwIfAborted();
       if (operation === 'videos') return Response.json(data, { headers: noStore });
 

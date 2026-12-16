@@ -1,0 +1,41 @@
+---
+interface Props {
+  title: string;
+  unit: string;
+  cadence: 'daily' | 'monthly';
+  rows: { period: string; used: number }[];
+}
+
+const { title, unit, cadence, rows } = Astro.props;
+const max = Math.max(1, ...rows.map(({ used }) => used));
+const number = new Intl.NumberFormat('pt-BR');
+const date = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'UTC',
+  month: 'short',
+  ...(cadence === 'daily' ? { day: 'numeric' } : { year: 'numeric' }),
+});
+---
+<section aria-label={title}>
+  <h2>{title}</h2>
+  <p>{unit} · {cadence === 'daily' ? 'Últimos 7 dias' : 'Últimos 6 meses'}</p>
+  {rows.length ? (
+    <ul>
+      {rows.map(({ period, used }) => <li>
+        <time datetime={cadence === 'daily' ? period : period.slice(0, 7)}>{date.format(new Date(period))}</time>
+        <span class="track" aria-hidden="true"><span style={`width:${100 * used / max}%`}></span></span>
+        <span class="value">{number.format(used)}</span>
+      </li>)}
+    </ul>
+  ) : <p>Sem registros disponíveis para este período.</p>}
+</section>
+
+<style>
+section { border: var(--card-border); background: var(--surface); min-width: 0; }
+p { color: var(--muted); margin: 8px 0 16px; }
+ul { list-style: none; padding: 0; margin: 0; }
+li { display: grid; grid-template-columns: minmax(0, 8ch) minmax(0, 1fr) minmax(0, 10ch); align-items: center; gap: 8px; padding: 8px 0; }
+li + li { border-top: 1px solid var(--line); }
+.track { display: block; height: 8px; background: var(--background); border-radius: 4px; overflow: hidden; }
+.track span { display: block; height: 100%; background: var(--accent); }
+.value { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+</style>

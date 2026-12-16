@@ -1,95 +1,201 @@
 ---
 import AdminShell from '../../../components/AdminShell.astro';
 import AdminAccess from '../../../components/AdminAccess.astro';
+import ApiUsageHistory from '../../../components/ApiUsageHistory.astro';
 import SiteLayout from '../../../layouts/SiteLayout.astro';
 import { currentWebAccount } from '../../../lib/streamer-web-login';
 import { isAdmin } from '../../../lib/partnerships';
-import { youtubeUsage, ttsUsage } from '../../../lib/google-usage';
-
+import { quotaLevel, youtubeUsage, ttsUsage } from '../../../lib/google-usage';
 
 export const prerender = false;
-Astro.response.headers.set('Cache-Control','private, no-store');
-Astro.response.headers.set('X-Robots-Tag','noindex');
-const user=await currentWebAccount(Astro.session).catch(()=>null);
-const allowed=await isAdmin(user);
-if (!allowed) Astro.response.status=403;
-const [tts,yt]=allowed ? await Promise.all([
-  ttsUsage().catch(()=>undefined),youtubeUsage().catch(()=>null)
-]) : [null,null];
-function level(used:number,limit:number) {
-  return used>=limit?'Limite atingido':used>=limit*.8?'Atenção':'Dentro do limite';
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+Astro.response.headers.set('X-Robots-Tag', 'noindex');
+const user = await currentWebAccount(Astro.session).catch(() => null);
+const allowed = await isAdmin(user);
+if (!allowed) Astro.response.status = 403;
+const [ttsData, youtubeData] = allowed ? await Promise.all([
+  ttsUsage().catch(() => null),
+  youtubeUsage().catch(() => null),
+]) : [null, null];
+
+const tts = ttsData?.current;
+const yt = youtubeData?.current;
+const configured = !!process.env.STREAMER_SPACE_OFFICIAL_YOUTUBE_API_KEY?.trim();
+const number = new Intl.NumberFormat('pt-BR');
+const formatDate = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short',
+});
+const formatPercent = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
+function percent(used: number, limit: number) {
+  const value = Math.floor(1000 * used / limit) / 10;
+  return used > 0 && value === 0 ? '< 0,1% utilizado' : formatPercent.format(value) + '% utilizado';
 }
-const n=(v:number|null)=>v===null?'—':v.toLocaleString('pt-BR');
-const date=(v:string|Date)=>new Date(v).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});
-const links=[
-  ['YouTube Data API','apis/api/youtube.googleapis.com/quotas'],
-  ['Text-to-Speech','apis/api/texttospeech.googleapis.com/quotas'],
-  ['Todas as cotas','iam-admin/quotas'],
-  ['Faturamento','billing'],
+
+const quotaStatus = {
+  ok: 'Dentro do limite',
+  warning: 'Atenção',
+  critical: 'Perto do limite',
+  limit: 'Limite atingido',
+  blocked: 'Bloqueado',
+  unavailable: 'Sem leitura',
+};
+type Status = keyof typeof quotaStatus;
+
+const ttsQuota = tts ? quotaLevel(tts.reserved, tts.budget) : null;
+const ttsLevel: Status = !ttsData ? 'unavailable' : !tts || !tts.valid ? 'blocked'
+  : tts.exhausted && ttsQuota !== 'limit' ? 'blocked' : ttsQuota ?? 'blocked';
+const ytLevel: Status = yt ? quotaLevel(yt.used, yt.limit) : 'unavailable';
+const notices: { heading: string; text: string; href?: string; level: Status }[] = [];
+if (!configured) notices.push({
+  heading: 'Chave do Google ausente',
+  text: 'Confira a configuração do servidor para YouTube e Text-to-Speech.',
+  level: 'blocked',
+});
+if (!ttsData) notices.push({
+  heading: 'Text-to-Speech · Sem leitura',
+  text: 'Não foi possível consultar a cota mensal. Use Atualizar para tentar novamente.',
+  href: '#tts', level: 'unavailable',
+});
+else if (!tts || !tts.valid) notices.push({
+  heading: 'Text-to-Speech · Cota indisponível',
+  text: !tts ? 'A cota deste mês ainda precisa ser configurada.' : 'A validação da cota mensal venceu.',
+  href: '#tts', level: 'blocked',
+});
+else if (tts.exhausted && ttsLevel === 'blocked') notices.push({
+  heading: 'Text-to-Speech · Síntese bloqueada',
+  text: 'O controle de cota interrompeu novas sínteses. Confira a cota do projeto no Google Cloud.',
+  href: '#tts', level: 'blocked',
+});
+else if (ttsLevel === 'warning' || ttsLevel === 'critical' || ttsLevel === 'limit') notices.push({
+  heading: 'Text-to-Speech · ' + quotaStatus[ttsLevel],
+  text: ttsLevel === 'limit'
+    ? 'A síntese está bloqueada pelo controle da cota interna.'
+    : number.format(tts.remaining) + ' caracteres internos ainda disponíveis neste mês.',
+  href: '#tts', level: ttsLevel,
+});
+if (!yt) notices.push({
+  heading: 'YouTube · Sem leitura',
+  text: 'Não foi possível consultar a cota diária. Use Atualizar para tentar novamente.',
+  href: '#youtube', level: 'unavailable',
+});
+else if (ytLevel !== 'ok') notices.push({
+  heading: 'YouTube · ' + quotaStatus[ytLevel],
+  text: ytLevel === 'limit'
+    ? 'A estimativa de hoje atingiu o limite diário configurado. Confira a cota no Google Cloud.'
+    : number.format(yt.remaining) + ' unidades estimadas ainda disponíveis hoje.',
+  href: '#youtube', level: ytLevel,
+});
+
+const links = [
+  ['Cotas do YouTube', 'apis/api/youtube.googleapis.com/quotas'],
+  ['Cotas do Text-to-Speech', 'apis/api/texttospeech.googleapis.com/quotas'],
+  ['Todas as cotas', 'iam-admin/quotas'],
+  ['Faturamento', 'billing'],
 ];
-const configured=!!process.env.STREAMER_SPACE_OFFICIAL_YOUTUBE_API_KEY?.trim();
 ---
 <SiteLayout title="APIs e cotas · Streamer Space" description="Consumo das integrações" signedIn={!!user} accountName={user?.name} accountPhoto={user?.photo}>
-{!allowed ? <AdminAccess allowed={false} signedIn={!!user}/> :
-<AdminShell apis name={user?.name} photo={user?.photo}>
-  <a slot="action" class="primary-button" href="/admin/apis/">Atualizar</a>
-  <div class="cards">
-    <section>
-      <div class="bar"><h2>Google Text-to-Speech</h2>{tts && configured ? <strong class:list={{ok:tts.valid&&!tts.exhausted&&tts.reserved<tts.budget*.8}}>{!tts.valid||tts.exhausted?'Bloqueado':level(tts.reserved,tts.budget)}</strong> : <strong>{tts===undefined?'Sem leitura':'Bloqueado'}</strong>}</div>
-      <p>Vozes Standard · {tts?.period.slice(0,7) ?? new Date().toLocaleDateString('pt-BR',{month:'long',year:'numeric',timeZone:'America/Los_Angeles'})} · {import.meta.env.DEV?'Desenvolvimento':'Site'}</p>
-      {tts ? <>
-        <div class="numbers">
-          <div>Consumo no site<b>{n(tts.reserved)}</b></div>
-          <div>Saldo seguro<b>{n(tts.remaining)}</b></div>
-          <div>Limite interno<b>{n(tts.budget)}</b></div>
+  {!allowed ? <AdminAccess allowed={false} signedIn={!!user}/> :
+    <AdminShell apis name={user?.name} photo={user?.photo}>
+      <a slot="action" class="primary-button" href="/admin/apis/">Atualizar</a>
+
+      <section aria-labelledby="notices-title">
+        <div class="bar">
+          <h2 id="notices-title">Avisos de uso</h2>
+          <span class="muted">Consultado em {formatDate.format(new Date())} (Brasília)</span>
         </div>
-        <progress aria-label="Consumo mensal da cota interna" value={tts.reserved} max={tts.budget||1}/>
-        <p>O consumo mostra quanto as tentativas de síntese já descontaram da cota interna do site neste mês. Cada byte do texto em UTF-8 conta como um caractere, inclusive se a tentativa falhar.</p>
-        <p>Franquia de 4 milhões de caracteres. Margem de 200 mil e reserva externa de {n(tts.external_ceiling)}.</p>
-        <p>{tts.exhausted?'Franquia bloqueada por limite.':!tts.valid?'Validação vencida.':!tts.tested?'Aguardando validação das duas vozes.':'Validação até '+date(tts.verified_until)+' (Brasília).'}</p>
-      </> : <>
-        <div class="numbers">
-          <div>Franquia mensal<b>{n(4000000)}</b></div>
-          <div>Margem<b>{n(200000)}</b></div>
-          <div>Teto global<b>{n(3800000)}</b></div>
-        </div>
-        <p>{tts===undefined?'Não foi possível consultar o contador. Tente atualizar o painel.':'Ainda não há cota de TTS reservada para este ambiente neste mês.'} O consumo e o saldo estão indisponíveis.</p>
-      </>}
-      {!configured && <p><b>Chave do Google ausente</b>{import.meta.env.DEV?'Configure a chave oficial no .env.local e reinicie o servidor.':'Confira a configuração do servidor.'}</p>}
-    </section>
-    <section>
-      <div class="bar"><h2>YouTube Data API</h2>{yt && <strong class:list={{ok:yt.used<yt.limit*.8}}>{level(yt.used,yt.limit)}</strong>}</div>
-      {yt ? <>
-        <p>Unidades estimadas hoje · Renovação à meia-noite do Pacífico</p>
-        <div class="numbers">
-          <div>Consumo<b>{n(yt.used)}</b></div>
-          <div>Restante<b>{n(yt.remaining)}</b></div>
-          <div>Limite diário<b>{n(yt.limit)}</b></div>
-        </div>
-        <progress aria-label="Consumo diário" value={yt.used} max={yt.limit}/>
-        <p>{n(yt.videos)} consultas de vídeo × 1 unidade · {n(yt.streams)} tentativas de chat × 5 unidades.</p>
-        <p>Contamos a tentativa mesmo se o vídeo não tiver chat disponível. O saldo pode ser menor se outras aplicações usarem a mesma cota.</p>
-      </> : <p>Contador diário indisponível.</p>}
-    </section>
-  </div>
-  <section>
-    <h2>Conferir no Google Cloud</h2>
-    <p>Chave do YouTube e TTS {configured?'configurada':'ausente'} neste ambiente. As estimativas incluem apenas o uso registrado aqui desde a ativação dos contadores. O aviso aparece aos 80%.</p>
-    <nav>{links.map(([name,path])=><a target="_blank" rel="noopener noreferrer" href={'https://console.cloud.google.com/'+path}>{name} ↗</a>)}</nav>
-  </section>
-</AdminShell>}
+        {notices.length ? <ul class="notices">
+          {notices.map(({ heading, text, href, level }) => <li data-level={level}>
+            <strong>{href ? <a href={href}>{heading}</a> : heading}</strong>
+            <p>{text}</p>
+          </li>)}
+        </ul> : <p>Nenhuma cota monitorada chegou a 80%.</p>}
+        <p class="muted">Atenção a partir de 80%, aviso crítico a partir de 95% e limite atingido a partir de 100%.</p>
+      </section>
+
+      <div class="cards">
+        <section id="tts" aria-labelledby="tts-title">
+          <div class="bar">
+            <h2 id="tts-title">Google Text-to-Speech</h2>
+            <span class="status" data-level={configured ? ttsLevel : 'blocked'}>{configured ? quotaStatus[ttsLevel] : 'Chave ausente'}</span>
+          </div>
+          <p class="muted">Vozes Standard · {tts ? 'Cota de ' + tts.period.slice(0, 7) : 'Cota mensal'} · {import.meta.env.DEV ? 'Desenvolvimento' : 'Site'}</p>
+          {tts ? <>
+            <dl class="numbers">
+              <div><dt>Consumo no site</dt><dd>{number.format(tts.reserved)}</dd></div>
+              <div><dt>Saldo seguro</dt><dd>{number.format(tts.remaining)}</dd></div>
+              <div><dt>Limite interno</dt><dd>{number.format(tts.budget)}</dd></div>
+            </dl>
+            <label class="usage">
+              <span>{tts.budget > 0 ? percent(tts.reserved, tts.budget) + ' da cota interna' : 'Sem cota interna disponível'}</span>
+              <progress value={tts.reserved} max={tts.budget || 1}/>
+            </label>
+            <p>Cada byte UTF-8 do texto conta como um caractere na cota interna, inclusive se a síntese falhar.</p>
+            <p class="muted">Franquia monitorada de 4 milhões de caracteres, com margem de 200 mil e reserva externa de {number.format(tts.external_ceiling)}. O mês vira no horário do Pacífico.</p>
+            {tts.valid && !tts.exhausted && <p class="muted">
+              {tts.tested ? 'Validação até ' + formatDate.format(new Date(tts.verified_until)) + ' (Brasília).' : 'Aguardando validação das duas vozes.'}
+            </p>}
+          </> : <p>Consumo e saldo mensais indisponíveis.</p>}
+        </section>
+
+        <section id="youtube" aria-labelledby="youtube-title">
+          <div class="bar">
+            <h2 id="youtube-title">YouTube Data API</h2>
+            <span class="status" data-level={ytLevel}>{quotaStatus[ytLevel]}</span>
+          </div>
+          <p class="muted">Unidades estimadas hoje · Cota diária · {import.meta.env.DEV ? 'Desenvolvimento' : 'Site'}</p>
+          {yt ? <>
+            <dl class="numbers">
+              <div><dt>Consumo estimado</dt><dd>{number.format(yt.used)}</dd></div>
+              <div><dt>Saldo estimado</dt><dd>{number.format(yt.remaining)}</dd></div>
+              <div><dt>Limite diário</dt><dd>{number.format(yt.limit)}</dd></div>
+            </dl>
+            <label class="usage">
+              <span>{percent(yt.used, yt.limit)} da cota diária estimada</span>
+              <progress value={yt.used} max={yt.limit}/>
+            </label>
+            <p>{number.format(yt.streams)} tentativas de conexão ao chat. A estimativa contabiliza 5 unidades por tentativa de chat e 1 unidade por solicitação registrada para identificação da live, mesmo quando o servidor reutiliza os dados.</p>
+            <p class="muted">A cota renova à meia-noite do Pacífico. Outras aplicações podem reduzir o saldo real da mesma cota.</p>
+          </> : <p>Consumo e saldo diários indisponíveis.</p>}
+        </section>
+      </div>
+
+      <div class="cards">
+        <ApiUsageHistory title="Histórico do Text-to-Speech" unit="Caracteres contabilizados" cadence="monthly" rows={ttsData?.history ?? []}/>
+        <ApiUsageHistory title="Histórico do YouTube" unit="Unidades estimadas" cadence="daily" rows={youtubeData?.history ?? []}/>
+      </div>
+
+      <section aria-labelledby="cloud-title">
+        <h2 id="cloud-title">Conferir no Google Cloud</h2>
+        <p>O painel mostra o uso contabilizado neste ambiente. Consulte o Google Cloud para ver o total do projeto e os valores cobrados.</p>
+        <nav aria-label="Google Cloud">
+          {links.map(([name, path]) => <a target="_blank" rel="noopener noreferrer" href={'https://console.cloud.google.com/' + path}>{name} ↗</a>)}
+        </nav>
+      </section>
+    </AdminShell>}
 </SiteLayout>
+
 <style>
-.cards,.numbers{display:grid;gap:16px;grid-template-columns:repeat(2,minmax(0,1fr))}
-section{border:1px solid var(--line);background:white;min-width:0}
-.bar,nav a{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-strong{color:#8a2424;background:#fcf0f1;padding:4px 9px;border-radius:3px}
-strong.ok{color:#006b38;background:#edfaef}
-p{color:var(--muted);margin:12px 0;line-height:1.6}
-.numbers{grid-template-columns:repeat(3,1fr);margin:20px 0 10px}
-b{display:block;font-size:clamp(17px,2vw,24px);font-variant-numeric:tabular-nums}
-progress{width:100%;accent-color:var(--accent)}
-nav{display:flex;gap:20px;flex-wrap:wrap}nav a{border-top:1px solid #ddd;padding:10px 0;color:var(--accent-hover)}
-@media(max-width:1050px){.cards{grid-template-columns:1fr}}
-@media(max-width:520px){.numbers{grid-template-columns:1fr}}
+.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+section { border: var(--card-border); background: var(--surface); min-width: 0; scroll-margin-top: 64px; }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.status { color: #50575e; background: #f0f0f1; padding: 4px 9px; border-radius: 3px; font-weight: 600; }
+.status[data-level="ok"] { color: var(--green); background: #edfaef; }
+.status[data-level="warning"] { color: #694900; background: #fff5d8; }
+.status:is([data-level="limit"], [data-level="critical"], [data-level="blocked"]) { color: #8a2424; background: #fcf0f1; }
+p { margin: 12px 0; }
+.muted { color: var(--muted); }
+.notices { display: grid; gap: 8px; list-style: none; padding: 0; margin: 12px 0; }
+.notices li { border-inline-start: 4px solid #d63638; background: #fcf0f1; padding: 8px 12px; }
+.notices li[data-level="warning"] { border-color: #996800; background: #fff5d8; }
+.notices li[data-level="unavailable"] { border-color: var(--muted); background: var(--background); }
+.notices p { margin: 4px 0 0; }
+.notices a { text-decoration: underline; }
+.numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 20px 0 16px; }
+.numbers dd { margin: 0; font-size: clamp(17px, 2vw, 24px); font-weight: 700; font-variant-numeric: tabular-nums; }
+.usage { display: grid; gap: 4px; color: var(--muted); }
+progress { width: 100%; accent-color: var(--accent); }
+nav { display: flex; gap: 8px 20px; flex-wrap: wrap; }
+nav a { padding: 10px 0; text-decoration: underline; }
+@media (max-width: 1050px) { .cards { grid-template-columns: 1fr; } }
+@media (max-width: 420px) { .numbers { grid-template-columns: 1fr; } }
 </style>
