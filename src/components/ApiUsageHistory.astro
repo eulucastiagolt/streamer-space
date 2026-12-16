@@ -3,10 +3,11 @@ interface Props {
   title: string;
   unit: string;
   cadence: 'daily' | 'monthly';
+  windowLabel?: string;
   rows: { period: string; used: number }[];
 }
 
-const { title, unit, cadence, rows } = Astro.props;
+const { title, unit, cadence, rows, windowLabel } = Astro.props;
 const max = Math.max(1, ...rows.map(({ used }) => used));
 const number = new Intl.NumberFormat('pt-BR');
 const date = new Intl.DateTimeFormat('pt-BR', {
@@ -17,7 +18,7 @@ const date = new Intl.DateTimeFormat('pt-BR', {
 ---
 <section aria-label={title}>
   <h2>{title}</h2>
-  <p>{unit} · {cadence === 'daily' ? 'Últimos 7 dias' : 'Últimos 6 meses'}</p>
+  <p>{unit} · {windowLabel ?? (cadence === 'daily' ? 'Últimos 7 dias' : 'Últimos 6 meses')}</p>
   {rows.length ? (
     <ul>
       {rows.map(({ period, used }) => <li>

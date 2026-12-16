@@ -2,6 +2,7 @@
 import AdminShell from '../../../components/AdminShell.astro';
 import AdminAccess from '../../../components/AdminAccess.astro';
 import ApiUsageHistory from '../../../components/ApiUsageHistory.astro';
+import ApiAccountUsage from '../../../components/ApiAccountUsage.astro';
 import SiteLayout from '../../../layouts/SiteLayout.astro';
 import { currentWebAccount } from '../../../lib/streamer-web-login';
 import { isAdmin } from '../../../lib/partnerships';
@@ -163,6 +164,8 @@ const links = [
         <ApiUsageHistory title="Histórico do Text-to-Speech" unit="Caracteres contabilizados" cadence="monthly" rows={ttsData?.history ?? []}/>
         <ApiUsageHistory title="Histórico do YouTube" unit="Unidades estimadas" cadence="daily" rows={youtubeData?.history ?? []}/>
       </div>
+
+      <ApiAccountUsage/>
 
       <section aria-labelledby="cloud-title">
         <h2 id="cloud-title">Conferir no Google Cloud</h2>

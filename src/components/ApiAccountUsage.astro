@@ -1,0 +1,82 @@
+---
+import ApiUsageHistory from './ApiUsageHistory.astro';
+import { accountUsage, accountsPerPage, type UsageProvider } from '../lib/google-usage';
+
+const query = Astro.url.searchParams;
+const provider: UsageProvider = query.get('api') === 'youtube' ? 'youtube' : 'tts';
+const periods = [7, 30, 90];
+const requestedDays = Number(query.get('dias'));
+const days = periods.includes(requestedDays) ? requestedDays : 30;
+const requestedPage = Number(query.get('pagina'));
+const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 && requestedPage <= 10_000 ? requestedPage : 1;
+const requestedAccount = query.get('conta') ?? '';
+const accountId = /^[0-9a-f]{64}$/.test(requestedAccount) ? requestedAccount : null;
+const usage = await accountUsage(provider, days, page, accountId).catch(() => null);
+const unit = provider === 'tts' ? 'Caracteres contabilizados' : 'Unidades estimadas';
+const number = new Intl.NumberFormat('pt-BR');
+const filters = new URLSearchParams({ api: provider, dias: String(days) });
+const rankingPage = '/admin/apis/?' + filters + '#consumo-por-conta';
+const accountName = (entry: { id: string; name: string }) => entry.name || 'Conta ' + entry.id.slice(0, 12);
+---
+<section id="consumo-por-conta" aria-labelledby="account-usage-title">
+  <div class="heading">
+    <h2 id="account-usage-title">Consumo por conta</h2>
+    {accountId && <a href={rankingPage}>Voltar ao ranking</a>}
+  </div>
+  <form method="get" action="/admin/apis/#consumo-por-conta">
+    {accountId && <input type="hidden" name="conta" value={accountId}/>}
+    <label>API
+      <select name="api">
+        <option value="tts" selected={provider === 'tts'}>Text-to-Speech</option>
+        <option value="youtube" selected={provider === 'youtube'}>YouTube</option>
+      </select>
+    </label>
+    <label>Período
+      <select name="dias">
+        {periods.map((period) => <option value={period} selected={days === period}>Últimos {period} dias</option>)}
+      </select>
+    </label>
+    <button class="primary-button" type="submit">Aplicar filtros</button>
+  </form>
+  <p>Os registros por conta começam com a ativação deste acompanhamento. O histórico geral também inclui o consumo anterior.</p>
+  {!usage ? <p>O consumo por conta está indisponível. Atualize a página para tentar novamente.</p> :
+    usage.kind === 'history' ? <>
+      {usage.history.length > 0 && <p><strong>{number.format(usage.history.reduce((total, day) => total + day.used, 0))}</strong> {unit.toLowerCase()} no período.</p>}
+      <ApiUsageHistory title={'Histórico de ' + accountName(usage.account)} unit={unit} cadence="daily" windowLabel={'Últimos ' + days + ' dias'} rows={usage.history}/>
+    </> : <>
+      {usage.ranking.length ? <table>
+        <caption>Contas com maior consumo no período</caption>
+        <thead><tr><th scope="col">Conta</th><th scope="col">{unit}</th></tr></thead>
+        <tbody>{usage.ranking.map((entry, index) => <tr>
+          <th scope="row">
+            <a href={'/admin/apis/?' + new URLSearchParams({ api: provider, dias: String(days), conta: entry.id }) + '#consumo-por-conta'}>
+              {(page - 1) * accountsPerPage + index + 1}. {accountName(entry)}
+            </a>
+            {entry.name && <small>{entry.id.slice(0, 12)}</small>}
+          </th>
+          <td>{number.format(entry.used)}</td>
+        </tr>)}</tbody>
+      </table> : <p>{page === 1 ? 'Nenhuma conta com consumo registrado neste período.' : 'Nenhuma conta nesta página.'}</p>}
+      {(page > 1 || usage.hasNext) && <nav aria-label="Páginas do ranking">
+        {page > 1 && <a href={'/admin/apis/?' + filters + '&pagina=' + (page - 1) + '#consumo-por-conta'}>Anterior</a>}
+        {usage.hasNext && <a href={'/admin/apis/?' + filters + '&pagina=' + (page + 1) + '#consumo-por-conta'}>Próxima</a>}
+      </nav>}
+    </>}
+</section>
+
+<style>
+section { border: var(--card-border); background: var(--surface); min-width: 0; scroll-margin-top: 64px; }
+.heading, form, nav { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.heading { justify-content: space-between; }
+form { margin: 16px 0; }
+label { display: grid; gap: 4px; }
+p, small { color: var(--muted); }
+small { display: block; }
+table { border-collapse: collapse; width: 100%; margin-top: 16px; }
+caption { text-align: left; font-weight: 600; margin-bottom: 8px; }
+th { text-align: left; }
+th:last-child, td { text-align: right; font-variant-numeric: tabular-nums; }
+tbody th { font-weight: 500; }
+a { text-decoration: underline; }
+nav { margin-top: 12px; }
+</style>

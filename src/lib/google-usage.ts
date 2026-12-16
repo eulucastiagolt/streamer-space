@@ -58,3 +58,47 @@ export async function youtubeUsage() {
     })),
   };
 }
+
+export type UsageProvider = 'tts' | 'youtube';
+export const accountsPerPage = 20;
+
+export async function accountUsage(provider: UsageProvider, days: number, page: number, accountId: string | null) {
+  const sql = neon(process.env.STREAMER_ACCOUNTS_DATABASE_URL!);
+  const rows = accountId ? await sql`
+    SELECT usage.day::text AS period, profiles.display_name,
+      CASE WHEN ${provider} = 'tts' THEN tts_characters ELSE youtube_requests + 5 * youtube_streams END AS used
+    FROM ss_api_account_daily usage
+    LEFT JOIN streamer_accounts profiles ON profiles.id = usage.account_id
+    WHERE usage.account_id = ${accountId}
+      AND usage.day > (now() AT TIME ZONE 'America/Los_Angeles')::date - ${days}::integer
+    ORDER BY usage.day DESC
+  ` : await sql`
+    WITH totals AS (
+      SELECT account_id,
+        sum(CASE WHEN ${provider} = 'tts' THEN tts_characters ELSE youtube_requests + 5 * youtube_streams END) AS used
+      FROM ss_api_account_daily
+      WHERE day > (now() AT TIME ZONE 'America/Los_Angeles')::date - ${days}::integer
+      GROUP BY account_id
+    )
+    SELECT totals.account_id, profiles.display_name, totals.used
+    FROM totals LEFT JOIN streamer_accounts profiles ON profiles.id = totals.account_id
+    WHERE totals.used > 0
+    ORDER BY totals.used DESC, totals.account_id
+    LIMIT ${accountsPerPage + 1} OFFSET ${(page - 1) * accountsPerPage}
+  `;
+
+  if (accountId) return {
+    kind: 'history' as const,
+    account: { id: accountId, name: String(rows[0]?.display_name ?? '') },
+    history: rows.filter((row) => Number(row.used) > 0)
+      .map((row) => ({ period: String(row.period), used: Number(row.used) })),
+  };
+
+  return {
+    kind: 'ranking' as const,
+    ranking: rows.slice(0, accountsPerPage).map((row) => ({
+      id: String(row.account_id), name: String(row.display_name ?? ''), used: Number(row.used),
+    })),
+    hasNext: rows.length > accountsPerPage,
+  };
+}

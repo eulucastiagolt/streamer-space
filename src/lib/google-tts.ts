@@ -18,20 +18,27 @@ async function providerError(response: Response) {
 }
 
 // One shared row across users and function instances. Never refund uncertain requests.
-async function quota(bytes: number, env = process.env, ready = false) {
-  const sql = neon(env.STREAMER_ACCOUNTS_DATABASE_URL!);
-  const where = `month_start = date_trunc('month', now() AT TIME ZONE 'America/Los_Angeles')::date
+const availableQuota = `month_start = date_trunc('month', now() AT TIME ZONE 'America/Los_Angeles')::date
     AND verified_until > now() + interval '15 seconds'
     AND month_start = date_trunc('month', (now() + interval '15 seconds') AT TIME ZONE 'America/Los_Angeles')::date
     AND NOT exhausted AND reserved + external_ceiling < 3800000`;
-  const rows = bytes === 0
-    ? await sql.query('SELECT 1 FROM ss_tts_monthly WHERE ' + where + (ready ? ' AND female_ok AND male_ok' : ''))
-    : await sql.query(`UPDATE ss_tts_monthly SET
-        exhausted = reserved + external_ceiling + $1 >= 3800000,
-        reserved = reserved + CASE WHEN reserved + external_ceiling + $1 <= 3800000 THEN $1 ELSE 0 END
-        WHERE ${where} RETURNING month_start::text AS period, reserved + external_ceiling AS total, exhausted`, [bytes]);
-  if (!rows.length || (rows[0].exhausted && rows[0].total < 3800000)) return null;
-  return rows[0];
+async function quotaAvailable(env: NodeJS.ProcessEnv, ready = false) {
+  const sql = neon(env.STREAMER_ACCOUNTS_DATABASE_URL!);
+  const rows = await sql.query('SELECT 1 FROM ss_tts_monthly WHERE ' + availableQuota + (ready ? ' AND female_ok AND male_ok' : ''));
+  return rows.length > 0;
+}
+
+async function reserveTts(bytes: number, accountId: string, env: NodeJS.ProcessEnv) {
+  const sql = neon(env.STREAMER_ACCOUNTS_DATABASE_URL!);
+  const [, [row]] = await sql.transaction([
+    sql`SELECT set_config('streamer.tts_account_id', ${accountId}, true)`,
+    sql.query(`UPDATE ss_tts_monthly SET
+      exhausted = reserved + external_ceiling + $1 >= 3800000,
+      reserved = reserved + CASE WHEN reserved + external_ceiling + $1 <= 3800000 THEN $1 ELSE 0 END
+      WHERE ${availableQuota} RETURNING month_start::text AS period, reserved + external_ceiling AS total, exhausted`, [bytes]),
+  ]);
+  if (!row || (row.exhausted && row.total < 3800000)) return null;
+  return row;
 }
 
 async function voices(key: string) {
@@ -46,7 +53,7 @@ async function voices(key: string) {
 export async function ttsAvailable(env = process.env) {
   try {
     const key = env.STREAMER_SPACE_OFFICIAL_YOUTUBE_API_KEY?.trim();
-    if (!key || !env.STREAMER_DEVICE_JWT_SECRET || !await quota(0, env, true)) return false;
+    if (!key || !env.STREAMER_DEVICE_JWT_SECRET || !await quotaAvailable(env, true)) return false;
     const names = await voices(key);
     return names.has('pt-BR-Standard-A') && names.has('pt-BR-Standard-B');
   } catch {
@@ -66,10 +73,10 @@ export async function synthesize(request: Request, env = process.env) {
         !Number.isFinite(rate) || rate < 0.5 || rate > 2) return fail(400);
     const key = env.STREAMER_SPACE_OFFICIAL_YOUTUBE_API_KEY?.trim();
     if (!key) return Response.json({error:'TTS_UNCONFIGURED'}, {status:503, headers});
-    if (!await quota(0, env).catch(() => false)) return fail(429);
+    if (!await quotaAvailable(env).catch(() => false)) return fail(429);
     if (!(await voices(key)).has(voice)) return fail(400);
     // UTF-8 bytes conservatively overestimate billable characters.
-    const ticket = await quota(Buffer.byteLength(text), env).catch(() => null);
+    const ticket = await reserveTts(Buffer.byteLength(text), account.id, env).catch(() => null);
     if (!ticket) return fail(429);
     if (account.expiresAt <= Date.now()) return fail(401);
     const response = await fetch(base + 'text:synthesize', {
