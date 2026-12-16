@@ -1,4 +1,6 @@
 ---
+import { planRules } from '../lib/plan-rules';
+const limits = planRules.free;
 import { routes } from '../lib/site-locales';
 import { proPlans } from '../lib/pro-plans';
 import { sellingPro } from '../lib/billing';
@@ -12,7 +14,7 @@ const monthly = proPlans.monthly.price;
 const annually = proPlans.annual.price;
 const formatPrice = (cents: number) => currency.format(cents / 100);
 const savings = formatPrice(monthly * 12 - annually);
-const proFeatures = ['Tudo do Grátis', 'Telas e fluxos ilimitados', 'Chat TTS com Cadu e Faber', 'Pontos para espectadores', 'Jogos interativos com interações ilimitadas'];
+const proFeatures = ['Tudo do Grátis', 'Telas, ações e eventos ilimitados', 'Chat TTS com Cadu e Faber', 'Alertas sonoros e comandos do chatbot ilimitados', 'Interações ilimitadas por jogo via mod'];
 
 const plans = [
   {
@@ -22,7 +24,7 @@ const plans = [
     price: formatPrice(0),
     description: 'Monte sua primeira live com overlays, alertas e automações.',
     note: 'Sem cartão',
-    features: ['Painel em tempo real e simulação', 'Até 5 telas ativas para OBS', 'Até 5 fluxos ativos', 'Até 7 alertas sonoros e Chat TTS com Jeff', 'Jogos interativos com até 5 interações por jogo', 'Voz do Google em breve'],
+    features: ['Painel ao vivo e simulação', `Até ${limits.screens} telas cadastradas e ativas`, `Até ${limits.activeActions} ações ativas e ${limits.activeEvents} eventos ativos`, `Até ${limits.soundAlerts} alertas sonoros`, 'Leitura local com Jeff sem cota diária', 'Pontos para espectadores'],
   },
   {
     id: 'annual',

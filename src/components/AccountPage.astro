@@ -1,4 +1,6 @@
 ---
+import { planRules } from '../lib/plan-rules';
+const limits = planRules.free;
 import { checkoutEmailEnabled } from '../lib/checkout-email';
 import Icon from './Icon.astro';
 import SiteLayout from '../layouts/SiteLayout.astro';
@@ -131,7 +133,7 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
                   <h3 id="plan-title">Plano atual</h3>
                   <strong>{freePlan.name}</strong>
                 </div>
-                <p>Até 5 telas para OBS<br />Até 5 fluxos ativos</p>
+                <p>Até {limits.screens} telas cadastradas e ativas<br />Até {limits.activeActions} ações ativas e {limits.activeEvents} eventos ativos</p>
                 <a class="account-login" href={home + 'planos/comparar/'}>Comparar planos <span aria-hidden="true">→</span></a>
               </div>}
 
@@ -198,9 +200,9 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
                 })}
               </div>
               {!unavailable && <ul class="benefits" aria-label="Benefícios do Pro">
-                <li>Telas e fluxos ilimitados</li>
+                <li>Telas, ações e eventos ilimitados</li>
                 <li>Chat TTS com Cadu e Faber</li>
-                <li>Pontos para espectadores</li>
+                <li>Alertas sonoros e comandos do chatbot ilimitados</li>
               </ul>}
               {partnerships && grant === null && <div class="partner-benefit">
                 <form action="/api/account/benefits" method="post">

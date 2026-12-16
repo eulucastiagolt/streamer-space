@@ -9,40 +9,46 @@ const canSubscribe = !import.meta.env.DEV && sellingPro(Astro.url, import.meta.e
 
 const home = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
 const description = 'Compare os recursos e limites para os planos Grátis e Pro do Streamer Space.';
+import { planRules } from '../../lib/plan-rules';
+const { free, pro } = planRules;
+const both = (name: string) => [name, 'Sim', 'Sim'];
+const exclusive = (name: string) => [name, 'Não', 'Sim'];
 const groups = [
-  {
-    name: 'Painel e transmissão',
-    rows: [
-      ['Painel em tempo real', 'Incluído', 'Incluído'],
-      ['Simulação de eventos', 'Incluída', 'Incluída'],
-      ['Telas ativas para OBS', 'Até 5', 'Ilimitadas'],
-      ['Transmissão ao vivo', '—', 'Em desenvolvimento'],
-      ['Animações com arquivos Lottie', 'Disponíveis no Pro', 'Incluídas'],
-      ['Animações com vídeo', 'Disponíveis no Pro', 'Incluídas'],
-    ],
-  },
-  {
-    name: 'Automações e integrações',
-    rows: [
-      ['Fluxos ativos', 'Até 5', 'Ilimitados'],
-      ['Alertas sonoros', 'Até 7', 'Incluídos'],
-      ['Chat TTS com voz Jeff', 'Incluído', 'Incluído'],
-      ['Chat TTS com voz do Google', 'Em breve', 'Em breve'],
-      ['Chat TTS com voz Cadu', 'Disponível no Pro', 'Incluído'],
-      ['Chat TTS com voz Faber', 'Disponível no Pro', 'Incluído'],
-      ['Chatbot', 'Até 7 comandos', 'Incluído'],
-      ['Comandos de chat', 'Até 7 comandos', 'Incluídos'],
-      ['API de Eventos local', 'Incluída', 'Incluída'],
-    ],
-  },
-  {
-    name: 'Interações com o público',
-    rows: [
-      ['Pontos para espectadores', 'Disponíveis no Pro', 'Incluídos'],
-      ['Jogos interativos', 'Até 5 interações por jogo', 'Interações ilimitadas por jogo'],
-    ],
-  },
-] as const;
+  { name: 'Painel e OBS', rows: [
+    both('Painel ao vivo'), both('TikTok LIVE'), both('Simulação de eventos'), both('Integração com OBS'),
+    ['Telas cadastradas e ativas', free.screens, 'Ilimitadas'],
+    ['Contadores de presentes', free.giftCounters, 'Vários'],
+    ['Presets salvos (trocar de perfil ou importar não renova a cota)', free.presetsPerAccount + ' por conta, para uso no perfil atual', 'Ilimitados em qualquer perfil'],
+    both('Links'),
+  ] },
+  { name: 'Overlays', rows: [
+    both('Overlays básicos'), both('Editor visual de overlays'), both('Imagens, textos e GIFs'),
+    both('Biblioteca e temporizador'), exclusive('Overlays premium'), exclusive('Animações Lottie'),
+    exclusive('Vídeo'), exclusive('Gift Jar'),
+  ] },
+  { name: 'MultiChat', rows: [
+    ['Contas por plataforma (TikTok, Twitch, YouTube, Kick, Rumble, DLive e Discord)', free.accountsPerPlatform, 'Várias'],
+    exclusive('CSS personalizado no MultiChat'),
+  ] },
+  { name: 'Automações e chat', rows: [
+    ['Ações ativas', free.activeActions, 'Ilimitadas'],
+    ['Eventos ativos', free.activeEvents, 'Ilimitados'],
+    ['Alertas sonoros', free.soundAlerts, 'Ilimitados'],
+    ['Comandos do chatbot', free.chatbotCommands, 'Ilimitados'],
+    both('Gatilhos, filtros e condições'), both('Pastas e testes'), both('MyInstants'),
+    both('Comandos personalizados'), both('Pontos para espectadores'),
+  ] },
+  { name: 'Integrações e jogos', rows: [
+    ['API de eventos local', 'Ilimitada', 'Ilimitada'], both('Streamer.bot'), both('Stream Deck'),
+    both('Minecraft e GTA V'), ['Interações por jogo via mod', free.interactionsPerModGame, 'Ilimitadas'],
+  ] },
+  { name: 'Voz e música', rows: [
+    both('Chat TTS local e online'), both('Velocidade e filtros de voz'),
+    ['Vozes locais', free.localVoices.join(', '), pro.localVoices.join(', ')],
+    ['Leitura local', 'Sem cota diária', 'Ilimitada'], exclusive('Importação de vozes'),
+    both('YouTube Music — player e pedidos'),
+  ] },
+];
 ---
 <SiteLayout title="Grátis ou Pro? · Streamer Space" description={description}>
   <div class="comparison site-intro">
@@ -51,7 +57,7 @@ const groups = [
       <header class="comparison-intro">
         {!canSubscribe && <p class="eyebrow">Prévia dos planos</p>}
         <h1>Grátis ou Pro?</h1>
-        <p>{description}</p>
+        <p>{description} Novos recursos e integrações dependem da disponibilidade na versão do aplicativo e na plataforma conectada.</p>
       </header>
 
       <div class="matrix">
@@ -110,9 +116,16 @@ const groups = [
   .comparison-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .7rem 1rem; margin-top: 1.25rem; }
   .comparison-actions p { max-width: 49ch; color: var(--muted); font-size: .875rem; }
 
-  @media (max-width: 480px) {
+  @media (max-width: 600px) {
     table { font-size: .8125rem; }
     th, td { padding-block: .65rem; }
-    thead th:first-child { width: 43%; }
+    thead tr, tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    th:first-child { grid-column: 1 / -1; }
+    thead th:first-child { width: auto; }
+    td { border-top: 0; }
+    tbody th[scope="row"] { padding-bottom: .25rem; }
+    td::before { display: block; font-weight: 700; font-size: .75rem; }
+    td:nth-child(2)::before { content: 'Grátis'; }
+    td:last-child::before { content: 'Pro'; color: var(--accent-hover); }
   }
 </style>

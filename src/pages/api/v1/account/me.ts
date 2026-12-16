@@ -1,3 +1,4 @@
+import { planRules } from '../../../../lib/plan-rules';
 import type { APIRoute } from 'astro';
 import { streamerIdentity } from '../../../../lib/streamer-account';
 import { benefit } from '../../../../lib/partnerships';
@@ -19,6 +20,7 @@ export const GET: APIRoute = async ({ request, url }) => {
     const plan = await accountPlan(account.id, grant, url, import.meta.env.DEV);
     return Response.json({ account: { id: account.id, expiresAt: account.expiresAt,
       name: profile?.display_name || undefined, plan: plan ?? undefined,
+      planRules: plan ? planRules[plan] : undefined,
       partnership: grant ? { plan: 'pro', expiresAt: grant.until } : null } }, { headers });
   } catch {
     return Response.json({ error: { code: 'auth_unavailable' } }, { status: 503, headers });
