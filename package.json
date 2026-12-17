@@ -41,11 +41,13 @@
     "highlight.js": "^11.13.0",
     "html-to-text": "^9.0.5",
     "jose": "^6.3.1",
+    "mediabunny": "^1.66.8",
     "prettier": "^3.10.3",
     "react": "^19.3.1",
     "react-colorful": "^5.9.0",
     "react-dom": "^19.3.1",
     "sanitize-html": "^2.19.0",
+    "sharp": "^0.35.6",
     "zod": "3.25.76",
     "zustand": "^4.5.7"
   },

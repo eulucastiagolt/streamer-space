@@ -1,0 +1,206 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import { SignJWT } from 'jose';
+
+const endpoint = 'https://streamerspace.com.br/api/feedback/desktop';
+const webhook = 'https://discord.example.test/api/webhooks/1/token';
+const MiB = 1024 * 1024;
+const options = { maxBuffer: 25 * MiB };
+const image = execFileSync('ffmpeg', [
+  '-v', 'error', '-f', 'lavfi', '-i', 'color=c=red:s=64x64', '-frames:v', '1', '-c:v', 'png', '-f', 'image2pipe', 'pipe:1',
+], options);
+const jpeg = execFileSync('ffmpeg', [
+  '-v', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=64x64', '-frames:v', '1', '-c:v', 'mjpeg', '-f', 'image2pipe', 'pipe:1',
+], options);
+function gif(size = '64x64', duration = 1) {
+  return execFileSync('ffmpeg', [
+    '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=' + size + ':r=5', '-t', String(duration), '-f', 'gif', 'pipe:1',
+  ], options);
+}
+function mp4(extra = [], duration = 1) {
+  return execFileSync('python3', ['-I', '-c', `import os, subprocess, sys
+fd = os.memfd_create("feedback-test")
+subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=10",
+  *sys.argv[2:], "-t", sys.argv[1], "-c:v", "libx264", "-threads", "1", "-f", "mp4", "/proc/self/fd/" + str(fd)],
+  pass_fds=(fd,), check=True)
+os.lseek(fd, 0, os.SEEK_SET)
+while block := os.read(fd, 65536):
+    sys.stdout.buffer.write(block)`, String(duration), ...extra], options);
+}
+
+test('feedback nativo pela rota Astro e contrato de histórico', async t => {
+  const author = 'a'.repeat(64);
+  const other = 'b'.repeat(64);
+  const session = randomUUID();
+  const key = '4'.repeat(64);
+  const token = id => new SignJWT({ sid: session }).setProtectedHeader({ alg: 'HS256', typ: 'ss-desktop+jwt' })
+    .setIssuer('urn:streamer-space:desktop').setAudience('urn:streamer-space:api').setSubject(id)
+    .setIssuedAt().setExpirationTime('5m').sign(Buffer.from(key, 'hex'));
+  const ownerToken = await token(author);
+  const otherToken = await token(other);
+  const database = 'postgres://test:test@mock.example.test/test';
+  process.env.STREAMER_ACCOUNTS_DATABASE_URL = database;
+  process.env.STREAMER_BENEFITS_DATABASE_URL = database;
+  process.env.STREAMER_DEVICE_JWT_SECRET = key;
+  process.env.DESKTOP_FEEDBACK_DISCORD_WEBHOOK = webhook;
+  process.env.WEBHOOK_DISCORD = webhook;
+
+  const originalFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const history = [];
+  const deliveries = [];
+  const deleted = [];
+  let failAt = -1;
+  let failInsert = false;
+  const result = (columns, rows) => Response.json({
+    fields: columns.map(name => ({ name, dataTypeID: 25 })), rows,
+  });
+
+  globalThis.fetch = async (input, init) => {
+    const url = new URL(input);
+    if (url.origin === new URL(webhook).origin) {
+      if (init.method === 'DELETE') {
+        deleted.push(url.pathname.split('/').at(-1));
+        return new Response(null, { status: 204 });
+      }
+      if (url.searchParams.get('wait') !== 'true') return new Response(null, { status: 204 });
+      if (deliveries.length === failAt) return Response.json({ error: 'detalhes internos' }, { status: 500 });
+      const files = init.body instanceof FormData ? [...init.body.values()].filter(value => value instanceof File) : [];
+      const payload = JSON.parse(init.body instanceof FormData ? init.body.get('payload_json') : init.body);
+      deliveries.push({ payload, files: await Promise.all(files.map(async file => ({
+        name: file.name, type: file.type, bytes: Buffer.from(await file.arrayBuffer()),
+      }))) });
+      return Response.json({ id: String(deliveries.length) });
+    }
+    assert.equal(url.hostname, 'api.example.test');
+    const { query, params } = JSON.parse(init.body);
+    if (query.includes('ss_device_limits')) return result(['attempts'], [['1']]);
+    if (query.includes('ss_device_sessions')) {
+      assert.equal(params[0], session);
+      assert.ok([author, other].includes(params[1]));
+      return result(['session'], [['active']]);
+    }
+    if (query.includes('ss_agency_identities')) {
+      return result(['verified'], params[0] === author && params[1] === 'autor@example.test' ? [['1']] : []);
+    }
+    if (query.includes('INSERT INTO ss_desktop_feedback')) {
+      if (failInsert) return new Response(null, { status: 500 });
+      assert.equal(params.length, 3);
+      assert.match(params[0], /^[a-f\d-]{36}$/);
+      history.unshift({ account: params[1], subject: params[2], status: 'Recebido', reply: null });
+      return result([], []);
+    }
+    if (query.includes('FROM ss_desktop_feedback')) {
+      assert.match(query, /WHERE account_id=\$1 ORDER BY created_at DESC, id DESC LIMIT \$2/);
+      return result(['subject', 'status', 'reply'], history.filter(row => row.account === params[0])
+        .slice(0, Number(params[1])).map(row => [row.subject, row.status, row.reply]));
+    }
+    assert.fail('Consulta inesperada');
+  };
+
+  const { createHandler } = await import('../.netlify/build/entry.mjs');
+  const route = createHandler({});
+  const base = { category: 'bug', subject: 'Som', message: 'Uma descrição', area: 'Painel · 1200×800',
+    element: 'Dashboard[1] > Button[2]', system: 'Linux', version: '1.60.2' };
+  const call = async (status, { data, form, authorization, method = 'POST', query = '' } = {}) => {
+    const headers = new Headers();
+    if (data) headers.set('Content-Type', 'application/json');
+    if (authorization) headers.set('Authorization', 'Bearer ' + authorization);
+    const request = new Request(endpoint + query, {
+      method, headers, body: data ? JSON.stringify(data) : form,
+    });
+    const response = await route(request, { ip: '192.0.2.1' });
+    const payload = await response.json();
+    assert.equal(response.status, status, JSON.stringify(payload));
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+    if (status === 201) assert.deepEqual(payload, { ok: true });
+    if (status >= 400) {
+      assert.equal(payload.ok, false);
+      assert.equal(typeof payload.message, 'string');
+      assert.doesNotMatch(payload.message, /detalhes internos|example\.test/);
+    }
+    return payload;
+  };
+
+  const multipart = (category, field, bytes, images = []) => {
+    const form = new FormData();
+    for (const [name, value] of Object.entries({ ...base, category })) form.set(name, value);
+    for (const bytes of images) form.append('screenshots', new File([bytes], 'imagem'));
+    form.set(field, new File([bytes], 'gravacao'));
+    return form;
+  };
+
+  await call(401, { method: 'GET' });
+  assert.deepEqual(await call(200, { method: 'GET', authorization: ownerToken }), { reports: [] });
+  await call(201, { data: { ...base, screenshots: [image.toString('base64'), jpeg.toString('base64')] } });
+  assert.equal(history.length, 0);
+  assert.deepEqual(deliveries[0].files.map(file => file.bytes), [image, jpeg]);
+  assert.ok(deliveries[0].payload.embeds[0].fields.some(field => field.value === base.element));
+  const animation = gif();
+  await call(201, { form: multipart('idea', 'animation', animation, [image]) });
+  assert.deepEqual(deliveries[1].files.map(file => file.type), ['image/png', 'image/gif']);
+  assert.deepEqual(deliveries[1].files[1].bytes, animation);
+  const video = mp4();
+  await call(201, { form: multipart('question', 'video', video) });
+  assert.deepEqual(deliveries[2].files[0].bytes, video);
+  const padding = Buffer.alloc(4 * MiB - 16 * 1024 - video.length);
+  padding.writeUInt32BE(padding.length);
+  padding.write('free', 4);
+  await call(201, { form: multipart('bug', 'video', Buffer.concat([video, padding]), [image]) });
+  assert.equal(deliveries[3].files[1].bytes.length, 4 * MiB - 16 * 1024);
+  await call(400, { form: multipart('idea', 'video', video) });
+  await call(400, { form: multipart('question', 'animation', animation) });
+  await call(400, { form: multipart('bug', 'video', mp4(['-f', 'lavfi', '-i', 'sine=frequency=440'])) });
+  await call(400, { form: multipart('bug', 'video', animation) });
+  await call(413, { form: multipart('idea', 'animation', gif('482x272')) });
+  await call(413, { form: multipart('idea', 'animation', gif('32x32', 31)) });
+  await call(413, { form: multipart('bug', 'video', mp4([], 31)) });
+  await call(413, { form: multipart('idea', 'animation', Buffer.alloc(4 * MiB + 1)) });
+  await call(413, { form: multipart('question', 'video', Buffer.alloc(4 * MiB + 1)) });
+  await call(413, { data: { ...base, screenshots: Array(11).fill('AAAA') } });
+  await call(400, { data: { ...base, screenshots: ['data:image/png;base64,' + image.toString('base64')] } });
+  await call(413, { data: { ...base, screenshots: [Buffer.alloc(2 * MiB + 1).toString('base64')] } });
+  const paddedPng = Buffer.concat([image.subarray(0, -12), Buffer.alloc(2 * MiB - image.length), image.subarray(-12)]);
+  await call(413, { data: { ...base, screenshots: [paddedPng, paddedPng.subarray(0, MiB + 1)].map(bytes => bytes.toString('base64')) } });
+  await call(400, { data: { ...base, subject: '😀'.repeat(61) } });
+  await call(400, { data: { ...base, message: '😀'.repeat(301) } });
+  await call(400, { data: { ...base, area: 'Painel' } });
+  await call(401, { data: { ...base, email: 'autor@example.test' } });
+  await call(403, { data: { ...base, email: 'autor@example.test' }, authorization: otherToken });
+  await call(201, { data: { ...base, email: 'autor@example.test' }, authorization: ownerToken });
+  const { subject: _, element: __, ...withoutTitle } = base;
+  await call(201, { data: withoutTitle, authorization: ownerToken });
+  history[1].status = 'Em análise';
+  history[1].reply = 'Estamos verificando.';
+  assert.deepEqual(await call(200, { method: 'GET', authorization: ownerToken }), {
+    reports: [{ subject: '', status: 'Recebido' }, { subject: 'Som', status: 'Em análise', reply: 'Estamos verificando.' }],
+  });
+  assert.deepEqual(await call(200, { method: 'GET', authorization: otherToken, query: '?email=autor@example.test' }), { reports: [] });
+  assert.deepEqual(await call(200, { method: 'GET', authorization: ownerToken, query: '?limit=1' }), {
+    reports: [{ subject: '', status: 'Recebido' }],
+  });
+  failAt = deliveries.length;
+  await call(502, { form: multipart('idea', 'animation', animation, [image]), authorization: ownerToken });
+  assert.equal(history.length, 2);
+  failAt = deliveries.length + 1;
+  await call(502, { form: multipart('idea', 'animation', animation, Array(10).fill(image)), authorization: ownerToken });
+  assert.deepEqual(deleted, [String(deliveries.length)]);
+  assert.equal(history.length, 2);
+  failAt = -1;
+  failInsert = true;
+  await call(502, { data: base, authorization: ownerToken });
+  assert.equal(deleted.at(-1), String(deliveries.length));
+  assert.equal(history.length, 2);
+
+  for (const [path, data] of [
+    ['/api/feedback', { category: 'bug', message: 'Regressão do formulário web' }],
+    ['/api/diagnostics/v2', { ...base, log: 'Diagnóstico sintético', message: 'Regressão do diagnóstico v2' }],
+  ]) {
+    const response = await route(new Request(new URL(path, endpoint), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+    }), { ip: '192.0.2.2' });
+    assert.equal(response.status, 200, await response.text());
+  }
+});

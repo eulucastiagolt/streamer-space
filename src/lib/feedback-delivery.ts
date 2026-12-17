@@ -141,7 +141,8 @@ export function discordWebhook(request: Request) {
   return import.meta.env.DEV ? process.env.WEBHOOK_DISCORD_DEV : WEBHOOK_DISCORD;
 }
 
-export function sendDiscordFeedback(webhook: string | URL, title: string, fields: ReturnType<typeof feedbackFields>, files: File[]) {
+export function sendDiscordFeedback(webhook: string | URL, title: string, fields: ReturnType<typeof feedbackFields>, files: File[],
+  signal = AbortSignal.timeout(8000)) {
   const payload = JSON.stringify({
     allowed_mentions: { parse: [] },
     embeds: [{ title, color: 0xff843c, fields }],
@@ -158,7 +159,7 @@ export function sendDiscordFeedback(webhook: string | URL, title: string, fields
     headers: files.length ? undefined : { 'Content-Type': 'application/json' },
     body: files.length ? multipart : payload,
     redirect: 'error',
-    signal: AbortSignal.timeout(8000),
+    signal,
   }).catch(() => undefined);
 }
 
