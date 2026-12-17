@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { giftImageUrl, giftMarkets, parseGiftCatalog } from '../src/lib/gift-catalog.mjs';
 
 const imageLimit = 2 * 1024 * 1024;
+const userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36';
 
 async function isWebP(imageUrl, request) {
   const url = giftImageUrl(imageUrl);
@@ -43,13 +44,13 @@ async function loadTikTokImages(locale, region) {
   url.search = new URLSearchParams({ aid: '1988', app_language: locale, region, sys_region: region }).toString();
   const response = await fetch(url, {
     redirect: 'error',
-    headers: { Accept: 'application/json', 'Accept-Language': locale, 'User-Agent': 'Mozilla/5.0' },
+    headers: { Accept: 'application/json', 'Accept-Language': locale, 'User-Agent': userAgent },
     signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) throw new Error(`${locale}: TikTok retornou HTTP ${response.status}`);
 
-  const data = await response.json();
-  if (data.status_code !== 0 || !Array.isArray(data.data?.gifts) || data.data.gifts.length === 0) {
+  const data = await response.json().catch(() => null);
+  if (data?.status_code !== 0 || !Array.isArray(data.data?.gifts) || data.data.gifts.length === 0) {
     throw new Error(`${locale}: catálogo do TikTok indisponível`);
   }
 
