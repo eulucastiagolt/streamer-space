@@ -16,7 +16,16 @@ export default defineConfig({
   },
   integrations: [react()],
   vite: {
-    ssr: { noExternal: [/^@usewaypoint\//] },
+    ssr: {
+      noExternal: [
+        /^@usewaypoint\//, /^@selderee\//,
+        'sanitize-html', 'html-to-text', 'htmlparser2', 'escape-string-regexp',
+        'domelementtype', 'domhandler', 'domutils', 'dom-serializer', 'entities',
+        'is-plain-object', 'launder', 'dayjs', 'postcss', 'nanoid', 'picocolors', 'source-map-js',
+        'selderee', 'parseley', 'leac', 'peberminta', 'deepmerge',
+        'insane', 'assignment', 'he', 'marked', 'zod',
+      ],
+    },
   },
   env: {
     schema: {
