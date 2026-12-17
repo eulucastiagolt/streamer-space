@@ -1,8 +1,10 @@
 ---
 import Icon from './Icon.astro';
+import { privacyStaff } from '../lib/privacy';
 import { createLabels, adminPath, adminSections, type AdminSection } from '../lib/admin-routes';
-const { agencies = false, emails = false, listing = true, section = 'resumo', name, photo } = Astro.props as {
-  agencies?: boolean; emails?: boolean; listing?: boolean; section?: AdminSection; name?: string; photo?: string;
+const { agencies = false, emails = false, apis = false, privacy = false, listing = true, section = 'resumo', name, photo, accountId } = Astro.props as {
+  agencies?: boolean; emails?: boolean; apis?: boolean; privacy?: boolean; listing?: boolean; section?: AdminSection;
+  name?: string; photo?: string; accountId?: string;
 };
 
 const items = [
@@ -17,13 +19,13 @@ const shortcuts = items.flatMap(([key])=>{
   const href = key==='agencias' ? '/admin/agencias/' : adminPath(key);
   return label ? [{ key, label, href: href+'cadastro/' }] : [];
 });
-const current = Astro.props.apis ? 'apis' : emails ? 'emails' : agencies ? 'agencias' : section;
-const title = current === 'apis' ? 'APIs e cotas' : emails ? 'E-mails' : agencies ? 'Agências' : section === 'resumo' ? 'Painel' : adminSections[section];
+const current = privacy ? 'privacidade' : apis ? 'apis' : emails ? 'emails' : agencies ? 'agencias' : section;
+const title = privacy ? 'Atendimento de privacidade' : current === 'apis' ? 'APIs e cotas' : emails ? 'E-mails' : agencies ? 'Agências' : section === 'resumo' ? 'Painel' : adminSections[section];
 ---
 <div class="admin">
   <div class="toolbar">
     <button type="button" id="drawer-toggle" aria-controls="admin-drawer" aria-expanded="false" aria-label="Menu de administração"><Icon name="menu" size={21}/></button>
-    <a href="/" title="Visitar site"><svg aria-hidden="true"><use href="/dashicons/dashicons.svg#admin-home"/></svg>Streamer Space</a>
+    <a class="brand" href="/" title="Visitar site" aria-label="Streamer Space, visitar site"><img src="/streamer-space.png" alt="" width="28" height="28" /><span>Streamer Space</span></a>
     <details class="quick">
       <summary>＋ Novo</summary>
       <div>{shortcuts.map(({href,label})=><a href={href}>{label}</a>)}</div>
@@ -46,6 +48,7 @@ const title = current === 'apis' ? 'APIs e cotas' : emails ? 'E-mails' : agencie
           <a href={shortcut.href} aria-current={Astro.url.pathname===shortcut.href?'page':undefined}>{shortcut.label}</a>
         </div>}</div>
       })}
+      {accountId && privacyStaff(accountId) && <div class="branch"><a href="/admin/privacidade/" aria-current={privacy ? 'page' : undefined} aria-label="Privacidade" title="Privacidade"><svg aria-hidden="true"><use href="/dashicons/dashicons.svg#lock"/></svg><span>Privacidade</span></a></div>}
     </nav>
     <button type="button" id="fold" aria-label="Recolher menu" title="Recolher menu"><Icon name="chevron" size={18}/><span>Recolher menu</span></button>
   </dialog>
@@ -84,8 +87,8 @@ const title = current === 'apis' ? 'APIs e cotas' : emails ? 'E-mails' : agencie
       const branch=menu.parentElement!;
       const position=()=>{
         const bounds=branch.getBoundingClientRect();
-        menu.style.setProperty('--menu-y', Math.max(32,Math.min(bounds.top,innerHeight-100))+'px');
-        menu.style.setProperty('--menu-x', (drawer.getBoundingClientRect().right-1)+'px');
+        menu.style.setProperty('--menu-y', Math.max(drawer.getBoundingClientRect().top,Math.min(bounds.top,innerHeight-120))+'px');
+        menu.style.setProperty('--menu-x', (bounds.right)+'px');
       };
       branch.addEventListener('pointerenter',position);
       branch.addEventListener('focusin',position);
@@ -120,99 +123,204 @@ const title = current === 'apis' ? 'APIs e cotas' : emails ? 'E-mails' : agencie
     };
     compact.addEventListener('change',resize);
     resize();
-    drawer.querySelector('[aria-current]')?.scrollIntoView({block:'nearest'});
+    drawer.querySelector('[aria-current]')?.scrollIntoView({block:'nearest', behavior:'instant'});
   }
 </script>
 <style>
   :global(body:has(.admin) :is(.site-header,.site-footer)) { display:none; }
   :global(html:has(#admin-drawer:modal)) { overflow:hidden; }
   .admin {
-    --bar:32px; --rail:160px; --background:#f0f0f1; --surface:white; --panel:white;
-    --text:#1d2327; --muted:#50575e; --line:#c3c4c7; --accent:#2271b1; --accent-hover:#135e96;
-    --green:#136c32; --violet:#674399; --card-radius:2px; --card-border:1px solid var(--line);
-    --font-display:system-ui,sans-serif;
-    color-scheme:light; font:14px/1.5 var(--font-display); overflow-wrap:anywhere;
-    background:var(--background); color:var(--text); min-height:100dvh; padding:var(--bar) 0 0 var(--rail);
+    --bar:3.5rem;
+    --rail:13rem;
+    --admin-warning:#ffcc70;
+    --admin-danger:#ff919e;
+    min-height:100dvh;
+    padding:var(--bar) 0 0 var(--rail);
+    background:radial-gradient(ellipse at top right, rgb(139 92 246 / 15%), transparent 42rem), var(--background);
+    color:var(--text);
+    font-size:.875rem;
+    overflow-wrap:anywhere;
   }
-  .toolbar,#admin-drawer { position:fixed; background:#1d2327; color:white; z-index:50; }
-  .toolbar { inset:0 0 auto; height:var(--bar); display:flex; align-items:center; font-size:13px; }
+  .toolbar,#admin-drawer { position:fixed; color:var(--text); z-index:50; }
+  .toolbar {
+    inset:0 0 auto;
+    z-index:51;
+    display:flex;
+    align-items:center;
+    gap:.25rem;
+    min-height:var(--bar);
+    padding:.25rem clamp(.25rem, 2vw, 1.25rem);
+    background:var(--surface);
+    border-bottom:var(--card-border);
+  }
+  @supports (backdrop-filter:blur(1px)) {
+    .toolbar { background:rgb(24 24 29 / 84%); backdrop-filter:blur(18px) saturate(135%); }
+  }
+  @media (prefers-reduced-transparency:reduce), (forced-colors:active) {
+    .toolbar { background:var(--surface); backdrop-filter:none; }
+  }
   button { background:none; border:0; font:inherit; color:inherit; cursor:pointer; }
-  .toolbar a,button,nav a { display:flex; align-items:center; gap:10px; padding:0 11px; min-height:var(--bar); }
-  .profile { margin-left:auto; min-width:0; }
-  .profile span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .toolbar a:hover,button:hover,nav a:hover { background:#2c3338; color:#72aee6; }
-  #admin-drawer { inset:var(--bar) auto 0 0; width:var(--rail); height:calc(100dvh - var(--bar)); max-height:none; margin:0; padding:10px 0; overflow:auto; border:none; font:inherit; }
-  nav a, #fold { width:100%; min-height:36px; }
-  nav a :global(svg) { opacity:.75; flex:none; }
-  .divider,#fold { margin-top:12px; }
-  .branch > a[aria-current] { background:var(--accent); color:white; font-weight:600; position:relative; }
-  .branch > a[aria-current]::after { content:''; position:absolute; right:0; border:8px solid transparent; border-right-color:var(--background); }
-  #fold { color:#c3c4c7; }
-  #fold :global(svg) { transform:rotate(90deg); }
-  .folded { --rail:38px; }
-  .folded #admin-drawer span,#drawer-toggle,#close-menu { display:none; }
-  .folded #fold :global(svg) { transform:rotate(-90deg); }
-  .workspace { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; padding:0 20px 40px; }
-  header { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
-  h1 { font:400 24px/1.35 var(--font-display); letter-spacing:normal; margin:0; }
-  .workspace :global(:is(section)) { box-shadow:0 1px 1px #0000000a; padding:16px; }
-  .workspace :global(h2) { font:600 16px/1.4 var(--font-display); letter-spacing:normal; }
-  .workspace :global(:is(.primary-button,.account-login,.account-actions-list a)) { background:#f6f7f7; color:var(--accent-hover); border:1px solid var(--accent); border-radius:3px; min-height:32px; padding:5px 11px; font:500 13px/1.5 var(--font-display); }
-  .workspace :global(button.primary-button),.workspace :global(:is(.primary-button,.account-login,.account-actions-list a):hover) { background:var(--accent); color:white; }
-  .workspace :global(:is(input:not([type=checkbox]),select)) { padding:6px 9px; border:1px solid #8c8f94; border-radius:4px; background:white; color:var(--text); }
-  .workspace :global(:is([role=alert],.agency-row > .actions > .remove:not(:hover),[data-state="Em atraso"] .badge)) { color:#a31521; }
-  .workspace :global(:is(.badge,.status-chip,thead th)) { background:#f0f0f1; }
-  .workspace :global(:is(tr,.ledger):nth-child(even)) { background:#f6f7f7; }
-  .workspace :global(.agency-card) { border-radius:var(--card-radius); }
-  .workspace :global(.ledger) { padding:12px; }
-  .workspace :global(a:not([class])) { color:var(--accent-hover); }
-  .admin :global(:focus-visible) { outline:2px solid #3898db; outline-offset:1px; }
-  @media(max-width:782px){
-    .admin { --bar:46px; padding-left:0; }
-    #drawer-toggle,#close-menu { display:flex; }
-    #fold,#admin-drawer[open]:not(:modal) { display:none; }
-    #admin-drawer { inset:0 auto 0 0; width:min(260px,88vw); height:100dvh; }
-    #admin-drawer::backdrop { background:#0008; }
-    nav a { min-height:44px; }
-    .workspace { padding:0 10px 32px; }
-    .profile span { display:none; }
+  .toolbar a,.toolbar button,#admin-drawer button,nav a,.quick summary {
+    display:flex;
+    align-items:center;
+    gap:.5rem;
+    min-height:44px;
+    padding:.375rem .625rem;
+    border-radius:9px;
   }
-
-  .toolbar svg,nav svg { width:20px; height:20px; fill:currentColor; }
-  nav a { gap:7px; padding:0 9px; font-size:14px; }
+  .toolbar a:hover,.toolbar button:hover,#admin-drawer button:hover,nav a:hover,.quick[open] summary,.quick summary:hover {
+    background:var(--panel);
+    color:var(--accent-hover);
+  }
+  .toolbar .brand { flex:none; font-family:var(--font-display); }
+  .profile { margin-inline-start:auto; min-width:0; }
+  .profile img { flex:none; border-radius:50%; object-fit:cover; }
+  .profile span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #admin-drawer {
+    inset:var(--bar) auto 0 0;
+    width:var(--rail);
+    height:calc(100dvh - var(--bar));
+    max-height:none;
+    margin:0;
+    padding:.75rem .5rem;
+    overflow:auto;
+    scrollbar-width:thin;
+    scrollbar-color:color-mix(in srgb, var(--muted) 55%, var(--surface)) var(--surface);
+    background:var(--surface);
+    border:0;
+    border-inline-end:var(--card-border);
+    font:inherit;
+  }
+  nav a,#fold { width:100%; color:var(--muted); }
+  nav a svg { width:18px; height:18px; fill:currentColor; }
+  .divider,#fold { margin-top:.5rem; }
   .branch { display:flow-root; }
-  .submenu { display:none; padding:6px 0; background:#2c3338; }
-  .submenu a { font-size:13px; min-height:29px; padding:5px 12px; color:#dcdcde; }
-  .submenu a[aria-current] { font-weight:600; color:white; }
-  .admin:not(.folded) .branch:has(> a[aria-current]) .submenu { display:block; }
-  @media(min-width:783px){
+  .branch > a[aria-current] {
+    background:color-mix(in srgb, var(--accent) 13%, var(--surface));
+    color:var(--accent-hover);
+    box-shadow:inset 3px 0 var(--accent);
+    font-weight:700;
+  }
+  #fold :global(svg) { transform:rotate(90deg); }
+  .folded { --rail:3.75rem; }
+  .folded nav > .branch > a,.folded #fold { justify-content:center; padding-inline:0; }
+  .folded #admin-drawer span,.toolbar #drawer-toggle,#admin-drawer #close-menu { display:none; }
+  .folded #fold :global(svg) { transform:rotate(-90deg); }
+  .submenu { display:none; padding:.25rem; background:var(--panel); border-radius:9px; }
+  .submenu a { font-size:.8125rem; }
+  .submenu a[aria-current] { color:var(--accent-hover); font-weight:700; }
+  .admin:not(.folded) .branch:has(> a[aria-current]) .submenu { display:block; margin:.25rem 0 .25rem 1rem; }
+  @media (min-width:783px) {
     .folded .branch:is(:hover,:focus-within) .submenu,
     .branch:not(:has(> a[aria-current])):is(:hover,:focus-within) .submenu {
-      display:block; position:fixed; top:var(--menu-y); left:var(--menu-x);
-      width:180px; box-shadow:0 3px 5px #0003; z-index:2;
+      display:block;
+      position:fixed;
+      top:var(--menu-y);
+      left:var(--menu-x);
+      z-index:2;
+      width:12rem;
+      border:var(--card-border);
+      box-shadow:0 12px 24px #0005;
     }
   }
-  .quick { position:relative; }
-  .quick summary { list-style:none; padding:0 10px; line-height:var(--bar); cursor:pointer; }
-  .quick summary:hover,.quick[open] { background:#2c3338; color:#72aee6; }
-  .quick div { position:absolute; background:#2c3338; color:white; min-width:168px; padding:6px 0; box-shadow:0 3px 5px #0003; }
-  .quick a { min-height:28px; }
-  .tools { position:relative; display:flex; justify-content:end; gap:6px; margin-bottom:-10px; }
-  .tools :global(summary) { cursor:pointer; color:#2c3338; background:white; border:1px solid var(--line); border-top:0; padding:4px 12px; font-size:13px; list-style:none; }
-  .tools :global(summary::after) { content:' ▾'; margin-left:6px; }
-  .tools :global(details[open] summary::after) { content:' ▴'; }
-  .tools :global(details > div) { position:absolute; right:0; top:100%; z-index:5; background:white; padding:16px; border:var(--card-border); width:min(100%,440px); box-shadow:0 4px 8px #0001; }
-  .workspace :global(p[role]) { background:white; border-left:4px solid #00a32a; padding:10px 12px; margin:0; box-shadow:0 1px 2px #0002; }
-  .workspace :global(p[role=alert]) { border-color:#d63638; }
-  .workspace :global(:is(.filters,.editor,.agency-card) :is(label,input,select)) { font-size:13px; }
-  .workspace :global(:is(.editor,.agency-card) label) { font-weight:600; }
-  .workspace :global(:is(.editor,.agency-card) :is(input:not([type=checkbox]),select)) { font-weight:400; min-height:32px; }
+  .quick { position:relative; flex:none; }
+  .quick summary { list-style:none; cursor:pointer; }
+  .quick div,.tools :global(details > div) {
+    position:absolute;
+    top:100%;
+    z-index:5;
+    padding:.5rem;
+    background:var(--surface);
+    border:var(--card-border);
+    border-radius:var(--card-radius);
+    box-shadow:0 12px 24px #0005;
+  }
+  .quick div { width:min(13rem, 85vw); }
+  .workspace {
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    gap:1rem;
+    max-width:100rem;
+    margin-inline:auto;
+    padding:1rem clamp(1rem, 2.5vw, 2rem) 2.5rem;
+  }
+  .workspace > header {
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    justify-content:space-between;
+    gap:.75rem;
+    padding:.5rem 0 1rem;
+    border-bottom:var(--card-border);
+  }
+  h1 { font:700 clamp(1.75rem, 3vw, 2.5rem)/1.1 var(--font-display); letter-spacing:-.035em; }
+  .workspace :global(h2) { font:700 1.125rem/1.35 var(--font-display); }
+  .tools { position:relative; display:flex; flex-wrap:wrap; justify-content:end; gap:.5rem; }
+  .tools :global(summary) {
+    display:flex;
+    align-items:center;
+    gap:.5rem;
+    min-height:44px;
+    padding:.375rem .75rem;
+    cursor:pointer;
+    list-style:none;
+    color:var(--muted);
+    background:var(--surface);
+    border:var(--card-border);
+    border-radius:9px;
+    font-weight:600;
+  }
+  .tools :global(summary:hover),.tools :global(details[open] summary) { color:var(--accent-hover); }
+  .tools :global(summary::after) { content:'▾'; }
+  .tools :global(details[open] summary::after) { content:'▴'; }
+  .tools :global(details > div) { right:0; width:min(100%, 26rem); padding:1rem; }
+  .tools :global(p) { margin-block:.5rem; }
+  .workspace :global(section) {
+    min-width:0;
+    padding:clamp(1rem, 2vw, 1.5rem);
+    border-radius:var(--card-radius);
+    scroll-margin-top:var(--bar);
+  }
+  .workspace :global(button.primary-button) { border:0; cursor:pointer; }
+  .workspace :global(:is(input:not([type=checkbox],[type=hidden]),select,textarea)) {
+    min-width:0;
+    max-width:100%;
+    min-height:44px;
+    padding:.5rem .75rem;
+    border:1px solid color-mix(in srgb, var(--muted) 60%, var(--panel));
+    border-radius:9px;
+    background:var(--panel);
+    color:var(--text);
+    font:inherit;
+  }
   .workspace :global(input[type=checkbox]) { accent-color:var(--accent); }
-  .workspace :global(:is(td,th,.row,.row p)) { font-size:13px; }
-  .workspace :global(:is(td,th)) { padding:9px 10px; }
-  .workspace :global(tbody tr:nth-child(odd)) { background:#f6f7f7; }
-  .workspace :global(tbody tr:nth-child(even)) { background:white; }
-  .workspace :global(.row.ledger) { padding:10px; border:0; }
-  .workspace :global(.row.ledger:hover) { background:#f0f6fc; }
-  @media(max-width:480px){ .quick div { left:-80px; } }
+  .workspace :global(p[role]) {
+    background:var(--surface);
+    border:var(--card-border);
+    border-inline-start:3px solid currentColor;
+    border-radius:9px;
+    color:var(--green);
+    margin:0;
+    padding:.75rem 1rem;
+  }
+  .workspace :global(p[role=alert]) { color:var(--admin-danger); }
+  .workspace :global(a:not([class])) { color:var(--accent-hover); }
+  .workspace :global(a:not([class]):hover) { text-decoration:underline; text-underline-offset:.2em; }
+  .workspace :global(.account-login) { white-space:normal; text-align:center; }
+  .workspace :global(:is(td,th)) { padding:.625rem .75rem; }
+  .workspace :global(thead th) { background:var(--panel); }
+  @media (max-width:782px) {
+    .admin,.folded { --rail:0rem; }
+    .toolbar #drawer-toggle,#admin-drawer #close-menu { display:flex; }
+    #fold,#admin-drawer[open]:not(:modal) { display:none; }
+    #admin-drawer { inset:0 auto 0 0; width:min(17rem, 88vw); max-width:none; height:100dvh; }
+    #admin-drawer::backdrop { background:#000a; }
+    .profile span { display:none; }
+  }
+  @media (max-width:400px) {
+    .toolbar .brand { justify-content:center; width:44px; padding-inline:0; }
+    .toolbar .brand span { display:none; }
+    .toolbar button,.toolbar .profile { justify-content:center; width:44px; padding-inline:0; }
+    .quick div { right:0; }
+  }
 </style>

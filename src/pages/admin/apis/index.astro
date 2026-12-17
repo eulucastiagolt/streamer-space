@@ -96,7 +96,7 @@ const links = [
 ---
 <SiteLayout title="APIs e cotas · Streamer Space" description="Consumo das integrações" signedIn={!!user} accountName={user?.name} accountPhoto={user?.photo}>
   {!allowed ? <AdminAccess allowed={false} signedIn={!!user}/> :
-    <AdminShell apis name={user?.name} photo={user?.photo}>
+    <AdminShell apis name={user?.name} photo={user?.photo} accountId={user?.id}>
       <a slot="action" class="primary-button" href="/admin/apis/">Atualizar</a>
 
       <section aria-labelledby="notices-title">
@@ -181,16 +181,16 @@ const links = [
 .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 section { border: var(--card-border); background: var(--surface); min-width: 0; scroll-margin-top: 64px; }
 .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-.status { color: #50575e; background: #f0f0f1; padding: 4px 9px; border-radius: 3px; font-weight: 600; }
-.status[data-level="ok"] { color: var(--green); background: #edfaef; }
-.status[data-level="warning"] { color: #694900; background: #fff5d8; }
-.status:is([data-level="limit"], [data-level="critical"], [data-level="blocked"]) { color: #8a2424; background: #fcf0f1; }
-p { margin: 12px 0; }
-.muted { color: var(--muted); }
-.notices { display: grid; gap: 8px; list-style: none; padding: 0; margin: 12px 0; }
-.notices li { border-inline-start: 4px solid #d63638; background: #fcf0f1; padding: 8px 12px; }
-.notices li[data-level="warning"] { border-color: #996800; background: #fff5d8; }
-.notices li[data-level="unavailable"] { border-color: var(--muted); background: var(--background); }
+.status { color:var(--muted); background:var(--panel); padding:.25rem .75rem; border-radius:999px; font-weight:600; }
+.status[data-level="ok"] { color:var(--green); }
+.status[data-level="warning"] { color:var(--admin-warning); }
+.status:is([data-level="limit"], [data-level="critical"], [data-level="blocked"]) { color:var(--admin-danger); }
+p { margin:12px 0; }
+.muted { color:var(--muted); }
+.notices { display:grid; gap:8px; list-style:none; padding:0; margin:12px 0; }
+.notices li { border-inline-start:3px solid var(--admin-danger); background:var(--panel); border-radius:9px; padding:.75rem; }
+.notices li[data-level="warning"] { border-color:var(--admin-warning); }
+.notices li[data-level="unavailable"] { border-color:var(--muted); }
 .notices p { margin: 4px 0 0; }
 .notices a { text-decoration: underline; }
 .numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 20px 0 16px; }

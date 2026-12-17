@@ -1,5 +1,6 @@
 ---
-import LegalLayout from '../../layouts/LegalLayout.astro';
+import AdminShell from '../../components/AdminShell.astro';
+import SiteLayout from '../../layouts/SiteLayout.astro';
 import { deviceAttemptAllowed, deviceDb } from '../../lib/device-sessions';
 import { isAdmin } from '../../lib/partnerships';
 import { currentWebAccount } from '../../lib/streamer-web-login';
@@ -60,39 +61,50 @@ try {
   message = 'Não foi possível acessar as solicitações.';
 }
 ---
-<LegalLayout title="Atendimento de privacidade" description="Fila privada de solicitações de titulares.">
-  {message && <p role="alert">{message}</p>}
-  {!recent ? <form class="privacy-form" method="post" action="/api/auth/login">
-    <input type="hidden" name="privacyStaff" value="yes" />
-    <button class="account-login">Confirmar acesso com o Google</button>
-  </form> : <>
-    <section>
-      <form class="privacy-form" method="get" action={path}>
-        <label>Protocolo <input name="protocolo" maxlength="36" required /></label>
-        <button class="account-login">Abrir solicitação</button>
-      </form>
-    </section>
-    {selected ? request ? <section>
-      <h2>{privacyKinds[request.kind as PrivacyKind]}</h2>
-      <p>Protocolo <strong>{request.id}</strong></p>
-      {request.account_id && <p>Conta <code>{request.account_id}</code></p>}
-      {request.contact && <p>Contato informado <strong>{request.contact}</strong></p>}
-      <p>{request.details}</p>
-      <p>Confirme a identidade por um meio adequado ao pedido e combine a entrega por um canal seguro antes de encerrar.</p>
-      <form class="privacy-form" method="post" action={path + '?protocolo=' + id}>
-        <input type="hidden" name="csrf" value={csrf} />
-        <input type="hidden" name="version" value={request.version} />
-        <label>Andamento
-          <select name="status">{Object.entries(privacyStatuses).map(([value, label]) => <option value={value} selected={value === request.status}>{label}</option>)}</select>
-        </label>
-        {request.account_id && <label>Resposta privada para o titular <textarea name="response" maxlength="1000" rows="4">{request.response}</textarea></label>}
-        <label class="privacy-check"><input type="checkbox" name="verified" value="yes" /> Verifiquei o titular antes de responder ou encerrar.</label>
-        <button class="account-login">Atualizar andamento</button>
-      </form>
-      <p><a href={path}>Voltar à fila</a></p>
-    </section> : <p>Protocolo indisponível.</p> : <section>
-      <h2>Pedidos em aberto</h2>
-      {rows.length === 0 ? <p>Nenhum pedido em aberto.</p> : <ul>{rows.map(row => <li><a href={path + '?protocolo=' + row.id}>{privacyKinds[row.kind as PrivacyKind]}</a> · {privacyStatuses[row.status as PrivacyStatus]}</li>)}</ul>}
-    </section>}
-  </>}
-</LegalLayout>
+<SiteLayout title="Atendimento de privacidade · Streamer Space" description="Fila privada de solicitações de titulares." signedIn={true} accountName={account.name} accountPhoto={account.photo}>
+  <AdminShell privacy name={account.name} photo={account.photo} accountId={account.id}>
+    {message && <p role="alert">{message}</p>}
+    {!recent ? <section><form class="privacy-form" method="post" action="/api/auth/login">
+      <input type="hidden" name="privacyStaff" value="yes" />
+      <button class="primary-button">Confirmar acesso com o Google</button>
+    </form></section> : <>
+      <section>
+        <form class="privacy-form" method="get" action={path}>
+          <label>Protocolo <input name="protocolo" maxlength="36" required /></label>
+          <button class="primary-button">Abrir solicitação</button>
+        </form>
+      </section>
+      {selected ? request ? <section>
+        <h2>{privacyKinds[request.kind as PrivacyKind]}</h2>
+        <p>Protocolo <strong>{request.id}</strong></p>
+        {request.account_id && <p>Conta <code>{request.account_id}</code></p>}
+        {request.contact && <p>Contato informado <strong>{request.contact}</strong></p>}
+        <p class="request-details">{request.details}</p>
+        <p>Confirme a identidade por um meio adequado ao pedido e combine a entrega por um canal seguro antes de encerrar.</p>
+        <form class="privacy-form" method="post" action={path + '?protocolo=' + id}>
+          <input type="hidden" name="csrf" value={csrf} />
+          <input type="hidden" name="version" value={request.version} />
+          <label>Andamento
+            <select name="status">{Object.entries(privacyStatuses).map(([value, label]) => <option value={value} selected={value === request.status}>{label}</option>)}</select>
+          </label>
+          {request.account_id && <label>Resposta privada para o titular <textarea name="response" maxlength="1000" rows="4">{request.response}</textarea></label>}
+          <label class="privacy-check"><input type="checkbox" name="verified" value="yes" /> Verifiquei o titular antes de responder ou encerrar.</label>
+          <button class="primary-button">Atualizar andamento</button>
+        </form>
+        <p><a href={path}>Voltar à fila</a></p>
+      </section> : <p>Protocolo indisponível.</p> : <section>
+        <h2>Pedidos em aberto</h2>
+        {rows.length === 0 ? <p>Nenhum pedido em aberto.</p> : <ul>{rows.map(row => <li><a href={path + '?protocolo=' + row.id}>{privacyKinds[row.kind as PrivacyKind]}</a> · {privacyStatuses[row.status as PrivacyStatus]}</li>)}</ul>}
+      </section>}
+    </>}
+  </AdminShell>
+</SiteLayout>
+
+<style>
+  section { display:grid; gap:1rem; border:var(--card-border); background:var(--surface); }
+  .privacy-form { margin-block-start:0; }
+  .privacy-form input:not([type=checkbox]) { width:min(100%, 28rem); }
+  .privacy-form textarea { width:min(100%, 40rem); resize:vertical; }
+  .request-details { white-space:pre-wrap; }
+  ul { display:grid; gap:.5rem; padding-inline-start:1.25rem; margin:0; }
+</style>

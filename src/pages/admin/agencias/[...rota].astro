@@ -41,7 +41,7 @@ const pendingInvite = invite && invite.owner === user?.id ? invite : null;
 ---
 <SiteLayout title="Agências · Streamer Space" description="Gerencie as agências e seus associados." signedIn={!!user} accountName={user?.name} accountPhoto={user?.photo}>
   {!agencies || !members ? <AdminAccess allowed={allowed} signedIn={!!user}/> : (
-  <AdminShell name={user?.name} photo={user?.photo} agencies listing={!route}>
+  <AdminShell name={user?.name} photo={user?.photo} accountId={user?.id} agencies listing={!route}>
   {route && <a href={base}>← Voltar às agências</a>}
   {missing && <p role="alert">Agência não encontrada.</p>}
   <div class="agency-shell dashboard-agencies">

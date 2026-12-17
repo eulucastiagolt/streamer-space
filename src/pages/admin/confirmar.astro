@@ -17,6 +17,8 @@ Astro.response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
   </section>
 </SiteLayout>
 <style>
-  section { max-width:32rem; margin:12vh auto; padding:2rem; display:grid; gap:1.25rem; background:var(--surface); border:var(--card-border); border-radius:var(--card-radius); }
-  h1 { font-size:2rem; }
+  section { width:min(32rem, calc(100% - 2rem)); margin:clamp(1.5rem, 8vh, 5rem) auto; padding:clamp(1rem,5vw,2rem); display:grid; gap:1.25rem; background:var(--surface); border:var(--card-border); border-radius:var(--card-radius); }
+  h1 { font:700 clamp(1.5rem, 5vw, 2rem)/1.15 var(--font-display); }
+  button { border:0; cursor:pointer; }
+  a { color:var(--accent-hover); width:fit-content; }
 </style>

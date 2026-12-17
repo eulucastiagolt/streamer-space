@@ -73,7 +73,7 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
   {!data ? (
     <AdminAccess allowed={allowed} signedIn={!!user}/>
   ) : (
-  <AdminShell name={user?.name} photo={user?.photo} section={section}>
+  <AdminShell name={user?.name} photo={user?.photo} accountId={user?.id} section={section}>
     <Fragment slot="options">{section==='resumo' && <details id="screen-options">
       <summary>Opções de tela</summary>
       <div><b>Blocos do painel</b>{widgets.map((label,i)=><label><input type="checkbox" checked data-box={i}/>{label}</label>)}</div>
@@ -420,13 +420,14 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
   .editor button { border:0; align-self:end; }
 
   footer { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1rem; }
-  #Resumo { display:grid; align-items:start; gap:20px; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr)); }
-  .widget { background:white; box-shadow:0 1px 1px #0001; border:var(--card-border); }
-  .widget summary { padding:9px 12px; color:var(--text); font-weight:600; list-style:none; }
+  #Resumo { display:grid; align-items:start; gap:16px; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .widget { background:var(--surface); border:var(--card-border); border-radius:var(--card-radius); }
+  .widget summary { min-height:44px; padding:.75rem 1rem; color:var(--text); font-family:var(--font-display); font-weight:700; list-style:none; border-radius:inherit; }
+  .widget summary:hover { color:var(--accent-hover); }
   .widget summary::after { content:'▾'; float:right; color:var(--muted); }
   .widget[open] summary::after { content:'▴'; }
-  .widget div { border-top:1px solid #dcdcde; display:grid; gap:10px; padding:14px 12px; font-size:13px; }
-  .widget time { display:block; font-size:12px; }
+  .widget div { border-top:var(--card-border); display:grid; gap:.75rem; padding:1rem; }
+  .widget time { display:block; color:var(--muted); font: .75rem/1.5 var(--font-mono); }
   .widget b { color:var(--text); font-size:13px; }
   #screen-options label { display:flex; gap:8px; margin-top:8px; align-items:center; }
   #screen-options input { width:auto; }
@@ -434,7 +435,7 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
   section:has(.ledger-head) { gap:0; }
   section:has(.ledger-head) > :is(h2,p) { margin-bottom:12px; }
   @media(max-width:760px){ .ledger-head { display:none; } }
-  [data-state="Em atraso"] .badge { color:#ff919e; }
+  [data-state="Em atraso"] .badge,[role=alert] { color:var(--admin-danger); }
   .filters { display:flex; flex-wrap:wrap; gap:.75rem; align-items:end; }
   .filters label { flex:1 1 10rem; min-width:0; }
   .filters label:first-child { flex-grow:2; }
@@ -459,8 +460,7 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
   @media(max-width:760px) {
     #Resumo,.row.ledger { grid-template-columns:minmax(0,1fr); }
   }
-  h1,h2,p { margin:0; }
-  h1 { font: 750 clamp(2rem,5vw,3rem)/1.1 var(--font-display); letter-spacing:-.04em; }
+  h2,p { margin:0; }
   h2 { font-size:1.35rem; }
   a { color:var(--accent-hover); width:fit-content; }
   .row { display:flex; flex-wrap:wrap; gap:1rem; align-items:center; }
@@ -474,7 +474,6 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
   button { cursor:pointer; }
   .row { justify-content:space-between; padding-top:1rem; border-top:1px solid var(--line); }
   progress { accent-color:var(--accent); }
-  [role=alert] { color:#ffb4a9; }
   [role=status] { color:var(--green); }
   #Contas { grid-template-columns: minmax(0,1fr); }
   table { width:100%; table-layout:fixed; border-collapse:collapse; text-align:left; font-size:.93rem; }
