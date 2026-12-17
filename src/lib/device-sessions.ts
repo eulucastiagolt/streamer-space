@@ -64,10 +64,9 @@ export async function deviceAttemptAllowed(bucket: string, limit: number) {
 
 export async function revokeAllDeviceSessions(accountId: string) {
   const sql = deviceDb();
-  const [, revoked] = await sql.transaction([
+  await sql.transaction([
     sql`UPDATE ss_device_codes SET state='used', account_id=NULL, device_name=NULL
       WHERE account_id=${accountId} AND state='approved'`,
-    sql`DELETE FROM ss_device_sessions WHERE account_id=${accountId} RETURNING id`,
+    sql`DELETE FROM ss_device_sessions WHERE account_id=${accountId}`,
   ]);
-  return revoked.map(row => row.id as string);
 }

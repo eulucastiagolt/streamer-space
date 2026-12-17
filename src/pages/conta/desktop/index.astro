@@ -1,7 +1,6 @@
 ---
 import { randomBytes } from 'node:crypto';
 import SiteLayout from '../../../layouts/SiteLayout.astro';
-import { formError, formRedirect, formSessionError, sessionForm } from '../../../lib/form-response';
 import { currentWebAccount, sameWebOrigin } from '../../../lib/streamer-web-login';
 import { getProfile } from '../../../lib/streamer-profile';
 import { syncAgencyIdentity } from '../../../lib/agencies';
@@ -17,7 +16,6 @@ Astro.response.headers.set('Referrer-Policy', 'same-origin');
 Astro.response.headers.set('X-Robots-Tag', 'noindex');
 const session = Astro.session!;
 const post = Astro.request.method === 'POST';
-const enhanced = post && sessionForm(Astro.request);
 const codes = Astro.url.searchParams.getAll('user_code');
 let userCode = codes.length === 1 ? desktopUserCode(codes[0]) : '';
 let account;
@@ -31,11 +29,6 @@ if (!post && codes.length && !validUserCode(userCode)) {
 }
 try {
   account = await currentWebAccount(session);
-  if (enhanced) {
-    if (!sameWebOrigin(Astro)) return formError(403);
-    const authError = formSessionError(Astro.request, account);
-    if (authError) return authError;
-  }
   if (post && !account) {
     Astro.response.status = 403;
     error = 'Entre novamente para confirmar a conexão.';
@@ -54,7 +47,6 @@ try {
       const form = await Astro.request.formData();
       const action = form.get('decision');
       userCode = desktopUserCode(form.get('code'));
-      if (enhanced && (!csrf || form.get('csrf') !== csrf)) return formError(419);
       if (!csrf || form.get('csrf') !== csrf || !['approve', 'deny'].includes(String(action))) {
         Astro.response.status = 403;
         error = 'Confirmação inválida. Tente novamente.';
@@ -67,7 +59,10 @@ try {
           session.delete(key);
           const id = randomBytes(16).toString('hex');
           session.set(receiptKey, { id, approved: approve }, { ttl: 600 });
-          return formRedirect(Astro, '/conta/desktop/?resultado=' + id);
+          return new Response(null, { status: 303, headers: {
+            Location: '/conta/desktop/?resultado=' + id,
+            'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin',
+          } });
         }
         error = status === 429 ? 'Muitas tentativas. Aguarde um minuto.' : 'Código inválido, expirado ou já utilizado. Confira a conexão no aplicativo antes de gerar outro código.';
       }
@@ -90,11 +85,10 @@ try {
   Astro.response.status = 503;
   error = 'Conexão indisponível. Recarregue a página em instantes.';
 }
-if (enhanced && error) return formError(Astro.response.status, error);
 ---
 <SiteLayout title="Conectar aplicativo · Streamer Space" description="Autorize o acesso do aplicativo à sua conta."
   signedIn={!!account} accountName={name} accountPhoto={account?.photo}>
-  <div class="desktop-access site-intro" data-form-account={account?.id}>
+  <div class="desktop-access site-intro">
     <section>
       <small>STREAMER SPACE · DESKTOP</small>
       <h1>Conectar aplicativo</h1>
@@ -106,7 +100,7 @@ if (enhanced && error) return formError(Astro.response.status, error);
           {userCode && <><p>Código do aplicativo <strong>{userCode}</strong></p>
             <input type="hidden" name="user_code" value={userCode} /></>}
           <button class="account-signup">Continuar com Google</button>
-        </form> : device && csrf ? <form method="post" action="/conta/desktop/" data-session-form>
+        </form> : device && csrf ? <form method="post" action="/conta/desktop/">
           {device.name
             ? <p>Deseja conectar sua conta Streamer Space ao computador <strong><bdi>{device.name}</bdi></strong>?</p>
             : <p>Deseja conectar o Streamer Space Desktop à sua conta?</p>}

@@ -2,9 +2,6 @@
 import AccountPage from '../../components/AccountPage.astro';
 import Icon from '../../components/Icon.astro';
 import { loadAccountPage } from '../../lib/account-page';
-import { notifyEmailEvent } from '../../lib/email-notifications';
-import { formError, formRedirect, formSessionError, sessionForm } from '../../lib/form-response';
-import { sameWebOrigin } from '../../lib/streamer-web-login';
 import { recentLogin } from '../../lib/recent-login';
 import { formToken, privacyHeaders, protectedForm } from '../../lib/privacy';
 import { deviceAttemptAllowed, listDeviceSessions, revokeAllDeviceSessions, revokeDeviceSession } from '../../lib/device-sessions';
@@ -14,42 +11,28 @@ export const prerender = false;
 if (!desktopOrigin(Astro.url)) return desktopNotFound();
 privacyHeaders(Astro.response.headers);
 const data = await loadAccountPage(Astro, 'dispositivos');
-const { account, loginUnavailable } = data;
+const { account } = data;
 const recent = account && recentLogin(account);
 let devices: Awaited<ReturnType<typeof listDeviceSessions>> | undefined;
 let csrf = '';
 let error = '';
-const post = Astro.request.method === 'POST';
-const enhanced = post && sessionForm(Astro.request);
-if (post && !sameWebOrigin(Astro)) return formError(403);
-if (enhanced) {
-  if (loginUnavailable) return formError(503);
-  const authError = formSessionError(Astro.request, account, true);
-  if (authError) return authError;
-}
 if (account) {
   const key = 'device-revoke-' + account.id;
   try {
-    if (post) {
+    if (Astro.request.method === 'POST') {
       const form = recent ? await protectedForm(Astro, key) : null;
-      if (enhanced && !form) return formError(419);
       if (form?.get('confirm') !== 'yes') {
         Astro.response.status = 403;
         error = 'Confirme seu acesso e a desconexão antes de tentar novamente.';
       } else if (!await deviceAttemptAllowed('device-revoke:' + account.id, 10)) {
         Astro.response.status = 429;
         error = 'Aguarde um minuto antes de tentar novamente.';
+      } else if (form.get('device') === 'all') {
+        await revokeAllDeviceSessions(account.id);
+        return Astro.redirect('/conta/dispositivos/?revogado=todos', 303);
+      } else if (await revokeDeviceSession(account.id, form.get('device'))) {
+        return Astro.redirect('/conta/dispositivos/?revogado=1', 303);
       } else {
-        const device = form.get('device');
-        if (device === 'all') {
-          const revoked = await revokeAllDeviceSessions(account.id);
-          if (revoked.length) await notifyEmailEvent(Astro.url, 'devices.disconnected', account, revoked.sort().join(','));
-          return formRedirect(Astro, '/conta/dispositivos/?revogado=todos');
-        }
-        if (typeof device === 'string' && await revokeDeviceSession(account.id, device)) {
-          await notifyEmailEvent(Astro.url, 'device.disconnected', account, device);
-          return formRedirect(Astro, '/conta/dispositivos/?revogado=1');
-        }
         Astro.response.status = 404;
         error = 'Conexão não encontrada.';
       }
@@ -61,7 +44,6 @@ if (account) {
     error = 'Não foi possível atualizar os dispositivos. Tente novamente.';
   }
 }
-if (enhanced && error) return formError(Astro.response.status, error);
 const connectionDate = new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'America/Sao_Paulo', dateStyle: 'short',
 });
@@ -86,13 +68,13 @@ function formatActivity(value: Date) {
     </header>
     {error ? <p role="alert">{error}</p> : Astro.url.searchParams.has('revogado') && <p role="status">{Astro.url.searchParams.get('revogado') === 'todos' ? 'Todos os dispositivos foram desconectados.' : 'Dispositivo desconectado.'}</p>}
     {devices && (devices.length === 0 ? <p>Nenhum dispositivo conectado.</p> : <>
-      {recent ? <form method="post" action="/conta/dispositivos/" data-session-form>
+      {recent ? <form method="post" action="/conta/dispositivos/">
         <input type="hidden" name="csrf" value={csrf} />
         <input type="hidden" name="device" value="all" />
         <label><input type="checkbox" name="confirm" value="yes" required /> Confirmo a desconexão de todos os dispositivos</label>
         <button class="account-login">Desconectar todos</button>
       </form> : <form method="post" action="/api/auth/login">
-        <input type="hidden" name="returnTo" value="/conta/dispositivos/" />
+        <input type="hidden" name="section" value="dispositivos" />
         <button class="account-login">Confirmar acesso com o Google para desconectar</button>
       </form>}
       <ul>
@@ -110,7 +92,7 @@ function formatActivity(value: Date) {
               ? <>Última atividade <time datetime={lastSeen.toISOString()} title={activityDate.format(lastSeen)}>{formatActivity(lastSeen)}</time></>
               : 'Última atividade ainda não registrada'}</p>
           </div>
-          {recent && <form method="post" action="/conta/dispositivos/" data-session-form>
+          {recent && <form method="post" action="/conta/dispositivos/">
             <input type="hidden" name="csrf" value={csrf} />
             <input type="hidden" name="device" value={device.id} />
             <label><input type="checkbox" name="confirm" value="yes" required /> Confirmar desconexão</label>

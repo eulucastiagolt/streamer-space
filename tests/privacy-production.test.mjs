@@ -29,8 +29,6 @@ test('privacidade pela função Netlify e SQL local, sem envio a provedores reai
     STREAMER_BENEFITS_DATABASE_URL: 'postgres://fixture:fixture@privacy-db.example/test',
     STREAMER_DEVICE_JWT_SECRET: signingKey.toString('hex'),
     STREAMER_PRIVACY_STAFF_IDS: idA,
-    RESEND_API_KEY: 'resend-fixture',
-    RESEND_FROM_EMAIL: 'teste@example.test',
     STRIPE_LIVE_SECRET_KEY: 'sk_live_fixture',
     STRIPE_LIVE_MONTHLY_PRICE_ID: 'price_fixturemonthly',
     STRIPE_LIVE_ANNUAL_PRICE_ID: 'price_fixtureannual',
@@ -42,7 +40,7 @@ test('privacidade pela função Netlify e SQL local, sem envio a provedores reai
     '001-streamer-accounts.sql', '002-youtube-requests.sql', '003-partnerships.sql', '005-agencies.sql',
     '006-benefits.sql', '009-desktop.sql', '010-stripe-customers.sql', '012-desktop-sessions.sql',
     '013-admins.sql', '014-google-tts.sql', '015-email-studio.sql', '017-device-names.sql',
-    '018-api-account-usage.sql', '019-privacy-requests.sql', '020-email-notifications.sql', '021-email-template-delete.sql',
+    '018-api-account-usage.sql', '019-privacy-requests.sql',
   ]) {
     await db.exec(await readFile(new URL('../db/migrations/' + filename, import.meta.url), 'utf8'));
   }
@@ -61,16 +59,6 @@ test('privacidade pela função Netlify e SQL local, sem envio a provedores reai
     VALUES ($1,true,'a@example.test','monthly','cs_live_fixture')`, [idA]);
 
   const sessions = new Map();
-  const sentEmails = [];
-  const unavailableAccounts = new Set();
-  const expiredAccounts = new Set();
-  const requestedEmailKeys = [];
-  const createdAt = new Map();
-  const authIdentity = id => ({
-    user: { id, name: id === 'tester-a' ? nameA : nameB, email: id + '@example.test',
-      emailVerified: id !== 'tester-unverified', createdAt: createdAt.get(id) ?? '2020-01-01T00:00:00.000Z' },
-    session: { userId: id, expiresAt: new Date(Date.now() + 3600000).toISOString() },
-  });
   const sqlResult = async (connection, { query, params }) => {
     const result = await connection.query(query, params);
     return {
@@ -81,7 +69,6 @@ test('privacidade pela função Netlify e SQL local, sem envio a provedores reai
         if (value instanceof Date) return value.toISOString();
         if (value === true) return 't';
         if (value === false) return 'f';
-        if (typeof value === 'object') return JSON.stringify(value);
         return String(value);
       })),
     };
@@ -114,12 +101,6 @@ test('privacidade pela função Netlify e SQL local, sem envio a provedores reai
       }
       return new Response(sessions.get(url.pathname) ?? null, { status: sessions.has(url.pathname) ? 200 : 404 });
     }
-    if (url.href === 'https://api.resend.com/emails') {
-      const key = init.headers['Idempotency-Key'];
-      requestedEmailKeys.push(key);
-      if (!sentEmails.some(mail => mail.key === key)) sentEmails.push({ ...JSON.parse(init.body), key });
-      return Response.json({ id: 'fake-mail' });
-    }
     if (url.origin === 'https://api.stripe.com') {
       assert.equal(init.method, 'GET');
       assert.equal(url.pathname, '/v1/checkout/sessions');
@@ -141,15 +122,15 @@ test('privacidade pela função Netlify e SQL local, sem envio a provedores reai
     }
     if (url.href.startsWith(auth + '/get-session?')) {
       const id = url.searchParams.get('neon_auth_session_verifier');
-      assert.ok(['tester-a', 'tester-b', 'tester-new', 'tester-unverified'].includes(id));
-      const identity = id === 'tester-new' ? {} : authIdentity(id);
-      return Response.json(identity, { headers: { 'Set-Cookie': '__Secure-neon-auth.session_token=' + id + '; Secure; HttpOnly' } });
+      assert.ok(id === 'tester-a' || id === 'tester-b');
+      return Response.json({}, { headers: { 'Set-Cookie': '__Secure-neon-auth.session_token=' + id + '; Secure; HttpOnly' } });
     }
     if (url.href === auth + '/get-session') {
       const id = init.headers.Cookie.split('=')[1];
-      if (unavailableAccounts.has(id)) return new Response(null, { status: 503 });
-      if (expiredAccounts.has(id)) return Response.json(null);
-      return Response.json(authIdentity(id));
+      return Response.json({
+        user: { id, name: id === 'tester-a' ? nameA : nameB, email: id + '@example.test', emailVerified: true },
+        session: { userId: id, expiresAt: new Date(Date.now() + 3600000).toISOString() },
+      });
     }
     assert.fail('Chamada externa inesperada: ' + url.origin);
   });
@@ -158,8 +139,8 @@ test('privacidade pela função Netlify e SQL local, sem envio a provedores reai
   const handler = createHandler({});
   const takeCookie = res => res.headers.get('set-cookie').split(';')[0];
   const attr = async (res, name) => (await res.text()).match(new RegExp('name="' + name + '" value="([^"]+)"'))?.[1];
-  const send = (path, cookie = '', form, origin = site, headers = {}) => handler(new Request(site + path, {
-    method: form ? 'POST' : 'GET', headers: { Cookie: cookie, Origin: origin, ...headers },
+  const send = (path, cookie = '', form, origin = site) => handler(new Request(site + path, {
+    method: form ? 'POST' : 'GET', headers: { Cookie: cookie, Origin: origin },
     body: form ? new URLSearchParams(form) : undefined,
   }), { ip: '192.0.2.25' });
   async function login(id) {
@@ -171,106 +152,6 @@ test('privacidade pela função Netlify e SQL local, sem envio a provedores reai
   }
   let a = await login('tester-a');
   const b = await login('tester-b');
-  const eventPage = await send('/admin/emails/eventos/', a);
-  assert.equal(eventPage.status, 200);
-  assert.match(await eventPage.text(), /\/admin\/emails\/templates\/\?evento=account\.welcome/);
-  const preset = await send('/admin/emails/templates/?evento=account.welcome', a);
-  assert.equal(preset.status, 200);
-  assert.match(await preset.text(), /Boas-vindas ao Streamer Space/);
-
-  const welcomeId = randomUUID();
-  const welcome = { subject: 'Boas-vindas', preview: 'Sua conta está pronta', title: 'Bem-vindo',
-    message: 'Conheça sua conta.', button: 'Abrir perfil', note: '' };
-  await db.query('INSERT INTO ss_email_templates (id,name,kind,content) VALUES ($1,$2,$3,$4)',
-    [welcomeId, 'Boas-vindas', 'transactional', JSON.stringify(welcome)]);
-  const publishedWelcome = await send('/api/admin/emails', a, { action: 'publish', event: 'account.welcome', id: welcomeId });
-  assert.equal(publishedWelcome.headers.get('location'), '/admin/emails/eventos/?resultado=published');
-  await login('tester-b');
-  assert.equal(sentEmails.length, 0);
-
-  const firstStart = await send('/api/auth/login', '', {});
-  const concurrentStart = await send('/api/auth/login', '', {});
-  const unverifiedStart = await send('/api/auth/login', '', {});
-  const signupTime = new Date().toISOString();
-  createdAt.set('tester-new', signupTime);
-  createdAt.set('tester-unverified', signupTime);
-  for (const [id, start] of [['tester-new', firstStart], ['tester-new', concurrentStart], ['tester-unverified', unverifiedStart]]) {
-    const complete = await send('/api/auth/callback?neon_auth_session_verifier=' + id, takeCookie(start));
-    assert.equal(complete.headers.get('location'), '/conta/perfil/?sessao=iniciada');
-  }
-  const welcomeKey = 'account.welcome/' + hash(accountId(auth, 'tester-new'));
-  assert.deepEqual(requestedEmailKeys, [welcomeKey, welcomeKey]);
-  assert.equal(sentEmails.length, 1);
-  assert.deepEqual(sentEmails[0].to, ['tester-new@example.test']);
-  assert.equal(sentEmails[0].subject, 'Boas-vindas');
-  assert.ok(sentEmails[0].text.includes(site + '/conta/perfil/'));
-  sentEmails.length = 0;
-
-  const editor = '/admin/emails/templates/?evento=account.welcome';
-  const formHeaders = { 'X-Session-Form': '1', 'X-Form-Account': idA, Accept: 'application/json' };
-  const manage = fields => send('/api/admin/emails', a, fields, site, formHeaders);
-  const { version } = (await db.query('SELECT updated_at::text AS version FROM ss_email_templates WHERE id=$1', [welcomeId])).rows[0];
-  const remove = { action: 'delete', confirm: 'yes', id: welcomeId, version };
-  assert.equal((await manage(remove)).status, 409);
-  const copy = await (await manage({ action: 'duplicate', id: welcomeId, version, name: 'Cópia' })).json();
-  assert.notEqual(copy.id, welcomeId);
-  assert.equal(copy.name, 'Cópia');
-  assert.equal((await manage({ action: 'rename', id: copy.id, version: copy.version, name: ' ' })).status, 400);
-  const renamed = await (await manage({ action: 'rename', id: copy.id, version: copy.version, name: 'Novo nome' })).json();
-  assert.equal(renamed.name, 'Novo nome');
-  assert.equal((await manage({ ...remove, id: copy.id, version: copy.version })).status, 409);
-  assert.equal((await manage({ ...remove, ...renamed, confirm: '' })).status, 400);
-  assert.deepEqual((await db.query('SELECT content FROM ss_email_templates WHERE id=$1', [copy.id])).rows[0].content, welcome);
-  assert.deepEqual(await (await manage({ ...remove, ...renamed })).json(), { id: copy.id });
-  assert.equal((await db.query('SELECT id FROM ss_email_templates WHERE id=$1', [copy.id])).rows.length, 0);
-  assert.equal((await db.query('SELECT template_id FROM ss_email_events WHERE event_key=$1', ['account.welcome'])).rows[0].template_id, welcomeId);
-  const templateDraft = { action: 'save', kind: 'transactional', name: 'Rascunho preservado', ...welcome };
-  const time = Date.now();
-  const clock = t.mock.method(Date, 'now', () => time + 16 * 60_000);
-  try {
-    const saved = await send('/api/admin/emails', a, templateDraft, site, formHeaders);
-    assert.equal(saved.status, 200);
-    assert.equal((await saved.json()).result, 'saved');
-
-    const oldProfileCsrf = await attr(await send('/conta/perfil/', a), 'csrf');
-    assert.ok(oldProfileCsrf);
-    const update = { csrf: oldProfileCsrf, nome: nameA };
-    assert.equal((await send('/api/account/profile?acao=nome', a, { ...update, csrf: 'expirado' }, site, formHeaders)).status, 419);
-    assert.equal((await send('/api/account/profile?acao=nome', a, update, site, formHeaders)).status, 200);
-
-    assert.equal((await manage(remove)).status, 428);
-    const sensitive = await send('/api/admin/emails', a, { action: 'campaign-send', confirm: 'yes' }, site, formHeaders);
-    assert.equal(sensitive.status, 428);
-    assert.equal((await send('/api/admin/emails', b, templateDraft, site, formHeaders)).status, 412);
-    assert.equal((await send('/api/admin/emails', a, templateDraft, 'https://other.example', formHeaders)).status, 403);
-    expiredAccounts.add('tester-a');
-    assert.equal((await send('/api/admin/emails', a, templateDraft, site, formHeaders)).status, 401);
-    expiredAccounts.delete('tester-a');
-    unavailableAccounts.add('tester-a');
-    assert.equal((await send('/api/admin/emails', a, templateDraft, site, formHeaders)).status, 503);
-    unavailableAccounts.delete('tester-a');
-  } finally {
-    clock.mock.restore();
-  }
-
-  const confirm = new URL('/conta/confirmar/', site);
-  confirm.searchParams.set('voltar', editor);
-  confirm.searchParams.set('aba', '1');
-  assert.equal(await attr(await send(confirm.pathname + confirm.search, a), 'returnTo'), editor);
-  const startDraftConfirmation = await send('/api/auth/login', a, { returnTo: editor, returnToTab: 'yes' });
-  const resumeDraft = await send('/api/auth/callback?neon_auth_session_verifier=tester-a', takeCookie(startDraftConfirmation));
-  assert.equal(resumeDraft.headers.get('location'), confirm.pathname + confirm.search + '&concluido=1');
-  a = takeCookie(resumeDraft);
-  assert.match(await (await send(resumeDraft.headers.get('location'), a)).text(), /Acesso confirmado/);
-
-  const direct = await send('/api/auth/login', a, { returnTo: editor });
-  const directReturn = await send('/api/auth/callback?neon_auth_session_verifier=tester-a', takeCookie(direct));
-  assert.equal(directReturn.headers.get('location'), editor);
-  a = takeCookie(directReturn);
-  const external = await send('/api/auth/login', '', { returnTo: '//outro.example/admin/' });
-  const externalReturn = await send('/api/auth/callback?neon_auth_session_verifier=tester-b', takeCookie(external));
-  assert.equal(externalReturn.headers.get('location'), '/conta/perfil/?sessao=iniciada');
-
   const staffPath = '/admin/privacidade/';
   for (const path of [staffPath, '/privacidade/solicitacoes/', '/conta/seguranca/', '/conta/dispositivos/']) {
     assert.equal((await send(path, a)).headers.get('referrer-policy'), 'same-origin');
@@ -351,30 +232,9 @@ test('privacidade pela função Netlify e SQL local, sem envio a provedores reai
   assert.equal((await send(endpoint, a, { csrf: aForm, download: expired })).status, 410);
 
   const devices = '/conta/dispositivos/';
-  const templateId = randomUUID();
-  const template = {
-    subject: 'Seus dispositivos foram desconectados',
-    preview: 'Confira suas conexões.',
-    title: 'Dispositivos desconectados',
-    message: 'A desconexão foi concluída.',
-    button: 'Ver dispositivos',
-    note: '',
-  };
-  await db.query('INSERT INTO ss_email_templates (id,name,kind,content) VALUES ($1,$2,$3,$4)',
-    [templateId, 'Desconexão', 'transactional', JSON.stringify(template)]);
-  const published = await send('/api/admin/emails', a, { action: 'publish', event: 'devices.disconnected', id: templateId });
-  assert.equal(published.headers.get('location'), '/admin/emails/eventos/?resultado=published');
   const deviceCsrf = await attr(await send(devices, a), 'csrf');
   assert.equal((await send(devices, a, { csrf: deviceCsrf, device: sidB, confirm: 'yes' })).status, 404);
-  assert.equal(sentEmails.length, 0);
-  const disconnectAll = { csrf: deviceCsrf, device: 'all', confirm: 'yes' };
-  assert.equal((await send(devices, a, disconnectAll)).status, 303);
-  assert.equal((await send(devices, a, disconnectAll)).status, 303);
-  assert.equal(sentEmails.length, 1);
-  assert.deepEqual(sentEmails[0].to, ['tester-a@example.test']);
-  assert.equal(sentEmails[0].subject, template.subject);
-  assert.equal(sentEmails[0].key, 'devices.disconnected/' + hash(sidA));
-  assert.ok(sentEmails[0].text.includes(site + devices));
+  assert.equal((await send(devices, a, { csrf: deviceCsrf, device: 'all', confirm: 'yes' })).status, 303);
   assert.equal((await db.query("SELECT state FROM ss_device_codes WHERE device_hash='approved-code'")).rows[0].state, 'used');
   const refresh = refreshToken => handler(new Request(site + '/api/v1/account/device/refresh', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken }),

@@ -60,7 +60,7 @@ const pendingInvite = invite && invite.owner === user?.id ? invite : null;
       <h2>{selected ? selected.name : 'Cadastrar agência'}</h2>
       {!selected && <p>Após o cadastro, configure o acesso Pro, a duração e as permissões de gestão.</p>}
       {selected && <p>Ao alterar o e-mail, o acesso anterior e os convites antigos serão cancelados. Se a agência estiver ativa, será gerado um convite para a nova conta Google.</p>}
-      <form method="post" action="/api/account/agencies" data-session-form class="agency-fields">
+      <form method="post" action="/api/account/agencies" class="agency-fields">
         <input type="hidden" name="action" value={selected?'update':'create'} />
         {selected && <input type="hidden" name="id" value={selected.id} />}
         <label>Nome<input name="name" required maxlength="100" value={selected?.name} /></label>
@@ -82,7 +82,7 @@ const pendingInvite = invite && invite.owner === user?.id ? invite : null;
       <p>{selected.email} · {!selected.enabled ? "Desativada" : selected.activated ? "Ativa" : "Aguardando ativação"}</p>
       <p>{selected.member_count}/{selected.capacity} associados · Gestão {selected.manage_members ? "permitida" : "desativada"} · Pro {selected.pro_enabled ? terms.get(selected.pro_days) : "desativado"}</p>
       <a href={base+id+"/editar/"}>Editar agência</a>
-      <form method="post" action="/api/account/agencies" data-session-form>
+      <form method="post" action="/api/account/agencies">
         <input type="hidden" name="action" value="invite" />
         <input type="hidden" name="id" value={selected.id} />
         <button class="account-login" disabled={!selected.enabled}>Gerar e enviar novo convite</button>
@@ -99,7 +99,7 @@ const pendingInvite = invite && invite.owner === user?.id ? invite : null;
         <a href={base+row.id+"/editar/"}>Editar</a>
         <button type="button" class="remove" data-remove aria-haspopup="dialog" aria-label={'Excluir agência '+row.name}>Excluir agência</button>
         <dialog aria-labelledby={'remove-'+row.id}>
-          <form class="agency-card" method="post" action="/api/account/agencies" data-session-form>
+          <form class="agency-card" method="post" action="/api/account/agencies">
             <input type="hidden" name="action" value="delete"/>
             <input type="hidden" name="id" value={row.id}/>
             <h2 id={'remove-'+row.id}>Excluir {row.name}?</h2>

@@ -1,14 +1,10 @@
 ---
 interface Props { home: string }
-import { loginReturn } from '../lib/login-return';
 import { desktopUserCode } from '../lib/device-user-code';
 const { home } = Astro.props;
 const desktop = Astro.url.pathname.replace(/\/$/, '') === '/conta/desktop';
 const codes = desktop ? Astro.url.searchParams.getAll('user_code') : [];
 const userCode = codes.length === 1 && desktopUserCode(codes[0]);
-const returningFromInvite = Astro.url.pathname === '/convite/';
-const returnTo = !desktop && !returningFromInvite && !Astro.url.pathname.startsWith('/agencia/')
-  ? loginReturn(Astro.url.pathname + Astro.url.search) : undefined;
 ---
 <dialog id="login-dialog" aria-labelledby="login-heading">
   <div class="login-body">
@@ -20,7 +16,6 @@ const returnTo = !desktop && !returningFromInvite && !Astro.url.pathname.startsW
       <h2 id="login-heading">Entrar no<br/>Streamer Space</h2>
       <p>Use sua conta do Google para entrar ou criar seu perfil. Consulte os <a href={home + 'termos/'}>Termos de Uso</a> e a <a href={home + 'privacidade/#conta'}>Política de Privacidade</a>.</p>
       <form method="post" action={home + 'api/auth/login'}>
-        {returnTo && <input type="hidden" name="returnTo" value={returnTo} />}
         {Astro.url.pathname.startsWith(home + 'conta/') && <input type="hidden" name="section" value={Astro.url.pathname.slice(home.length).split('/')[1]} />}
         {desktop && <input type="hidden" name="desktop" value="yes" />}
         {userCode && <input type="hidden" name="user_code" value={userCode} />}

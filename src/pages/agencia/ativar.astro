@@ -10,13 +10,13 @@ Astro.response.headers.set('X-Robots-Tag','noindex');
 Astro.response.headers.set('Referrer-Policy','strict-origin');
 ---
 <SiteLayout signedIn={!!user} accountName={user?.name} accountPhoto={user?.photo} title="Ativar agência · Streamer Space" description="Ative o acesso ao painel de agências.">
-  <div class="shell agency-shell agency-narrow" data-form-account={user?.id}>
+  <div class="shell agency-shell agency-narrow">
     <h1>Ativar agência</h1>
     <p id="agency-invalid" role="alert">Abra novamente o link original do convite. Se ele expirou ou já foi usado, solicite outro à equipe do Streamer Space.</p>
     {Astro.url.searchParams.has('erro') && <p role="alert">Confira se o convite ainda é válido e se você entrou com o e-mail da agência.</p>}
     <section id="agency-activation" class="agency-card" hidden>
       <p>Use a conta Google correspondente ao e-mail que recebeu o convite.</p>
-      {user && <form method="post" action="/api/account/agencies" data-session-form>
+      {user && <form method="post" action="/api/account/agencies">
         <input type="hidden" name="token"/>
         <button class="primary-button" name="action" value="activate">Ativar com {user.email}</button>
       </form>}

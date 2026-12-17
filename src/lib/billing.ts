@@ -273,9 +273,7 @@ export function billing(url: URL, dev: boolean, account: string, env = process.e
     const item = (await status()).plans.find(item => item.plan === plan);
     const subscription = stripe.live ? item?.manageable : item?.active;
     if (!subscription || subscription.id !== expectedId) throw Error('Assinatura indisponível');
-    if (stripe.live && subscription.cancelsAtPeriodEnd) return false;
-    await stripe.cancelSubscription(subscription.id);
-    return true;
+    if (!stripe.live || !subscription.cancelsAtPeriodEnd) await stripe.cancelSubscription(subscription.id);
   }
 
   return { checkout, checkoutDetails, status, cancel };

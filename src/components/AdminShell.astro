@@ -1,10 +1,10 @@
 ---
 import Icon from './Icon.astro';
 import { privacyStaff } from '../lib/privacy';
-import { createLabels, adminPath, adminSections, adminEmailPath, adminEmailSections, type AdminEmailSection, type AdminSection } from '../lib/admin-routes';
-const { agencies = false, emailSection, apis = false, privacy = false, listing = true, compactMenu = false, section = 'resumo', name, photo, accountId } = Astro.props as {
-  agencies?: boolean; emailSection?: AdminEmailSection; apis?: boolean; privacy?: boolean; listing?: boolean; section?: AdminSection;
-  compactMenu?: boolean; name?: string; photo?: string; accountId?: string;
+import { createLabels, adminPath, adminSections, type AdminSection } from '../lib/admin-routes';
+const { agencies = false, emails = false, apis = false, privacy = false, listing = true, section = 'resumo', name, photo, accountId } = Astro.props as {
+  agencies?: boolean; emails?: boolean; apis?: boolean; privacy?: boolean; listing?: boolean; section?: AdminSection;
+  name?: string; photo?: string; accountId?: string;
 };
 
 const items = [
@@ -19,10 +19,10 @@ const shortcuts = items.flatMap(([key])=>{
   const href = key==='agencias' ? '/admin/agencias/' : adminPath(key);
   return label ? [{ key, label, href: href+'cadastro/' }] : [];
 });
-const current = privacy ? 'privacidade' : apis ? 'apis' : emailSection ? 'emails' : agencies ? 'agencias' : section;
-const title = privacy ? 'Atendimento de privacidade' : current === 'apis' ? 'APIs e cotas' : emailSection ? adminEmailSections[emailSection] : agencies ? 'Agências' : section === 'resumo' ? 'Painel' : adminSections[section];
+const current = privacy ? 'privacidade' : apis ? 'apis' : emails ? 'emails' : agencies ? 'agencias' : section;
+const title = privacy ? 'Atendimento de privacidade' : current === 'apis' ? 'APIs e cotas' : emails ? 'E-mails' : agencies ? 'Agências' : section === 'resumo' ? 'Painel' : adminSections[section];
 ---
-<div data-form-account={accountId} class:list={['admin', { 'compact-menu': compactMenu }]}>
+<div class="admin">
   <div class="toolbar">
     <button type="button" id="drawer-toggle" aria-controls="admin-drawer" aria-expanded="false" aria-label="Menu de administração"><Icon name="menu" size={21}/></button>
     <a class="brand" href="/" title="Visitar site" aria-label="Streamer Space, visitar site"><img src="/streamer-space.png" alt="" width="28" height="28" /><span>Streamer Space</span></a>
@@ -39,31 +39,27 @@ const title = privacy ? 'Atendimento de privacidade' : current === 'apis' ? 'API
       {items.map(([key,icon])=>{
         const label = key==='apis' ? 'APIs e cotas' : key==='emails' ? 'E-mails' : key==='agencias' ? 'Agências' : key==='resumo' ? 'Painel' : adminSections[key];
         const shortcut = shortcuts.find(item=>item.key===key);
-        return <div class="branch"><a href={key==='apis'?'/admin/apis/':key==='emails'?adminEmailPath('templates'):key==='agencias'?'/admin/agencias/':adminPath(key)} title={label} aria-label={label}
-          class:list={{divider:['assinaturas','parceiros','auditoria'].includes(key)}} data-active={key==='emails' && !!emailSection ? '' : undefined} aria-current={key!=='emails' && current===key?'page':undefined}>
+        return <div class="branch"><a href={key==='apis'?'/admin/apis/':key==='emails'?'/admin/emails/':key==='agencias'?'/admin/agencias/':adminPath(key)} title={label} aria-label={label}
+          class:list={{divider:['assinaturas','parceiros','auditoria'].includes(key)}} aria-current={current===key?'page':undefined}>
           <svg aria-hidden="true"><use href={'/dashicons/dashicons.svg#'+icon}/></svg><span>{label}</span>
         </a>
-        {key === 'emails' ? <div class="submenu email-submenu">
-          {(Object.keys(adminEmailSections) as AdminEmailSection[]).map(item =>
-            <a href={adminEmailPath(item)} aria-current={item === emailSection ? 'page' : undefined}>{adminEmailSections[item]}</a>)}
-        </div> : shortcut && <div class="submenu">
+        {shortcut && <div class="submenu">
           <a href={shortcut.href.replace('cadastro/','')}>Ver {label.toLowerCase()}</a>
           <a href={shortcut.href} aria-current={Astro.url.pathname===shortcut.href?'page':undefined}>{shortcut.label}</a>
         </div>}</div>
       })}
       {accountId && privacyStaff(accountId) && <div class="branch"><a href="/admin/privacidade/" aria-current={privacy ? 'page' : undefined} aria-label="Privacidade" title="Privacidade"><svg aria-hidden="true"><use href="/dashicons/dashicons.svg#lock"/></svg><span>Privacidade</span></a></div>}
-    {compactMenu && <div class="branch"><a href="/faq/"><Icon name="help" size={18}/><span>Ajuda</span></a></div>}
     </nav>
     <button type="button" id="fold" aria-label="Recolher menu" title="Recolher menu"><Icon name="chevron" size={18}/><span>Recolher menu</span></button>
   </dialog>
   <div class="workspace">
-    {!compactMenu && <div class="tools">
+    <div class="tools">
       <slot name="options"/>
       <details><summary>Ajuda</summary>
         <div><b>{title}</b><p>{current==='resumo' ? 'Use Opções de tela para escolher os blocos do painel. Clique no título de um bloco para recolhê-lo.' : 'Use o menu lateral para acessar as seções. Em Novo, você encontra os atalhos de cadastro.'}</p>
         <a href="/faq/">Dúvidas frequentes →</a></div>
       </details>
-    </div>}
+    </div>
     <header><h1>{title}</h1>
       {agencies ? listing && <a class="primary-button" href="/admin/agencias/cadastro/">Cadastrar agência</a> : <slot name="action" />}
     </header>
@@ -87,12 +83,11 @@ const title = privacy ? 'Atendimento de privacidade' : current === 'apis' ? 'API
     const toggle=root.querySelector<HTMLButtonElement>('#drawer-toggle')!;
     const fold=root.querySelector<HTMLButtonElement>('#fold')!;
     const compact=matchMedia('(max-width: 782px)');
-    const drawerOnly=()=>compact.matches || root.classList.contains('compact-menu');
     for (const menu of drawer.querySelectorAll<HTMLElement>('.submenu')) {
       const branch=menu.parentElement!;
       const position=()=>{
         const bounds=branch.getBoundingClientRect();
-        menu.style.setProperty('--menu-y', Math.max(drawer.getBoundingClientRect().top,Math.min(bounds.top,innerHeight-menu.offsetHeight-8))+'px');
+        menu.style.setProperty('--menu-y', Math.max(drawer.getBoundingClientRect().top,Math.min(bounds.top,innerHeight-120))+'px');
         menu.style.setProperty('--menu-x', (bounds.right)+'px');
       };
       branch.addEventListener('pointerenter',position);
@@ -102,8 +97,8 @@ const title = privacy ? 'Atendimento de privacidade' : current === 'apis' ? 'API
     const key='streamer-space:admin-folded';
     function resize(){
       if(drawer.open) drawer.close();
-      drawer.open=!drawerOnly();
-      root!.classList.toggle('folded',!drawerOnly() && fold.getAttribute('aria-expanded')==='false');
+      drawer.open=!compact.matches;
+      root!.classList.toggle('folded',!compact.matches && fold.getAttribute('aria-expanded')==='false');
     }
     function collapse(value:boolean){
       fold.setAttribute('aria-expanded',String(!value));
@@ -124,7 +119,7 @@ const title = privacy ? 'Atendimento de privacidade' : current === 'apis' ? 'API
     drawer.querySelector('button')!.onclick=()=>drawer.close();
     drawer.onclose=()=>toggle.setAttribute('aria-expanded','false');
     drawer.onclick=event=>{
-      if(drawerOnly() && event.clientX>drawer.getBoundingClientRect().right) drawer.close();
+      if(compact.matches && event.clientX>drawer.getBoundingClientRect().right) drawer.close();
     };
     compact.addEventListener('change',resize);
     resize();
@@ -200,7 +195,7 @@ const title = privacy ? 'Atendimento de privacidade' : current === 'apis' ? 'API
   nav a svg { width:18px; height:18px; fill:currentColor; }
   .divider,#fold { margin-top:.5rem; }
   .branch { display:flow-root; }
-  .branch > a:is([aria-current],[data-active]) {
+  .branch > a[aria-current] {
     background:color-mix(in srgb, var(--accent) 13%, var(--surface));
     color:var(--accent-hover);
     box-shadow:inset 3px 0 var(--accent);
@@ -214,10 +209,10 @@ const title = privacy ? 'Atendimento de privacidade' : current === 'apis' ? 'API
   .submenu { display:none; padding:.25rem; background:var(--panel); border-radius:9px; }
   .submenu a { font-size:.8125rem; }
   .submenu a[aria-current] { color:var(--accent-hover); font-weight:700; }
-  .admin:not(.folded) .branch:has(> a:is([aria-current],[data-active])) .submenu { display:block; margin:.25rem 0 .25rem 1rem; }
+  .admin:not(.folded) .branch:has(> a[aria-current]) .submenu { display:block; margin:.25rem 0 .25rem 1rem; }
   @media (min-width:783px) {
     .folded .branch:is(:hover,:focus-within) .submenu,
-    .admin:not(.compact-menu) .branch:not(:has(> a:is([aria-current],[data-active]))):is(:hover,:focus-within) .submenu {
+    .branch:not(:has(> a[aria-current])):is(:hover,:focus-within) .submenu {
       display:block;
       position:fixed;
       top:var(--menu-y);
@@ -287,7 +282,7 @@ const title = privacy ? 'Atendimento de privacidade' : current === 'apis' ? 'API
     scroll-margin-top:var(--bar);
   }
   .workspace :global(button.primary-button) { border:0; cursor:pointer; }
-  .workspace :global(:is(input:not([type=checkbox],[type=hidden]),select,textarea):not(.waypoint-app *)) {
+  .workspace :global(:is(input:not([type=checkbox],[type=hidden]),select,textarea)) {
     min-width:0;
     max-width:100%;
     min-height:44px;
@@ -312,29 +307,8 @@ const title = privacy ? 'Atendimento de privacidade' : current === 'apis' ? 'API
   .workspace :global(a:not([class])) { color:var(--accent-hover); }
   .workspace :global(a:not([class]):hover) { text-decoration:underline; text-underline-offset:.2em; }
   .workspace :global(.account-login) { white-space:normal; text-align:center; }
-  .workspace :global(:is(td,th):not(.waypoint-app *)) { padding:.625rem .75rem; }
+  .workspace :global(:is(td,th)) { padding:.625rem .75rem; }
   .workspace :global(thead th) { background:var(--panel); }
-  .compact-menu { --rail:0rem; }
-  .compact-menu .workspace {
-    max-width:none;
-    padding:0;
-    height:calc(100dvh - var(--bar));
-    grid-template-rows:minmax(0,1fr);
-  }
-  .compact-menu .workspace > header {
-    position:absolute;
-    width:1px;
-    height:1px;
-    padding:0;
-    overflow:hidden;
-    clip-path:inset(50%);
-  }
-  .compact-menu .toolbar #drawer-toggle,.compact-menu #admin-drawer #close-menu { display:flex; }
-  .compact-menu #fold,.compact-menu #admin-drawer[open]:not(:modal) { display:none; }
-  .compact-menu #admin-drawer { inset:0 auto 0 0; width:min(17rem, 88vw); height:100dvh; }
-  .compact-menu #admin-drawer::backdrop { background:#000a; }
-  .compact-menu .submenu:not(.email-submenu) { display:none; }
-  .compact-menu .email-submenu { display:block; margin:.25rem 0 .25rem 1rem; }
   @media (max-width:782px) {
     .admin,.folded { --rail:0rem; }
     .toolbar #drawer-toggle,#admin-drawer #close-menu { display:flex; }
@@ -342,7 +316,6 @@ const title = privacy ? 'Atendimento de privacidade' : current === 'apis' ? 'API
     #admin-drawer { inset:0 auto 0 0; width:min(17rem, 88vw); max-width:none; height:100dvh; }
     #admin-drawer::backdrop { background:#000a; }
     .profile span { display:none; }
-    .email-submenu { display:block; margin:.25rem 0 .25rem 1rem; }
   }
   @media (max-width:400px) {
     .toolbar .brand { justify-content:center; width:44px; padding-inline:0; }

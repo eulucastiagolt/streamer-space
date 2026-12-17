@@ -14,80 +14,15 @@
     "@astrojs/netlify": "^8.2.14",
     "@astrojs/node": "^11.1.15",
     "@astrojs/react": "^7.1.9",
-    "@emotion/react": "^11.14.0",
-    "@emotion/styled": "^11.14.1",
-    "@mui/icons-material": "^5.18.0",
-    "@mui/material": "^5.18.0",
     "@neondatabase/serverless": "^1.2.2",
     "@netlify/blobs": "11.1.12",
-    "@types/html-to-text": "^9.0.4",
-    "@types/sanitize-html": "^2.16.2",
-    "@usewaypoint/block-avatar": "^0.0.3",
-    "@usewaypoint/block-button": "^0.0.3",
-    "@usewaypoint/block-columns-container": "^0.0.3",
-    "@usewaypoint/block-container": "^0.0.2",
-    "@usewaypoint/block-divider": "^0.0.4",
-    "@usewaypoint/block-heading": "^0.0.3",
-    "@usewaypoint/block-html": "^0.0.3",
-    "@usewaypoint/block-image": "^0.0.5",
-    "@usewaypoint/block-spacer": "^0.0.3",
-    "@usewaypoint/block-text": "^0.0.7",
-    "@usewaypoint/document-core": "^0.0.6",
-    "@usewaypoint/email-builder": "0.0.9",
     "astro": "^7.4.14",
-    "dompurify": "^3.5.1",
     "feedbackland-react": "^2.12.1",
-    "highlight.js": "^11.13.0",
-    "html-to-text": "^9.0.5",
     "jose": "^6.3.1",
-    "prettier": "^3.10.3",
     "react": "^19.3.1",
-    "react-colorful": "^5.9.0",
-    "react-dom": "^19.3.1",
-    "sanitize-html": "^2.19.0",
-    "zod": "3.25.76",
-    "zustand": "^4.5.7"
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@types/node": "^22.20.8"
-  },
-  "overrides": {
-    "@usewaypoint/email-builder": {
-      "react": "$react",
-      "react-dom": "$react-dom"
-    },
-    "@usewaypoint/block-avatar": {
-      "react": "$react"
-    },
-    "@usewaypoint/block-button": {
-      "react": "$react"
-    },
-    "@usewaypoint/block-columns-container": {
-      "react": "$react"
-    },
-    "@usewaypoint/block-container": {
-      "react": "$react"
-    },
-    "@usewaypoint/block-divider": {
-      "react": "$react"
-    },
-    "@usewaypoint/block-heading": {
-      "react": "$react"
-    },
-    "@usewaypoint/block-html": {
-      "react": "$react"
-    },
-    "@usewaypoint/block-image": {
-      "react": "$react"
-    },
-    "@usewaypoint/block-spacer": {
-      "react": "$react"
-    },
-    "@usewaypoint/block-text": {
-      "react": "$react"
-    },
-    "@usewaypoint/document-core": {
-      "react": "$react"
-    }
   }
 }
