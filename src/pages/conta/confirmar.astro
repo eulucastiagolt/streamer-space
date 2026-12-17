@@ -1,0 +1,46 @@
+---
+import SiteLayout from '../../layouts/SiteLayout.astro';
+import { loginReturn } from '../../lib/login-return';
+import { currentWebAccount } from '../../lib/streamer-web-login';
+import { privacyHeaders } from '../../lib/privacy';
+
+export const prerender = false;
+privacyHeaders(Astro.response.headers);
+const destination = loginReturn(Astro.url.searchParams.get('voltar')) ?? '/conta/perfil/';
+const error = Astro.url.searchParams.has('erro');
+const newTab = Astro.url.searchParams.get('aba') === '1';
+const completed = newTab && Astro.url.searchParams.get('concluido') === '1' &&
+  !!await currentWebAccount(Astro.session).catch(() => null);
+---
+<SiteLayout title="Confirmar acesso" description="Confirme o acesso à sua conta com o Google.">
+  <section>
+    {completed ? <>
+      <h1>Acesso confirmado</h1>
+      <p>Volte à aba do formulário para continuar com os dados que você preencheu.</p>
+      <button class="primary-button" id="close-confirmation" type="button">Voltar à aba do formulário</button>
+    </> : <>
+      <h1>Confirme seu acesso</h1>
+      <p>Use a mesma conta Google que abriu o formulário. Se ele estiver em outra aba, volte a ela para continuar de onde parou.</p>
+      {error && <p role="alert">Não foi possível confirmar o acesso. Tente novamente.</p>}
+      <form method="post" action="/api/auth/login">
+        <input type="hidden" name="returnTo" value={destination} />
+        {newTab && <input type="hidden" name="returnToTab" value="yes" />}
+        <button class="primary-button">Continuar com Google</button>
+      </form>
+    </>}
+    <a href={destination}>{completed ? 'Abrir a página nesta aba' : 'Voltar à página anterior'}</a>
+  </section>
+</SiteLayout>
+<script>
+  const close = document.querySelector<HTMLButtonElement>('#close-confirmation');
+  if (close) {
+    close.addEventListener('click', () => window.close());
+    window.close();
+  }
+</script>
+<style>
+  section { width:min(32rem, calc(100% - 2rem)); margin:clamp(1.5rem, 8vh, 5rem) auto; padding:clamp(1rem,5vw,2rem); display:grid; gap:1.25rem; background:var(--surface); border:var(--card-border); border-radius:var(--card-radius); }
+  h1 { font:700 clamp(1.5rem, 5vw, 2rem)/1.15 var(--font-display); }
+  button { border:0; cursor:pointer; }
+  a { color:var(--accent-hover); width:fit-content; }
+</style>

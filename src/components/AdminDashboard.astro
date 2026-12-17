@@ -84,7 +84,7 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
       {action==='erro' && <p role="alert">Não foi possível salvar. Confira os dados.</p>}
       {partnerId ? p ? <>
         <h2>{p.name}</h2>
-        {formPage ? <form method="post" action={endpoint}>
+        {formPage ? <form method="post" action={endpoint} data-session-form>
             <input type="hidden" name="action" value="editPartner"/>
             <input type="hidden" name="id" value={p.id}/>
             <label>Nome<input required name="name" maxlength="80" value={p.name}/></label>
@@ -103,20 +103,20 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
       </> : <p>Parceiro não encontrado.</p> : <>
         <h2>{createLabels[section]}</h2>
         {section==='parceiros' && <><p>O cadastro não ativa o Pro. Configure as vagas em Editar cadastro e conceda o acesso em Beneficiários.</p>
-      <form method="post" action={endpoint}>
+      <form method="post" action={endpoint} data-session-form>
         <input type="hidden" name="action" value="partner"/>
         <label>Nome<input name="name" required maxlength="80" placeholder="Nome do parceiro"/></label>
         <label>Categoria<select name="kind">{kinds.map(k=><option>{k}</option>)}</select></label>
         <button class="primary-button">Cadastrar</button>
       </form></>}
-        {section==='beneficios' && <form method="post" action={endpoint}>
+        {section==='beneficios' && <form method="post" action={endpoint} data-session-form>
           <input type="hidden" name="action" value="benefit"/>
           <label>Nome<input name="name" required maxlength="80" placeholder="Ex. Pro para criadores"/></label>
           <label>Duração do Pro<select name="days" required><option value="">Selecione a duração</option>{Array.from(terms,([n,label])=><option value={n}>{label}</option>)}</select></label>
           <button class="primary-button">Cadastrar benefício</button>
         </form>}
         {(coupon || section==='convites') && <>{coupon && !benefits.length ? <a href={adminPath('beneficios')}>Cadastre um benefício para começar →</a> : !coupon && !partners.length ? <a href={adminPath("parceiros")}>Cadastre um parceiro para começar →</a> :
-        <form method="post" action={endpoint}>
+        <form method="post" action={endpoint} data-session-form>
           <input type="hidden" name="action" value={coupon?'coupon':'invite'}/>
           {coupon ? <label>Benefício<select required name="benefit"><option value="">Selecione o benefício</option>{benefits.map(b=><option value={b.id}>{b.name} · Pro {terms.get(b.days)}</option>)}</select></label>
             : <label>Parceiro<select name="partner" required><option value="">Selecione</option>{partners.map(p=><option value={p.id}>{p.name}</option>)}</select></label>}
@@ -130,7 +130,7 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
         </form>}</>}
         {section==='beneficiarios' && <>{!registered?.length ? <p>Nenhuma conta verificada disponível.</p>
           : !partners.some(p=>p.used<p.capacity) ? <a href={adminPath("parceiros")}>Cadastre um parceiro ou configure mais vagas →</a>
-          : <form method="post" action={endpoint} data-confirm="Ativar o Pro para a conta e pelo período selecionados?">
+          : <form method="post" action={endpoint} data-session-form data-confirm="Ativar o Pro para a conta e pelo período selecionados?">
             <input type="hidden" name="action" value="grant"/>
             <label>Conta<select name="account" required><option value="">Selecione a conta</option>
               {registered.map(a=><option value={a.id} disabled={live.some(g=>g.account_id===a.id)}>{a.display_name} · {a.id.slice(0,12)}</option>)}
@@ -282,7 +282,7 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
         {passes.filter(c=>c.kind===kind).map(c=><div class="row" data-state={c.status} data-group={c.name}>
           <div><b>{c.label}</b><p>{c.name} · Pro {terms.get(c.days)}</p>{c.email && <p>{c.email}</p>}{c.notes && <p>{c.notes}</p>}</div>
           <div>{c.status} · {c.uses}/{c.max_uses}<p>Prazo até {date(c.expires_at)}</p></div>
-          {c.status==='Ativo' && <form method="post" action={endpoint} data-confirm="Bloquear novos resgates? Os benefícios já concedidos continuam válidos.">
+          {c.status==='Ativo' && <form method="post" action={endpoint} data-session-form data-confirm="Bloquear novos resgates? Os benefícios já concedidos continuam válidos.">
             <input type="hidden" name="action" value="disable"/><input type="hidden" name="section" value={coupon ? "cupons" : "convites"}/><input type="hidden" name="id" value={c.id}/>
             <button class="account-login" name="confirm" value="yes">Desativar</button>
           </form>}
@@ -294,7 +294,7 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
 
       {grants.map(g=><div class="row" data-state={g.status} data-group={g.name} data-key={g.account_id}><div><b>{g.display_name || 'Conta'} · {g.account_id.slice(0,8)}</b><p>{g.name} · {g.label}</p></div>
         <div>{g.status}<p>{g.ends_at?'Até '+date(g.ends_at):'Vitalício'}</p></div>
-        {g.status==='Ativo' && <form method="post" action={endpoint} data-confirm="Revogar o benefício Pro imediatamente e liberar a vaga?">
+        {g.status==='Ativo' && <form method="post" action={endpoint} data-session-form data-confirm="Revogar o benefício Pro imediatamente e liberar a vaga?">
           <input type="hidden" name="action" value="revoke"/><input type="hidden" name="id" value={g.id}/>
           <button class="account-login" name="confirm" value="yes">Revogar</button>
         </form>}

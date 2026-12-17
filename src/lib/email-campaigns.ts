@@ -26,7 +26,7 @@ export async function createCampaign(template: EmailTemplate, name: string) {
   if (template.kind !== 'marketing' || !campaignsConfigured()) throw Error('Campanha indisponível');
   const segment = process.env.RESEND_MARKETING_SEGMENT_ID!;
   const unsubscribe = '{{{RESEND_UNSUBSCRIBE_URL}}}';
-  if (Object.values(template.content).some(value => value.includes('{{'))) throw Error('Variável de campanha reservada');
+  if (JSON.stringify(template.content).includes('{{')) throw Error('Variável de campanha reservada');
   const { subject, html, text } = renderEmail(template.content, campaignDestination(template.content.campaignPath).href, { unsubscribe });
   const result = await broadcast('', {
     name, from: process.env.RESEND_MARKETING_FROM_EMAIL, segment_id: segment,

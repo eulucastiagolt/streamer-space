@@ -10,10 +10,10 @@ export const emailDb = () => neon(process.env.STREAMER_BENEFITS_DATABASE_URL!);
 export async function emailStudio() {
   const sql = emailDb();
   const [templates, events] = await sql.transaction([
-    sql`SELECT id, name, kind, content FROM ss_email_templates ORDER BY updated_at DESC`,
+    sql`SELECT id, name, kind, content, updated_at::text AS version FROM ss_email_templates ORDER BY updated_at DESC`,
     sql`SELECT event_key, template_id, content FROM ss_email_events`,
   ]);
-  return { templates: templates as EmailTemplate[], events: events as Binding[] };
+  return { templates: templates as (EmailTemplate & { version: string })[], events: events as Binding[] };
 }
 
 export async function saveEmailTemplate(name: string, kind: EmailKind, content: EmailContent, id?: string) {
@@ -41,4 +41,22 @@ export async function resetEmail(event: EmailEvent) {
 export async function publishedEmail(event: EmailEvent) {
   const [row] = await emailDb()`SELECT content FROM ss_email_events WHERE event_key=${event}`;
   return row?.content as EmailContent | undefined;
+}
+
+export async function manageEmailTemplate(action: 'rename' | 'duplicate' | 'delete', id: string, version: string, name: string) {
+  const sql = emailDb();
+  if (action === 'delete') {
+    const [deleted] = await sql`DELETE FROM ss_email_templates
+      WHERE id=${id} AND updated_at::text=${version}
+        AND NOT EXISTS (SELECT 1 FROM ss_email_events WHERE template_id=${id})
+      RETURNING id`;
+    return deleted;
+  }
+  const [template] = action === 'rename'
+    ? await sql`UPDATE ss_email_templates SET name=${name}, updated_at=now()
+        WHERE id=${id} AND updated_at::text=${version} RETURNING id, name, kind, updated_at::text AS version`
+    : await sql`INSERT INTO ss_email_templates (name, kind, content)
+        SELECT ${name}, kind, content FROM ss_email_templates WHERE id=${id} AND updated_at::text=${version}
+        RETURNING id, name, kind, updated_at::text AS version`;
+  return template;
 }

@@ -3,7 +3,8 @@ import AdminShell from '../../components/AdminShell.astro';
 import SiteLayout from '../../layouts/SiteLayout.astro';
 import { deviceAttemptAllowed, deviceDb } from '../../lib/device-sessions';
 import { isAdmin } from '../../lib/partnerships';
-import { currentWebAccount } from '../../lib/streamer-web-login';
+import { formError, formRedirect, formSessionError, sessionForm } from '../../lib/form-response';
+import { currentWebAccount, sameWebOrigin } from '../../lib/streamer-web-login';
 import { desktopOrigin, desktopNotFound } from '../../lib/desktop-origin';
 import { recentLogin } from '../../lib/recent-login';
 import { formToken, privacyHeaders, privacyKinds, privacyStaff, privacyStatuses, protectedForm, protocolPattern,
@@ -14,20 +15,29 @@ export const prerender = false;
 if (!desktopOrigin(Astro.url)) return desktopNotFound();
 privacyHeaders(Astro.response.headers);
 const path = '/admin/privacidade/';
-const account = await currentWebAccount(Astro.session).catch(() => null);
+const post = Astro.request.method === 'POST';
+const enhanced = post && sessionForm(Astro.request);
+if (post && !sameWebOrigin(Astro)) return formError(403);
+const account = await currentWebAccount(Astro.session).catch(() => undefined);
+if (enhanced && account === undefined) return formError(503);
+const authError = formSessionError(Astro.request, account ?? null);
+if (enhanced && authError) return authError;
 if (!account || !privacyStaff(account.id) || !await isAdmin(account)) return new Response(null, { status: 404, headers: Astro.response.headers });
 const recent = recentLogin(account);
 const scope = 'privacy-staff-' + account.id;
 const csrf = recent ? await formToken(Astro.session, scope) : '';
 const id = Astro.url.searchParams.get('protocolo') ?? '';
 const selected = protocolPattern.test(id);
+const destination = path + (selected ? '?protocolo=' + id : '');
 const sql = deviceDb();
 let request;
 let rows: Array<Record<string, string>> = [];
 let message = '';
 try {
-  if (Astro.request.method === 'POST') {
+  if (post) {
+    if (enhanced && !recent) return formError(428);
     const form = recent && selected ? await protectedForm(Astro, scope) : null;
+    if (enhanced && selected && !form) return formError(419);
     const status = form?.get('status') ?? '';
     const response = form?.get('response')?.trim() ?? '';
     if (!form || !Object.hasOwn(privacyStatuses, status) || response.length > 1000 ||
@@ -44,7 +54,7 @@ try {
         WHERE id=${id} AND updated_at::text=${form.get('version')}
           AND (${response}='' OR account_id IS NOT NULL)
         RETURNING id`;
-      if (row) return Astro.redirect(path + '?protocolo=' + id, 303);
+      if (row) return formRedirect(Astro, destination);
       Astro.response.status = 409;
       message = 'O pedido foi atualizado por outra pessoa. Confira o estado atual.';
     }
@@ -60,12 +70,13 @@ try {
   Astro.response.status = 503;
   message = 'Não foi possível acessar as solicitações.';
 }
+if (enhanced && message) return formError(Astro.response.status, message);
 ---
 <SiteLayout title="Atendimento de privacidade · Streamer Space" description="Fila privada de solicitações de titulares." signedIn={true} accountName={account.name} accountPhoto={account.photo}>
   <AdminShell privacy name={account.name} photo={account.photo} accountId={account.id}>
     {message && <p role="alert">{message}</p>}
     {!recent ? <section><form class="privacy-form" method="post" action="/api/auth/login">
-      <input type="hidden" name="privacyStaff" value="yes" />
+      <input type="hidden" name="returnTo" value={destination} />
       <button class="primary-button">Confirmar acesso com o Google</button>
     </form></section> : <>
       <section>
@@ -81,7 +92,7 @@ try {
         {request.contact && <p>Contato informado <strong>{request.contact}</strong></p>}
         <p class="request-details">{request.details}</p>
         <p>Confirme a identidade por um meio adequado ao pedido e combine a entrega por um canal seguro antes de encerrar.</p>
-        <form class="privacy-form" method="post" action={path + '?protocolo=' + id}>
+        <form class="privacy-form" method="post" action={destination} data-session-form>
           <input type="hidden" name="csrf" value={csrf} />
           <input type="hidden" name="version" value={request.version} />
           <label>Andamento

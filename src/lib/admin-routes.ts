@@ -32,3 +32,20 @@ export function adminPath(section: AdminSection, options: Record<string, string 
 export function adminSectionForTitle(title: string): AdminSection {
   return (Object.keys(adminSections) as AdminSection[]).find(key => adminSections[key] === title) ?? 'resumo';
 }
+
+export const adminEmailSections = {
+  templates: 'Templates',
+  eventos: 'Eventos',
+  campanhas: 'Campanhas',
+  leads: 'Leads de checkout',
+} as const;
+
+export type AdminEmailSection = keyof typeof adminEmailSections;
+
+export function isAdminEmailSection(section?: string | null): section is AdminEmailSection {
+  return !!section && Object.hasOwn(adminEmailSections, section);
+}
+
+export function adminEmailPath(section: AdminEmailSection) {
+  return '/admin/emails/' + section + '/';
+}

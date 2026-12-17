@@ -10,7 +10,6 @@ import type { loadAccountPage } from '../lib/account-page';
 import { billing, billingAvailable, sellingPro } from '../lib/billing';
 import { proPlans } from '../lib/pro-plans';
 import { benefit, isAdmin } from '../lib/partnerships';
-import { recentLogin } from '../lib/recent-login';
 import { formToken, privacyStaff } from '../lib/privacy';
 import { syncAgencyIdentity } from '../lib/agencies';
 
@@ -24,7 +23,6 @@ const { section: tab, account, profile, loginUnavailable } = Astro.props;
 const feedback = {
   'perfil-salvo': 'Perfil atualizado.',
   'nome-invalido': 'Informe um nome de até 100 caracteres.',
-  'confirmar-acesso': 'Confirme seu acesso com o Google antes de salvar.',
   'indisponivel': 'Não foi possível concluir a solicitação. Tente novamente.',
 } as const;
 const result = Astro.url.searchParams.get('resultado');
@@ -34,8 +32,7 @@ const loginError = Astro.url.searchParams.get('erro') === 'login';
 const name = profile?.display_name || account?.name || 'Minha conta';
 const initials = name.trim().split(/\s+/u).slice(0, 2).map(word => Array.from(word)[0]).join('').toLocaleUpperCase('pt-BR');
 const home = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
-const profileEditable = account && tab === 'perfil' && recentLogin(account);
-const profileCsrf = profileEditable ? await formToken(Astro.session, 'profile-edit-' + account.id) : '';
+const profileCsrf = account && tab === 'perfil' ? await formToken(Astro.session, 'profile-edit-' + account.id) : '';
 const endpoint = `${home}api/account/profile`;
 const sandbox = import.meta.env.DEV;
 const billingEnabled = billingAvailable(Astro.url, sandbox);
@@ -76,7 +73,7 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
     {loginError && <p role="alert">Não foi possível concluir o acesso à conta. Tente novamente.</p>}
     {canSubscribe && tab === 'faturamento' && !account && <p>{sandbox ? 'Entre na sua conta para testar a assinatura sem cobrança real.' : 'Entre na sua conta para assinar o Pro.'}</p>}
     {account ? (
-      <div class="account-layout">
+      <div class="account-layout" data-form-account={account.id}>
         <aside class="account-sidebar">
           <div class="account-summary">
             <span class="avatar" aria-hidden="true">
@@ -104,11 +101,11 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
             <>
               <section class="account-section" aria-labelledby="identity-title">
                 <h3 id="identity-title">Informações pessoais</h3>
-                <form class="profile-fields" method="post" action={profileEditable ? `${endpoint}?acao=nome` : '/api/auth/login'}>
-                  {profileEditable ? <input type="hidden" name="csrf" value={profileCsrf} /> : <input type="hidden" name="section" value="perfil" />}
-                  <label>Nome de exibição<input name={profileEditable ? 'nome' : undefined} autocomplete="nickname" maxlength="100" value={profile.display_name} required readonly={!profileEditable} /></label>
+                <form class="profile-fields" method="post" action={`${endpoint}?acao=nome`} data-session-form>
+                  <input type="hidden" name="csrf" value={profileCsrf} />
+                  <label>Nome de exibição<input name="nome" autocomplete="nickname" maxlength="100" value={profile.display_name} required /></label>
                   <label>E-mail de login<input type="text" value={account.email ?? 'Disponível após entrar novamente'} readonly /></label>
-                  <button class="account-signup" type="submit">{profileEditable ? 'Salvar perfil' : 'Confirmar acesso com o Google para editar'}</button>
+                  <button class="account-signup" type="submit">Salvar perfil</button>
                 </form>
               </section>
             </>
@@ -171,7 +168,7 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
                           <dialog id="cancel-dialog" aria-labelledby="cancel-title" aria-describedby="cancel-description">
                             <h2 id="cancel-title">Cancelar o {offer.name}?</h2>
                             <p id="cancel-description">{sandbox ? 'Sua conta voltará ao plano Grátis imediatamente.' : 'Seu acesso Pro continua até o fim do período pago.'}</p>
-                            <form action={home + 'api/account/cancel-subscription'} method="post">
+                            <form action={home + 'api/account/cancel-subscription'} method="post" data-session-form>
                               <input type="hidden" name="plan" value={plan} />
                               <input type="hidden" name="subscription" value={subscription.id} />
                               <button class="account-login" type="button" autofocus>Manter assinatura</button>

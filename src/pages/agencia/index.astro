@@ -15,7 +15,7 @@ const error = Astro.url.searchParams.get('erro');
 const result = Astro.url.searchParams.get('resultado');
 ---
 <SiteLayout signedIn={!!user} accountName={user?.name} accountPhoto={user?.photo} title="Painel da agência · Streamer Space" description="Acesse a área da sua agência.">
-  <div class:list={['shell','agency-shell',{'agency-narrow':!agency}]}>
+  <div data-form-account={user?.id} class:list={['shell','agency-shell',{'agency-narrow':!agency}]}>
     <h1>{agency?.name ?? 'Painel da agência'}</h1>
     {error && <p role="alert">Não foi possível entrar. Confira suas credenciais ou tente novamente mais tarde.</p>}
     {agency ? <>

@@ -1,16 +1,19 @@
 import './local-env';
 import { desktopUserCode } from './device-user-code';
 import { desktopOrigin } from './desktop-origin';
+import { emailNotificationsAvailable, notifyEmailEvent } from './email-notifications';
 import type { APIContext, APIRoute } from 'astro';
 import { accountId, webAccountIssuer } from './streamer-account';
+import { confirmationPath, loginReturn } from './login-return';
 import { webSessionMaxAge } from './web-session';
 
 const key = 'neon-google-session';
 const pending = 'neon-google-challenge';
+const challengeLifetimeSeconds = 600;
 const verifierName = 'neon_auth_session_verifier';
 const cookieName = '__Secure-neon-auth.session_token';
 type WebLogin = { cookie: string; origin: string; base: string; issuer: string; authenticatedAt?: number; expiresAt?: number };
-type LoginChallenge = WebLogin & { admin?: boolean; privacyStaff?: boolean; section?: 'perfil' | 'seguranca' | 'dispositivos' | 'faturamento'; desktop?: boolean; userCode?: string; agency?: boolean; invite?: string; until: number };
+type LoginChallenge = WebLogin & { returnTo?: string; returnToTab?: boolean; admin?: boolean; privacyStaff?: boolean; section?: 'perfil' | 'seguranca' | 'dispositivos' | 'faturamento'; desktop?: boolean; userCode?: string; agency?: boolean; invite?: string; until: number };
 
 function originOf({ site, url }: APIContext) {
   return import.meta.env.DEV ? url.origin : site?.origin;
@@ -84,18 +87,21 @@ export const login: APIRoute = async context => {
   let destination = '/conta/perfil/';
   try {
     const form = await context.request.formData().catch(() => null);
+    const returnTo = loginReturn(form?.get('returnTo'));
+    const returnToTab = !!returnTo && form?.get('returnToTab') === 'yes';
     const requested = form?.get('section');
     const section = requested === 'seguranca' || requested === 'dispositivos' || requested === 'faturamento' ? requested : 'perfil';
     const agency = form?.get('agency') === 'yes';
     const desktop = desktopOrigin(context.url) && !agency && form?.get('desktop') === 'yes';
     const userCode = desktop ? desktopUserCode(form?.get('user_code')) : undefined;
     if (desktop) destination = desktopReturn(userCode);
+    else if (returnTo) destination = confirmationPath(returnTo, returnToTab);
     const token = String(form?.get('invite') ?? '');
     const invite = agency && /^[a-f0-9]{64}$/.test(token) ? token : undefined;
     const { base, issuer } = config();
     const response = await neon(origin, 'sign-in/social', {
       provider: 'google', callbackURL: origin + '/api/auth/callback',
-      errorCallbackURL: origin + (desktop ? desktopReturn() : destination) + '?erro=login',
+      errorCallbackURL: origin + (returnTo ? '/api/auth/callback?error=login' : (desktop ? desktopReturn() : destination) + '?erro=login'),
     });
     if (!response.ok) {
       if (import.meta.env.DEV) console.warn('[Neon Auth] sign-in/social HTTP', response.status, origin);
@@ -117,7 +123,7 @@ export const login: APIRoute = async context => {
       if (import.meta.env.DEV) console.warn('[Neon Auth] Resposta sem cookie de desafio OAuth.');
       return loginFailure(destination, 'indisponivel');
     }
-    session.set(pending, { admin: form?.get("admin") === "yes", section, privacyStaff: form?.get("privacyStaff") === "yes", desktop, userCode, agency, invite, base, issuer, origin, cookie: challenge, until: Date.now() + 600000 } satisfies LoginChallenge, { ttl: 600 });
+    session.set(pending, { returnTo, returnToTab, admin: form?.get("admin") === "yes", section, privacyStaff: form?.get("privacyStaff") === "yes", desktop, userCode, agency, invite, base, issuer, origin, cookie: challenge, until: Date.now() + challengeLifetimeSeconds * 1000 } satisfies LoginChallenge, { ttl: challengeLifetimeSeconds });
     return go('', target.href);
   } catch {
     return loginFailure(destination, 'indisponivel');
@@ -131,6 +137,7 @@ export const callback: APIRoute = async ({ session, url }) => {
   try {
     const transaction = await session.get(pending) as LoginChallenge | undefined;
     if (transaction?.desktop && desktopOrigin(url) && transaction.origin === url.origin) destination = desktopReturn(transaction.userCode);
+    else if (transaction?.returnTo) destination = confirmationPath(transaction.returnTo, transaction.returnToTab);
     const loginError = () => loginFailure(destination, 'login');
     if (!verifier || verifier.length > 4096 || url.searchParams.has('error') ||
         !transaction || transaction.until <= Date.now() || transaction.origin !== url.origin || transaction.base !== config().base ||
@@ -142,7 +149,24 @@ export const callback: APIRoute = async ({ session, url }) => {
     if (!response.ok || !cookie) return loginError();
     await session.regenerate();
     const { section, desktop, agency, invite, base, issuer, origin } = transaction;
-    session.set(key, { authenticatedAt: Date.now(), base, issuer, origin, cookie } satisfies WebLogin, { ttl: webSessionMaxAge });
+    const authenticatedAt = Date.now();
+    session.set(key, { authenticatedAt, base, issuer, origin, cookie } satisfies WebLogin, { ttl: webSessionMaxAge });
+    if (emailNotificationsAvailable(url)) {
+      const exchanged = await response.json().catch(() => null);
+      const identity = exchanged?.user ? exchanged : await neon(origin, 'get-session', undefined, cookie)
+        .then(result => result.ok ? result.json() : null).catch(() => null);
+      const user = identity?.user;
+      const createdAt = typeof user?.createdAt === 'string' ? Date.parse(user.createdAt) : NaN;
+      const startedAt = transaction.until - challengeLifetimeSeconds * 1000;
+      if (typeof user?.id === 'string' && user.id && user.id === identity.session?.userId &&
+          typeof user.email === 'string' && user.emailVerified === true &&
+          createdAt >= startedAt && createdAt <= authenticatedAt) {
+        await notifyEmailEvent(url, 'account.welcome', user, accountId(issuer, user.id));
+      }
+    }
+    if (transaction.returnTo && !desktop) {
+      return go('', transaction.returnToTab ? destination + '&concluido=1' : transaction.returnTo);
+    }
     if (transaction.privacyStaff) return go('', '/admin/privacidade/');
     if (transaction.admin) return go('', '/admin/');
     if (desktop && desktopOrigin(url)) return go('', destination);
