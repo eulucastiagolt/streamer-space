@@ -1,7 +1,6 @@
 ---
-import { FeedbackButton } from 'feedbackland-react';
 import Icon from './Icon.astro';
-import { feedbackCategories, feedbackCategoryIds, feedbacklandBoardUrl, feedbacklandOrgId } from '../lib/feedback';
+import { feedbackCategories, feedbackCategoryIds, feedbacklandBoardUrl } from '../lib/feedback';
 
 const home = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
 const action = `${home}api/feedback`;
@@ -18,20 +17,12 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
     <div class="feedback-card">
       <section id="feedback-welcome" aria-labelledby="feedback-welcome-title">
         <h2 id="feedback-welcome-title">O que você achou?</h2>
-        <p>Seu feedback vai para a equipe. Os pedidos de novos recursos também são publicados no quadro do Feedbackland.</p>
+        <p>Seu feedback vai para a equipe. Você pode escolher publicar um pedido de recurso no quadro do Feedbackland.</p>
         <p><a class="feedback-privacy-link" href={`${home}privacidade/#feedback-e-diagnosticos`}>Como tratamos os dados enviados</a></p>
         <div class="feedback-welcome-actions">
           <button class="primary-button" type="button" id="feedback-start" hidden>Enviar feedback <span aria-hidden="true">→</span></button>
-          <FeedbackButton
-            client:only="react"
-            platformId={feedbacklandOrgId}
-            url={feedbacklandBoardUrl}
-            text="Ver quadro de recursos"
-            variant="unstyled"
-            className="text-button feature-request-button"
-          >
-            <a slot="fallback" class="text-button feature-request-button" href={feedbacklandBoardUrl}>Ver quadro de recursos</a>
-          </FeedbackButton>
+          <a class="text-button feature-request-button" href={feedbacklandBoardUrl} rel="noreferrer">Ver quadro de recursos</a>
+          <a class="feedback-privacy-link" href={home + 'privacidade/solicitacoes/'}>Enviar solicitação de privacidade</a>
         </div>
         <noscript><p>Ative o JavaScript para preencher e enviar o feedback.</p></noscript>
       </section>
@@ -109,7 +100,11 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
             <textarea name="log" rows="5" aria-describedby="feedback-log-help"></textarea>
           </label>
           <p class="feedback-help" id="feedback-log-help">Cole o log e remova dados pessoais ou credenciais. O log vai para a equipe como arquivo de texto. O envio aceita até 4 MiB de dados.</p>
-          <p class="feedback-help" id="feedback-feature-publication" hidden>A descrição do pedido será publicada no quadro público do Feedbackland. Remova dados pessoais antes de enviar. A versão, o sistema e o log vão apenas para a equipe.</p>
+          <fieldset class="feedback-bug-details" id="feedback-feature-publication" hidden disabled>
+            <legend>Publicação opcional</legend>
+            <label><input type="checkbox" name="publication" value="yes" /> Publicar a descrição no quadro público do Feedbackland</label>
+            <p class="feedback-help">Remova dados pessoais antes de optar pela publicação. Para pedir a retirada de uma publicação, use o canal de privacidade.</p>
+          </fieldset>
         </section>
 
         <div hidden>
@@ -125,6 +120,9 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
       <section id="feedback-success" aria-labelledby="feedback-success-title" hidden>
         <h2 id="feedback-success-title" tabindex="-1">Feedback enviado</h2>
         <p id="feedback-success-message">Obrigado por contar como foi usar o Streamer Space.</p>
+        <p id="feedback-private-receipt" hidden>
+          <span></span> <a class="feedback-privacy-link" href={home + 'privacidade/solicitacoes/'}>Acompanhar solicitação</a>
+        </p>
         <button class="primary-button" type="button" id="feedback-reset">Enviar outro feedback</button>
       </section>
     </div>
@@ -143,6 +141,7 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
   const back = document.querySelector<HTMLButtonElement>('#feedback-back')!;
   const success = document.getElementById('feedback-success')!;
   const successMessage = document.getElementById('feedback-success-message')!;
+  const privateReceipt = document.getElementById('feedback-private-receipt')!;
   const reset = document.getElementById('feedback-reset')!;
   const progress = form.querySelector('progress')!;
   const progressLabel = document.getElementById('feedback-progress-label')!;
@@ -154,7 +153,7 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
   const subjectInput = customSubject.querySelector('input')!;
   const bugDetails = form.querySelector<HTMLFieldSetElement>('#feedback-bug-details')!;
   const messageHelp = document.getElementById('feedback-message-help')!;
-  const featurePublication = document.getElementById('feedback-feature-publication')!;
+  const featurePublication = form.querySelector<HTMLFieldSetElement>('#feedback-feature-publication')!;
   const sendError = 'Não foi possível enviar o feedback. Tente novamente em instantes.';
   let step = 0;
 
@@ -183,6 +182,7 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
     bugDetails.hidden = !isBug;
     bugDetails.disabled = !isBug;
     featurePublication.hidden = !isFeature;
+    featurePublication.disabled = !isFeature;
     messageHelp.textContent = isBug
       ? 'Descreva o que aconteceu e em que parte do aplicativo você estava.'
       : isFeature
@@ -193,6 +193,8 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
   function begin() {
     welcome.hidden = true;
     success.hidden = true;
+    privateReceipt.hidden = true;
+    privateReceipt.querySelector('span')!.textContent = '';
     form.hidden = false;
     syncCategory();
     showStep(0);
@@ -280,6 +282,11 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
       successMessage.textContent = typeof result.message === 'string'
         ? result.message
         : 'Obrigado por contar como foi usar o Streamer Space.';
+      if (typeof result.receipt?.id === 'string' && typeof result.receipt?.receipt === 'string') {
+        privateReceipt.querySelector('span')!.textContent =
+          `Protocolo ${result.receipt.id}. Chave de consulta ${result.receipt.receipt}. Guarde os dois para acompanhar o pedido.`;
+        privateReceipt.hidden = false;
+      }
       success.hidden = false;
       success.querySelector('h2')!.focus();
     } catch {
@@ -339,6 +346,7 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
   .feedback-back { display: inline-flex; align-items: center; gap: .55rem; min-height: 2.75rem; padding: .5rem .65rem; border: 0; border-radius: 8px; color: var(--text); background: transparent; font-weight: 650; }
   .feedback-back:hover { background: var(--panel); }
   .feedback-status:not(:empty) { margin-top: 1rem; color: var(--muted); }
+  #feedback-private-receipt { overflow-wrap: anywhere; }
   .feedback-status[data-state="error"]:not(:empty) { color: #ffadad; }
 
   @media (max-width: 515px) {

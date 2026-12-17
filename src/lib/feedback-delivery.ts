@@ -1,5 +1,10 @@
+import { redactReportText } from './report-redaction';
+import { privacyIntakeAvailable, privacyPath, submitPrivacyRequest } from './privacy';
+import { deviceAttemptAllowed } from './device-sessions';
+import { readBody } from './request-body';
 import type { APIContext } from 'astro';
 import { WEBHOOK_DISCORD } from 'astro:env/server';
+import { desktopOrigin, siteOrigin } from './desktop-origin';
 import { z } from 'astro/zod';
 import { feedbackBodyTooLarge, feedbackCategories, feedbackCategoryIds, feedbacklandBoardUrl, feedbacklandOrgId, maxFeedbackBodyBytes } from './feedback';
 
@@ -18,6 +23,7 @@ const feedbackSchema = z.object({
   expected: z.string().trim().max(400).optional(),
   website: z.string().max(200).optional(),
   log: z.string().optional(),
+  publication: z.literal('yes').optional(),
 });
 
 export const diagnosticSchema = feedbackSchema.extend({
@@ -56,31 +62,6 @@ function canSubmit(address: string) {
   if (current.count >= 5) return false;
   current.count += 1;
   return true;
-}
-
-export async function readBody(request: Request, maxBytes: number): Promise<string | null> {
-  if (Number(request.headers.get('content-length')) > maxBytes) return null;
-  const reader = request.body?.getReader();
-  if (!reader) return '';
-
-  const decoder = new TextDecoder();
-  let size = 0;
-  let text = '';
-
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) return text + decoder.decode();
-      size += value.byteLength;
-      if (size > maxBytes) {
-        void reader.cancel().catch(() => {});
-        return null;
-      }
-      text += decoder.decode(value, { stream: true });
-    }
-  } finally {
-    reader.releaseLock();
-  }
 }
 
 export function error(message: string, status: number, headers?: HeadersInit) {
@@ -152,7 +133,12 @@ export function feedbackFields(data: z.infer<typeof feedbackSchema> & { area?: s
   if (category === 'bug' && expected) fields.push({ name: 'Resultado esperado', value: expected });
   if (area) fields.push({ name: 'Área do aplicativo', value: area, inline: true });
   if (details) fields.push({ name: 'Detalhes do usuário', value: details });
-  return fields;
+  return fields.map(field => ({ ...field, value: redactReportText(field.value) }));
+}
+
+export function discordWebhook(request: Request) {
+  if (!desktopOrigin(new URL(request.url))) return undefined;
+  return import.meta.env.DEV ? process.env.WEBHOOK_DISCORD_DEV : WEBHOOK_DISCORD;
 }
 
 export function sendDiscordFeedback(webhook: string | URL, title: string, fields: ReturnType<typeof feedbackFields>, files: File[]) {
@@ -196,38 +182,60 @@ export async function deliverFeedback({ request, clientAddress }: APIContext, di
   const result = diagnosticResult ?? feedbackSchema.safeParse(input);
   if (!result.success) return error('Confira os campos e o tamanho dos anexos.', 400);
 
-  const { category, subject, message, website, log } = result.data;
+  const { category, subject, message, website, log, publication } = result.data;
   if (website) return Response.json({ ok: true });
   const messageSubject = diagnostic || category === 'other' ? subject : feedbackCategories[category].label;
   if (!messageSubject || messageSubject.length < 3) return error('Digite pelo menos 3 caracteres no assunto.', 400);
+
+  if (!diagnostic && category === 'other' &&
+      /privacidade\s+lgpd|lgpd\s+privacidade/i.test(subject?.normalize('NFKC') ?? '')) {
+    try {
+      if (request.headers.get('origin') !== new URL(request.url).origin) {
+        return error('Abra o canal de privacidade em ' + privacyPath, 403);
+      }
+      if (!privacyIntakeAvailable()) return error('O canal de privacidade está temporariamente indisponível.', 503);
+      if (!await deviceAttemptAllowed('privacy-legacy:' + clientAddress, 5)) {
+        return error('Aguarde um minuto antes de tentar novamente.', 429);
+      }
+      const receipt = await submitPrivacyRequest('other', message, null, null);
+      return Response.json({ ok: true, message: 'Solicitação privada recebida.', receipt }, {
+        headers: { 'Cache-Control': 'private, no-store' },
+      });
+    } catch {
+      return error('O canal de privacidade está indisponível. Tente novamente em instantes.', 503);
+    }
+  }
 
   const report = diagnosticResult?.data;
   const images = diagnosticScreenshots(report?.screenshots ?? (report?.screenshot ? [report.screenshot] : []));
   if (images instanceof Response) return images;
   const files: File[] = [];
   if (log?.trim()) {
-    files.push(new File([log], diagnostic ? 'diagnostico-streamer-space.txt' : 'streamer-space.log.txt', {
+    files.push(new File([redactReportText(log)], diagnostic ? 'diagnostico-streamer-space.txt' : 'streamer-space.log.txt', {
       type: 'text/plain;charset=utf-8',
     }));
   }
   files.push(...images);
 
-  if (!WEBHOOK_DISCORD) return error('O envio de feedback está temporariamente indisponível.', 503);
+  const webhook = discordWebhook(request);
+  if (!webhook) return error('O envio de feedback está temporariamente indisponível.', 503);
 
+  const publish = !import.meta.env.DEV && new URL(request.url).origin === siteOrigin &&
+    category === 'feature' && publication === 'yes' && redactReportText(message) === message;
   const [discordDelivered, published] = await Promise.all([
-    sendDiscordFeedback(WEBHOOK_DISCORD, diagnostic ? 'Diagnóstico · Streamer Space' : 'Feedback · Streamer Space',
+    sendDiscordFeedback(webhook, diagnostic ? 'Diagnóstico · Streamer Space' : 'Feedback · Streamer Space',
       feedbackFields(report ?? result.data, messageSubject), files).then(response => response?.ok),
-    category === 'feature' ? publishFeatureRequest(message) : undefined,
+    publish ? publishFeatureRequest(message) : undefined,
   ]);
 
   if (!discordDelivered && !published) {
     return error('Não foi possível enviar o feedback. Tente novamente em instantes.', 502);
   }
-  if (category === 'feature') {
+  if (category === 'feature' && publication === 'yes') {
     const message = discordDelivered && published
       ? 'Seu pedido foi enviado à equipe e publicado no Feedbackland.'
       : discordDelivered
-        ? 'A equipe recebeu seu pedido. A publicação no Feedbackland ainda não foi confirmada.'
+        ? 'A equipe recebeu seu pedido. A publicação no Feedbackland não foi confirmada.'
         : 'Seu pedido foi publicado no Feedbackland. O envio à equipe ainda não foi confirmado.';
     return Response.json({ ok: true, message });
   }

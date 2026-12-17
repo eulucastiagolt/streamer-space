@@ -10,7 +10,7 @@ const pending = 'neon-google-challenge';
 const verifierName = 'neon_auth_session_verifier';
 const cookieName = '__Secure-neon-auth.session_token';
 type WebLogin = { cookie: string; origin: string; base: string; issuer: string; authenticatedAt?: number; expiresAt?: number };
-type LoginChallenge = WebLogin & { admin?: boolean; section?: 'perfil' | 'seguranca' | 'dispositivos' | 'faturamento'; desktop?: boolean; userCode?: string; agency?: boolean; invite?: string; until: number };
+type LoginChallenge = WebLogin & { admin?: boolean; privacyStaff?: boolean; section?: 'perfil' | 'seguranca' | 'dispositivos' | 'faturamento'; desktop?: boolean; userCode?: string; agency?: boolean; invite?: string; until: number };
 
 function originOf({ site, url }: APIContext) {
   return import.meta.env.DEV ? url.origin : site?.origin;
@@ -117,7 +117,7 @@ export const login: APIRoute = async context => {
       if (import.meta.env.DEV) console.warn('[Neon Auth] Resposta sem cookie de desafio OAuth.');
       return loginFailure(destination, 'indisponivel');
     }
-    session.set(pending, { admin: form?.get("admin") === "yes", section, desktop, userCode, agency, invite, base, issuer, origin, cookie: challenge, until: Date.now() + 600000 } satisfies LoginChallenge, { ttl: 600 });
+    session.set(pending, { admin: form?.get("admin") === "yes", section, privacyStaff: form?.get("privacyStaff") === "yes", desktop, userCode, agency, invite, base, issuer, origin, cookie: challenge, until: Date.now() + 600000 } satisfies LoginChallenge, { ttl: 600 });
     return go('', target.href);
   } catch {
     return loginFailure(destination, 'indisponivel');
@@ -143,6 +143,7 @@ export const callback: APIRoute = async ({ session, url }) => {
     await session.regenerate();
     const { section, desktop, agency, invite, base, issuer, origin } = transaction;
     session.set(key, { authenticatedAt: Date.now(), base, issuer, origin, cookie } satisfies WebLogin, { ttl: webSessionMaxAge });
+    if (transaction.privacyStaff) return go('', '/admin/privacidade/');
     if (transaction.admin) return go('', '/admin/');
     if (desktop && desktopOrigin(url)) return go('', destination);
     if (agency) return go('', invite ? '/agencia/ativar/#' + invite : '/agencia/');

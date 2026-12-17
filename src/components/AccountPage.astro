@@ -10,18 +10,21 @@ import type { loadAccountPage } from '../lib/account-page';
 import { billing, billingAvailable, sellingPro } from '../lib/billing';
 import { proPlans } from '../lib/pro-plans';
 import { benefit, isAdmin } from '../lib/partnerships';
+import { recentLogin } from '../lib/recent-login';
+import { formToken, privacyStaff } from '../lib/privacy';
 import { syncAgencyIdentity } from '../lib/agencies';
 
 
 
 const tabIcons = { perfil: 'users', seguranca: 'settings', dispositivos: 'monitor', faturamento: 'bolt' } as const;
-const tabs = { perfil: 'Perfil', seguranca: 'Segurança', dispositivos: 'Dispositivos', faturamento: 'Plano e faturamento' } as const;
+const tabs = { perfil: 'Perfil', seguranca: 'Privacidade e segurança', dispositivos: 'Dispositivos', faturamento: 'Plano e faturamento' } as const;
 type Tab = keyof typeof tabs;
 type Props = { section: Tab } & Awaited<ReturnType<typeof loadAccountPage>>;
 const { section: tab, account, profile, loginUnavailable } = Astro.props;
 const feedback = {
   'perfil-salvo': 'Perfil atualizado.',
   'nome-invalido': 'Informe um nome de até 100 caracteres.',
+  'confirmar-acesso': 'Confirme seu acesso com o Google antes de salvar.',
   'indisponivel': 'Não foi possível concluir a solicitação. Tente novamente.',
 } as const;
 const result = Astro.url.searchParams.get('resultado');
@@ -31,6 +34,8 @@ const loginError = Astro.url.searchParams.get('erro') === 'login';
 const name = profile?.display_name || account?.name || 'Minha conta';
 const initials = name.trim().split(/\s+/u).slice(0, 2).map(word => Array.from(word)[0]).join('').toLocaleUpperCase('pt-BR');
 const home = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
+const profileEditable = account && tab === 'perfil' && recentLogin(account);
+const profileCsrf = profileEditable ? await formToken(Astro.session, 'profile-edit-' + account.id) : '';
 const endpoint = `${home}api/account/profile`;
 const sandbox = import.meta.env.DEV;
 const billingEnabled = billingAvailable(Astro.url, sandbox);
@@ -83,7 +88,10 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
             {Object.entries(tabs).map(([key, label]) => (
               <a href={`${home}conta/${key}/`} aria-current={tab === key ? 'page' : undefined}><Icon name={tabIcons[key as Tab]} size={18} />{label}</a>
             ))}
-            {await isAdmin(account) && <a href="/admin/"><Icon name="gift" size={18} />Parcerias</a>}
+            {await isAdmin(account) && <>
+              <a href="/admin/"><Icon name="gift" size={18} />Parcerias</a>
+              {privacyStaff(account.id) && <a href="/admin/privacidade/"><Icon name="settings" size={18} />Atendimento de privacidade</a>}
+            </>}
           </nav>
           <form method="post" action={`${home}api/auth/logout`}>
             <button class="account-login" type="submit"><Icon name="logout" size={17} />Sair da conta</button>
@@ -96,27 +104,16 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
             <>
               <section class="account-section" aria-labelledby="identity-title">
                 <h3 id="identity-title">Informações pessoais</h3>
-                <form class="profile-fields" method="post" action={`${endpoint}?acao=nome`}>
-                  <label>Nome de exibição<input name="nome" autocomplete="nickname" maxlength="100" value={profile.display_name} required /></label>
+                <form class="profile-fields" method="post" action={profileEditable ? `${endpoint}?acao=nome` : '/api/auth/login'}>
+                  {profileEditable ? <input type="hidden" name="csrf" value={profileCsrf} /> : <input type="hidden" name="section" value="perfil" />}
+                  <label>Nome de exibição<input name={profileEditable ? 'nome' : undefined} autocomplete="nickname" maxlength="100" value={profile.display_name} required readonly={!profileEditable} /></label>
                   <label>E-mail de login<input type="text" value={account.email ?? 'Disponível após entrar novamente'} readonly /></label>
-                  <button class="account-signup" type="submit">Salvar perfil</button>
+                  <button class="account-signup" type="submit">{profileEditable ? 'Salvar perfil' : 'Confirmar acesso com o Google para editar'}</button>
                 </form>
               </section>
             </>
           ) : <p role="alert">Não foi possível acessar o perfil. Recarregue a página para tentar novamente.</p>)}
-          {tab === 'dispositivos' && <slot />}
-          {tab === 'seguranca' && (
-            <>
-              <section class="account-section" aria-labelledby="devices-title">
-                <h3 id="devices-title">Dispositivos</h3>
-                <a class="account-login" href={home + 'conta/desktop/'}>Gerenciar dispositivos conectados</a>
-              </section>
-              <section class="account-section" aria-labelledby="privacy-title">
-                <h3 id="privacy-title">Dados da conta</h3>
-                <a class="account-login" href={`${home}privacidade/#seus-direitos`}>Solicitar acesso ou exclusão dos dados</a>
-              </section>
-            </>
-          )}
+          {(tab === 'dispositivos' || tab === 'seguranca') && <slot />}
           {tab === 'faturamento' && (
             <section class="billing" aria-labelledby={grant ? 'benefit-title' : 'plan-title'}>
               {partnerships && grant !== null && <div class="partner-benefit">

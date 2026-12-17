@@ -1,10 +1,11 @@
+import { redactReportText } from './report-redaction';
+import { readBody } from './request-body';
 import type { APIContext } from 'astro';
-import { WEBHOOK_DISCORD } from 'astro:env/server';
 import { z } from 'astro/zod';
 import { claimDiagnosticPart, diagnosticPartStore, finishDiagnosticPart } from './diagnostic-part-state';
 import {
-  diagnosticSchema, diagnosticScreenshots, error, feedbackFields, feedbackRequestError,
-  maxDiagnosticBodyBytes, readBody, sendDiscordFeedback,
+  diagnosticSchema, diagnosticScreenshots, discordWebhook, error, feedbackFields, feedbackRequestError,
+  maxDiagnosticBodyBytes, sendDiscordFeedback,
 } from './feedback-delivery';
 
 const diagnosticPartSchema = diagnosticSchema.extend({
@@ -46,10 +47,10 @@ export async function deliverDiagnosticPart({ request, clientAddress }: APIConte
   const confirmation = { ok: true, reportId, part };
 
   try {
-    const store = diagnosticPartStore();
-    const webhook = WEBHOOK_DISCORD ? new URL(WEBHOOK_DISCORD) : undefined;
+    const endpoint = discordWebhook(request);
+    const webhook = endpoint ? new URL(endpoint) : undefined;
     if (webhook) webhook.searchParams.set('wait', 'true');
-
+    const store = diagnosticPartStore();
     const claim = await claimDiagnosticPart(store, clientAddress, reportId, part, totalParts);
     switch (claim.status) {
       case 'confirmed':
@@ -73,7 +74,7 @@ export async function deliverDiagnosticPart({ request, clientAddress }: APIConte
     const progress = `Parte ${part} de ${totalParts}`;
     const fields = feedbackFields(data, data.subject);
     fields.unshift({ name: 'Identificador do relatório', value: reportId });
-    const file = new File([log], `diagnostico-streamer-space-parte-${part}.txt`, {
+    const file = new File([redactReportText(log)], `diagnostico-streamer-space-parte-${part}.txt`, {
       type: 'text/plain;charset=utf-8',
     });
     const receipt = await sendDiscordFeedback(webhook, `Diagnóstico · Streamer Space · ${progress}`, fields, [file, ...images]);

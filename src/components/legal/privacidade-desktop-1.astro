@@ -1,0 +1,83 @@
+---
+import LegalLayout from '../../layouts/LegalLayout.astro';
+
+const home = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
+---
+<LegalLayout title="Política de Privacidade" description="Como o Streamer Space trata dados pessoais e como exercer seus direitos previstos na Lei Geral de Proteção de Dados (LGPD).">
+  <section>
+    <p><strong>Revisão desktop-1</strong> · Streamer Space Desktop 1.47.0</p>
+    <h2>Quem trata os dados</h2>
+    <p>A equipe responsável pelo Streamer Space decide como são tratados os dados da conta, dos serviços do site e dos canais de feedback, diagnóstico e privacidade. Envie um pedido pelo <a href={home + 'privacidade/solicitacoes/'}>canal de privacidade</a>. O criador decide quais fontes e automações ativa, o que exibe na transmissão e para onde encaminha os dados. As plataformas de origem também tratam dados conforme suas próprias políticas.</p>
+  </section>
+
+  <section id="conta">
+    <h2>Conta, acesso e cobrança</h2>
+    <p>Ao entrar com o Google, o Neon Auth recebe informações de autenticação e mantém a sessão. O site usa o identificador da conta, nome, e-mail, indicação de e-mail verificado e, quando disponível, foto do Google. O nome de exibição pode ser corrigido no perfil. As páginas e downloads são acessíveis também a quem visita sem conta.</p>
+    <p>Ao conectar o desktop, o site usa códigos temporários e registra a conta, o nome do dispositivo quando informado, as datas de conexão, expiração e última atividade e um resumo criptográfico da credencial de renovação. O código de conexão expira em dez minutos. O token de acesso dura até quinze minutos e depende de uma sessão ativa. A conexão pode durar até noventa dias e pode ser revogada em <a href={home + 'conta/dispositivos/'}>Dispositivos</a>. Sair no desktop remove a sessão salva naquele computador.</p>
+    <p>O checkout de assinatura usa a Stripe quando habilitado. O site consulta dados necessários para vincular o cliente e o plano, confirmar a situação e a vigência e cancelar a renovação. Os dados de cartão são informados no checkout da Stripe. Quando habilitado e autorizado, o lembrete de checkout usa e-mail, plano, registro da autorização e opção de descadastro. O Resend também pode entregar e-mails de convites. Benefícios e agências podem envolver cadastro, e-mail verificado e vínculo com um convite ou organização.</p>
+    <p>O site pode registrar totais diários por conta de consultas ao YouTube e caracteres de texto para fala, para contabilizar o uso das APIs. Esses totais são distintos das estatísticas locais opcionais do chatbot.</p>
+  </section>
+
+  <section id="cookies">
+    <h2>Cookies e serviços externos</h2>
+    <p>O site usa um cookie de sessão para o login e a proteção de formulários. A configuração da sessão prevê até trinta dias. O desafio de login é temporário, e o Google e o Neon Auth tratam credenciais e identificadores segundo suas políticas. O navegador pode guardar temporariamente o nome e a foto para mostrar o menu da conta e um código de convite durante o login. O painel administrativo guarda preferências de exibição no navegador. A foto de perfil pode ser carregada de um domínio do Google.</p>
+    <p>O quadro externo é aberto quando você escolhe o link do Feedbackland. GitHub e outros destinos externos podem usar cookies próprios quando você abre seus serviços. Você pode limpar os cookies e as preferências do navegador. Limpar o cookie de sessão pode exigir novo login.</p>
+  </section>
+
+  <section id="feedback-e-diagnosticos">
+    <h2>Feedback e diagnósticos</h2>
+    <p>Recebemos a categoria e o relato de feedback e os campos opcionais que você preenche. Ao enviar um diagnóstico manual, o aplicativo pode incluir versão, sistema, área do erro, registros filtrados, detalhes e capturas de tela. Enviamos os relatos e anexos ao Discord para análise. O envio multipartes guarda identificadores e estado técnico no Netlify Blobs para confirmar as partes e limitar reenvios.</p>
+    <p>O diagnóstico automático começa desativado. Se você o ativar, o aplicativo pode enviar um aviso de falha com a versão, o sistema e a área afetada. Esse aviso usa um texto fixo no campo de registro e não contém logs, capturas ou detalhes livres. Você pode desativar o envio no desktop. As estatísticas opcionais do chatbot começam desativadas e ficam no computador.</p>
+    <p>Você pode marcar a opção de publicar a descrição de um pedido de recurso no Feedbackland. A descrição ficará acessível ao público conforme o estado da publicação. Revise relatos e imagens antes de enviar. Use o <a href={home + 'privacidade/solicitacoes/'}>canal privado</a> para solicitar o exercício de direitos ou a retirada de uma publicação.</p>
+  </section>
+
+  <section id="transmissoes">
+    <h2>Dados de transmissões no aplicativo</h2>
+    <p>O que é capturado depende da fonte e da configuração. O Multichat pode receber de TikTok, Twitch, Kick, YouTube e outras fontes configuradas nomes, identificadores, avatares, mensagens e eventos de interação ou monetização. A descoberta de lives públicas pode consultar endereços, metadados do canal e estado da transmissão. A captura pode usar a WebView do desktop, APIs ou serviços intermediários de integração. A WebView pode guardar cookies de sessão das plataformas usadas. O servidor do Streamer Space pode intermediar consultas e cotas do YouTube, síntese pelo Google Cloud e a entrega de eventos do Kick por webhook e Netlify Blobs quando essas opções são utilizadas.</p>
+    <p>Os dados ajudam a mostrar a atividade da live e acionar as interações configuradas. Overlays podem mostrar mensagens, nomes e imagens ao público. O serviço de texto para fala pode receber a mensagem a ser lida, e o serviço de música pode receber o texto da busca. Aplicações ligadas à API de Eventos local e os destinos de webhooks escolhidos pelo criador podem receber dados do evento conforme a integração.</p>
+    <p>O histórico recente fica em memória, mas mensagens do TikTok podem ser arquivadas em SQLite. Quando habilitados, pontos e comandos podem guardar identificadores, saldos e transações no banco local. Pedidos de música podem manter fila e histórico local. O desktop permite exportação em JSONL e limpeza por identificador exato, conforme os registros incluídos no painel de privacidade. A limpeza periódica é opcional, roda no encerramento e pode remover saldos inativos após 30, 90 ou 365 dias.</p>
+    <p>Mensagens e alertas exibidos em uma live podem ser vistos, gravados ou republicados por terceiros. Uma mensagem pública ainda pode conter dados pessoais. O criador deve avaliar o uso e a divulgação, inclusive quando envolver crianças e adolescentes, observando seu melhor interesse.</p>
+  </section>
+
+  <section id="youtube">
+    <h2>Captura direta de chats públicos do YouTube</h2>
+    <p>Quando você ativa a captura direta para uma live pública do YouTube, o Streamer Space Desktop consulta a YouTube Data API v3, parte dos Serviços de API do YouTube. A captura usa uma chave de API própria ou, quando configurada, o serviço do Streamer Space para consultar o Google. No modo de captura, a consulta a chats públicos não exige acesso à sua Conta do Google.</p>
+    <p>O aplicativo consulta o título da live, o nome do canal, os identificadores do vídeo e do chat e a contagem de espectadores simultâneos, quando disponível. Do chat, recebe o texto, o identificador e o horário das mensagens, avisos de exclusão e dados públicos dos autores, como o identificador do canal, o nome de exibição, a foto de perfil e a indicação de proprietário, moderador ou membro. Quando o YouTube disponibiliza eventos de monetização, o aplicativo pode receber avisos de Super Chat, Super Stickers e assinaturas do canal, inclusive assinaturas presenteadas, além dos comentários públicos e valores exibidos nesses eventos, quando informados.</p>
+    <p>O aplicativo usa esses dados para mostrar a atividade da live no Multichat, executar as automações e os comandos habilitados e alimentar os overlays configurados. O aplicativo processa os dados no computador do criador. No modo intermediado, o site encaminha consultas e eventos do chat público. Conforme a configuração, os overlays podem exibir mensagens e dados públicos dos autores para o público da transmissão. Automações com webhooks podem enviar dados dos eventos para os endereços escolhidos pelo criador, e programas conectados à API de Eventos local podem receber eventos em tempo real. Quando uma mensagem é usada como pedido de música, o serviço de música configurado pode receber o texto da busca.</p>
+    <p>As consultas à API e o carregamento de imagens de perfil podem enviar ao Google dados técnicos da conexão, como o endereço IP. Consulte a <a href="https://policies.google.com/privacy?hl=pt-BR">Política de Privacidade do Google</a> para entender como o Google trata esses dados.</p>
+
+    <h3>O que fica armazenado no desktop</h3>
+    <p>O histórico recente do Multichat mantém em memória até 100 mensagens e 50 eventos recentes de atividade, em limites compartilhados entre as plataformas. O aplicativo remove as entradas mais antigas conforme chegam novas. Uma mensagem em destaque pode ficar em memória pelo tempo configurado ou até ser retirada quando o destaque é sem duração. Encerrar a captura interrompe as consultas e retira a contagem de audiência da fonte, mas as mensagens recentes podem continuar visíveis até serem substituídas, removidas ou até o aplicativo ser encerrado.</p>
+    <p>O aplicativo salva localmente o endereço da live e as preferências da fonte até você removê-la. Quando o sistema de pontos está habilitado, ele pode manter no banco local o identificador do autor, o nome de exibição e os registros de saldo e transações. Certos comandos também usam o identificador da mensagem para evitar operações duplicadas. Pedidos de música podem gravar no computador o identificador de quem pediu, o texto usado na busca e os dados do pedido, na fila e no histórico. O prazo de limpeza de pontos depende da configuração do criador. Os pedidos de música podem permanecer na fila e no histórico conforme o funcionamento desse recurso.</p>
+    <p>Você pode parar a captura ou remover a fonte pelo Multichat. Para solicitar a exclusão de dados mantidos pelo Streamer Space ou tirar dúvidas sobre essa integração, use o <a href="#seus-direitos">canal de privacidade</a> abaixo. A exclusão de uma cópia local não exclui os dados mantidos pelo YouTube.</p>
+  </section>
+
+  <section>
+    <h2>Bases legais</h2>
+    <ul>
+      <li><strong>Conta, assinatura, conexão de dispositivo e integrações acionadas.</strong> Tratamos os dados necessários para executar o serviço solicitado ou os procedimentos relacionados a ele.</li>
+      <li><strong>Segurança e suporte.</strong> Usamos dados técnicos para manter o serviço e prevenir abusos. Analisamos relatos para investigar problemas e melhorar o produto, com base no legítimo interesse quando adequado à finalidade e aos direitos dos titulares.</li>
+      <li><strong>Recursos opcionais.</strong> A publicação de um pedido no quadro e o envio automático de diagnósticos dependem de escolhas separadas. O lembrete opcional de checkout também depende da sua autorização.</li>
+      <li><strong>Atendimento e faturamento.</strong> Tratamos os dados necessários para atender pedidos de titulares, cumprir obrigações legais e exercer direitos quando aplicável.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Compartilhamento, transferência e retenção</h2>
+    <p>A infraestrutura da Netlify, o banco e o login do Neon, o Google, a Stripe, o Resend, o Discord e o Feedbackland podem envolver processamento fora do Brasil. Os serviços de origem e os destinos escolhidos pelo criador também podem tratar dados em outros países.</p>
+    <p>Os critérios de conservação variam conforme a finalidade. Dados da conta são mantidos para prestar o serviço, e alguns registros podem exigir conservação por obrigações de faturamento, segurança ou exercício de direitos. Relatos e anexos podem ficar no Discord enquanto forem necessários para analisar o envio ou tratar uma obrigação. Uma publicação pode permanecer visível no Feedbackland enquanto estiver disponível. Cópias técnicas dos fornecedores seguem as regras dos serviços contratados.</p>
+  </section>
+
+  <section id="seus-direitos">
+    <h2>Seus direitos e como entrar em contato</h2>
+    <p>Nos casos previstos pela LGPD, você pode solicitar confirmação de tratamento, acesso, correção, portabilidade, informações sobre compartilhamento, anonimização, bloqueio ou eliminação de dados e revisão de decisões tomadas unicamente com base em tratamento automatizado. Quando o tratamento depender de consentimento, você também pode revogá-lo, pedir a eliminação dos dados e ser informado sobre a possibilidade e as consequências de não consentir. Você pode se opor a tratamento sem consentimento em caso de descumprimento da LGPD e apresentar uma petição à <a href="https://www.gov.br/anpd/pt-br">ANPD</a>.</p>
+    <p>Use o <a href={home + 'privacidade/solicitacoes/'}>canal privado de solicitações</a>, com ou sem conta. No <a href={home + 'feedback/'}>feedback</a>, a opção <strong>Outro assunto</strong> com o assunto <strong>Privacidade LGPD</strong> também gera um protocolo privado. Guarde o protocolo e a chave de consulta se enviar como visitante. A equipe pode verificar sua identidade antes de responder. Evite enviar documentos, logs ou dados sensíveis no primeiro contato.</p>
+    <p>Em <a href={home + 'conta/seguranca/'}>Privacidade e segurança</a>, você pode preparar uma exportação dos dados disponíveis da conta. A exclusão passa por análise da assinatura, dos registros de faturamento e das retenções aplicáveis. Para dados em outro computador ou na plataforma de origem, procure o responsável por essa cópia.</p>
+  </section>
+
+  <section>
+    <h2>Atualizações da política</h2>
+    <p>O desktop guarda a revisão aceita, o horário em UTC e a versão do aplicativo na pasta de dados. Esse registro fica no computador. O aceite dos termos é separado das opções facultativas.</p>
+    <p>Consulte a <a href={home + 'privacidade/historico/desktop-1/'}>revisão desktop-1</a> ou a <a href={home + 'privacidade/historico/anterior/'}>versão anterior</a>. Mudanças serão publicadas aqui e, quando a legislação exigir, comunicadas pelos meios aplicáveis. Consulte também os <a href={`${home}termos/`}>Termos de Uso</a>.</p>
+  </section>
+</LegalLayout>

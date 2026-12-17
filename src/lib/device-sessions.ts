@@ -49,3 +49,24 @@ export async function revokeDeviceSession(accountId: string, id: unknown) {
     WHERE id=${id} AND account_id=${accountId} RETURNING id`;
   return !!session;
 }
+
+export async function deviceAttemptAllowed(bucket: string, limit: number) {
+  const sql = deviceDb();
+  const [row] = await sql`
+    INSERT INTO ss_device_limits AS l VALUES (${deviceHash(bucket)}, 1, now() + interval '1 minute')
+    ON CONFLICT (bucket) DO UPDATE SET
+      attempts = CASE WHEN l.resets_at <= now() THEN 1 ELSE l.attempts + 1 END,
+      resets_at = CASE WHEN l.resets_at <= now() THEN excluded.resets_at ELSE l.resets_at END
+    WHERE l.resets_at <= now() OR l.attempts < ${limit}
+    RETURNING attempts`;
+  return !!row;
+}
+
+export async function revokeAllDeviceSessions(accountId: string) {
+  const sql = deviceDb();
+  await sql.transaction([
+    sql`UPDATE ss_device_codes SET state='used', account_id=NULL, device_name=NULL
+      WHERE account_id=${accountId} AND state='approved'`,
+    sql`DELETE FROM ss_device_sessions WHERE account_id=${accountId}`,
+  ]);
+}

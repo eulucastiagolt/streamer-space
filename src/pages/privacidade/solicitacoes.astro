@@ -1,0 +1,117 @@
+---
+import LegalLayout from '../../layouts/LegalLayout.astro';
+import { deviceAttemptAllowed } from '../../lib/device-sessions';
+import { currentWebAccount } from '../../lib/streamer-web-login';
+import { desktopOrigin, desktopNotFound } from '../../lib/desktop-origin';
+import { recentLogin } from '../../lib/recent-login';
+import {
+  accountPrivacyRequests, formToken, privacyHeaders, privacyIntakeAvailable, privacyKinds, privacyPath, privacyReceipt,
+  privacyStatuses, protectedForm, submitPrivacyRequest, type PrivacyKind,
+} from '../../lib/privacy';
+import '../../styles/privacy.css';
+
+export const prerender = false;
+if (!desktopOrigin(Astro.url)) return desktopNotFound();
+privacyHeaders(Astro.response.headers);
+const intakeAvailable = privacyIntakeAvailable();
+const scope = 'privacy-requests-csrf';
+let requests: Awaited<ReturnType<typeof accountPrivacyRequests>> = [];
+let receipt: Awaited<ReturnType<typeof submitPrivacyRequest>> | undefined;
+let tracked: Awaited<ReturnType<typeof privacyReceipt>>;
+let account: Awaited<ReturnType<typeof currentWebAccount>> = null;
+let message = '';
+const kindFromLink = Astro.url.searchParams.get('tipo');
+try {
+  account = await currentWebAccount(Astro.session);
+  if (Astro.request.method === 'POST') {
+    const form = await protectedForm(Astro, scope);
+    const kind = form?.get('kind') ?? '';
+    const details = form?.get('details')?.trim() ?? '';
+    const contact = form?.get('contact')?.trim() ?? '';
+    const action = form?.get('action');
+    if (!form) {
+      Astro.response.status = 403;
+      message = 'Confirmação expirada. Atualize a página e tente novamente.';
+    } else if (!await deviceAttemptAllowed('privacy-request:ip:' + Astro.clientAddress, 8) ||
+      (account && !await deviceAttemptAllowed('privacy-request:account:' + account.id, 5))) {
+      Astro.response.status = 429;
+      message = 'Aguarde um minuto antes de tentar novamente.';
+    } else if (action === 'track') {
+      tracked = await privacyReceipt(form.get('protocol')?.trim().toLowerCase() ?? '', form.get('key')?.trim() ?? '');
+      if (!tracked) {
+        Astro.response.status = 404;
+        message = 'Solicitação indisponível. Confira o protocolo e a chave.';
+      }
+    } else if (!intakeAvailable) {
+      Astro.response.status = 503;
+      message = 'O envio está temporariamente indisponível. Tente novamente mais tarde.';
+    } else if (action !== 'submit' || !Object.hasOwn(privacyKinds, kind) || details.length > 1000 ||
+      (kind !== 'deletion' && details.length < 10) ||
+      (!account && (contact.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact))) ||
+      (kind === 'deletion' && form.get('confirm') !== 'yes')) {
+      Astro.response.status = 400;
+      message = 'Confira os dados da solicitação e confirme o pedido de exclusão, se aplicável.';
+    } else if (account && !recentLogin(account)) {
+      Astro.response.status = 403;
+      message = 'Confirme seu acesso com o Google em Minha conta e envie o pedido novamente.';
+    } else {
+      receipt = await submitPrivacyRequest(kind as PrivacyKind, details, account?.id ?? null,
+        account?.emailVerified ? account.email ?? null : account ? null : contact);
+    }
+  }
+  if (account && !receipt) requests = await accountPrivacyRequests(account.id, recentLogin(account));
+} catch {
+  Astro.response.status = 503;
+  message = 'O canal de privacidade está temporariamente indisponível. Tente novamente em instantes.';
+}
+
+const csrf = await formToken(Astro.session, scope);
+---
+<LegalLayout title="Solicitações de privacidade" description="Envie um pedido à equipe responsável e acompanhe o andamento por aqui.">
+  {message && <p role="alert">{message}</p>}
+  {receipt && <section role="status">
+    <h2>Solicitação recebida</h2>
+    <p>Protocolo <strong>{receipt.id}</strong></p>
+    {receipt.receipt ? <p>Guarde a chave <strong>{receipt.receipt}</strong> para consultar o andamento. Ela é exibida apenas agora.</p>
+      : <p><a href={privacyPath}>Acompanhar minhas solicitações</a></p>}
+  </section>}
+  {tracked && <section role="status">
+    <h2>Andamento</h2>
+    <p>{privacyKinds[tracked.kind]} · {privacyStatuses[tracked.status]}</p>
+    <p>Protocolo <strong>{tracked.id}</strong></p>
+  </section>}
+  {account && requests.length > 0 && <section>
+    <h2>Minhas solicitações</h2>
+    <ul>{requests.map(row => <li>{privacyKinds[row.kind]} · {privacyStatuses[row.status]} · <code>{row.id}</code>{row.response && <p>{row.response}</p>}</li>)}</ul>
+  </section>}
+  {!intakeAvailable && <p role="status">O envio está temporariamente indisponível. A consulta de pedidos existentes continua disponível.</p>}
+  {intakeAvailable && !receipt && <section>
+    <h2>Abrir solicitação</h2>
+    {account && !recentLogin(account) && <p><a href="/conta/seguranca/">Confirme seu acesso com o Google em Minha conta.</a></p>}
+    <p>Descreva o que você precisa e indique a plataforma ou live, se isso ajudar a localizar os dados. Envie apenas as informações necessárias. A equipe pode pedir uma verificação adicional antes de responder.</p>
+    <form class="privacy-form" method="post" action={privacyPath}>
+      <input type="hidden" name="csrf" value={csrf} />
+      <input type="hidden" name="action" value="submit" />
+      <label>Tipo de pedido
+        <select name="kind">
+          {Object.entries(privacyKinds).map(([value, label]) => <option value={value} selected={value === kindFromLink}>{label}</option>)}
+        </select>
+      </label>
+      {!account && <label>E-mail de contato <input name="contact" type="email" autocomplete="email" maxlength="254" required /></label>}
+      <label>Detalhes <textarea name="details" rows="4" maxlength="1000"></textarea></label>
+      <label class="privacy-check"><input type="checkbox" name="confirm" value="yes" /> Confirmo que desejo abrir um pedido de exclusão, se essa for a opção escolhida.</label>
+      <p>O pedido passa por análise. A equipe verifica a assinatura, a renovação e os registros que precisem ser conservados antes de confirmar os efeitos e o prazo. Cópias em outros computadores ou nas plataformas de origem precisam ser tratadas com seus responsáveis.</p>
+      <button class="account-signup">Enviar solicitação</button>
+    </form>
+  </section>}
+  <section>
+    <h2>Consultar com protocolo</h2>
+    <form class="privacy-form" method="post" action={privacyPath}>
+      <input type="hidden" name="csrf" value={csrf} />
+      <input type="hidden" name="action" value="track" />
+      <label>Protocolo <input name="protocol" maxlength="36" autocomplete="off" required /></label>
+      <label>Chave de consulta <input name="key" type="password" maxlength="43" autocomplete="off" required /></label>
+      <button class="account-login">Consultar andamento</button>
+    </form>
+  </section>
+</LegalLayout>

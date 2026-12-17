@@ -14,7 +14,7 @@ const userCode = codes.length === 1 && desktopUserCode(codes[0]);
     <section>
       <img src={home + 'streamer-space.png'} alt="" width="54" height="54" />
       <h2 id="login-heading">Entrar no<br/>Streamer Space</h2>
-      <p>Use sua conta do Google para entrar ou criar seu perfil.</p>
+      <p>Use sua conta do Google para entrar ou criar seu perfil. Consulte os <a href={home + 'termos/'}>Termos de Uso</a> e a <a href={home + 'privacidade/#conta'}>Política de Privacidade</a>.</p>
       <form method="post" action={home + 'api/auth/login'}>
         {Astro.url.pathname.startsWith(home + 'conta/') && <input type="hidden" name="section" value={Astro.url.pathname.slice(home.length).split('/')[1]} />}
         {desktop && <input type="hidden" name="desktop" value="yes" />}

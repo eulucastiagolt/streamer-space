@@ -1,10 +1,69 @@
 ---
 import AccountPage from '../../components/AccountPage.astro';
-
 import { loadAccountPage } from '../../lib/account-page';
+import { desktopNotFound, desktopOrigin } from '../../lib/desktop-origin';
+import { deviceAttemptAllowed } from '../../lib/device-sessions';
+import { createExportGrant, formToken, privacyHeaders, privacyPath, protectedForm } from '../../lib/privacy';
+import { recentLogin } from '../../lib/recent-login';
+import '../../styles/privacy.css';
 
 export const prerender = false;
+if (!desktopOrigin(Astro.url)) return desktopNotFound();
+privacyHeaders(Astro.response.headers);
 const section = 'seguranca';
 const data = await loadAccountPage(Astro, section);
+const { account } = data;
+const recent = account && recentLogin(account);
+let csrf = '';
+let download = '';
+let message = '';
+if (account) {
+  const scope = 'privacy-export-' + account.id;
+  try {
+    if (Astro.request.method === 'POST') {
+      if (!recent || !await protectedForm(Astro, scope)) {
+        Astro.response.status = 403;
+        message = 'Confirme seu acesso com o Google e tente novamente.';
+      } else if (!await deviceAttemptAllowed('privacy-export:' + account.id, 3)) {
+        Astro.response.status = 429;
+        message = 'Aguarde um minuto antes de preparar outra exportação.';
+      } else {
+        download = await createExportGrant(account.id);
+      }
+    }
+    csrf = await formToken(Astro.session, scope);
+  } catch {
+    Astro.response.status = 503;
+    message = 'Exportação temporariamente indisponível.';
+  }
+}
 ---
-<AccountPage section={section} {...data} />
+<AccountPage section={section} {...data}>
+  <section class="account-section">
+    <h3>Dispositivos</h3>
+    <a class="account-login" href="/conta/dispositivos/">Gerenciar dispositivos conectados</a>
+  </section>
+  <section class="account-section">
+    <h3>Dados da conta</h3>
+    <a class="account-login" href="/conta/perfil/">Corrigir cadastro</a>
+    <a class="account-login" href={privacyPath}>Abrir ou acompanhar solicitações</a>
+    <a class="account-login" href={privacyPath + '?tipo=deletion'}>Solicitar exclusão da conta</a>
+  </section>
+  <section class="account-section">
+    <h3>Exportar dados</h3>
+    <p>Baixe em JSON os dados disponíveis da sua conta no site. Para dados de atendimento, cobrança ou outros registros que não apareçam na exportação, abra uma solicitação de acesso.</p>
+    {message && <p role="alert">{message}</p>}
+    {!recent ? <form class="privacy-form" method="post" action="/api/auth/login">
+      <input type="hidden" name="section" value="seguranca" />
+      <button class="account-login">Confirmar acesso com o Google</button>
+    </form> : download ? <form class="privacy-form" method="post" action="/api/account/privacy-export">
+      <p role="status">Download disponível por cinco minutos, para uso único.</p>
+      <input type="hidden" name="csrf" value={csrf} />
+      <input type="hidden" name="download" value={download} />
+      <button class="account-signup">Baixar dados</button>
+    </form> : <form class="privacy-form" method="post" action="/conta/seguranca/">
+      <input type="hidden" name="csrf" value={csrf} />
+      <button class="account-signup">Preparar exportação</button>
+    </form>}
+  </section>
+</AccountPage>

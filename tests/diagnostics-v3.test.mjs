@@ -175,4 +175,13 @@ test('diagnósticos multipartes pela função Netlify', { timeout: 15000 }, asyn
   await post({ ...base, screenshots: [png, png] }, 200, { path: '/v2' });
   assert.equal(accepted.at(-2).form.get('files[1]').name, 'captura-1.png');
   assert.equal(accepted.at(-1).form.get('files[2]').name, 'captura-2.png');
+  const automatic = 'Relatório automático sem logs, anexos ou detalhes livres.';
+  await post({ ...base, log: automatic, details: '', screenshots: [] }, 200, { path: '/v2' });
+  assert.equal(await accepted.at(-1).form.get('files[0]').text(), automatic);
+  assert.equal(accepted.at(-1).form.has('files[1]'), false);
+  await post({ ...base, log: 'accessToken="fixture-secret"\nAuthorization: Bearer fixture-bearer',
+    details: 'Pessoa visitor@example.test' }, 200, { path: '/v2' });
+  assert.doesNotMatch(await accepted.at(-1).form.get('files[0]').text(), /fixture-secret|fixture-bearer/);
+  assert.doesNotMatch(JSON.stringify(accepted.at(-1).fields), /visitor@example.test/);
+  assert.deepEqual(accepted.at(-1).payload.allowed_mentions, { parse: [] });
 });
