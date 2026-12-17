@@ -150,8 +150,22 @@ test('privacidade pela função Netlify e SQL local, sem envio a provedores reai
     assert.equal(complete.status, 303);
     return takeCookie(complete);
   }
-  const a = await login('tester-a');
+  let a = await login('tester-a');
   const b = await login('tester-b');
+  const staffPath = '/admin/privacidade/';
+  for (const path of [staffPath, '/privacidade/solicitacoes/', '/conta/seguranca/', '/conta/dispositivos/']) {
+    assert.equal((await send(path, a)).headers.get('referrer-policy'), 'same-origin');
+  }
+  const staffLogin = { privacyStaff: 'yes' };
+  assert.equal((await send('/api/auth/login', a, staffLogin, 'null')).status, 403);
+  assert.equal((await send('/api/auth/login', a, staffLogin, 'https://other.example')).status, 403);
+  const staffStart = await send('/api/auth/login', a, staffLogin);
+  assert.equal(staffStart.status, 303);
+  assert.equal(new URL(staffStart.headers.get('location')).origin, 'https://accounts.google.com');
+  const staffComplete = await send('/api/auth/callback?neon_auth_session_verifier=tester-a', takeCookie(staffStart));
+  assert.equal(staffComplete.headers.get('location'), staffPath);
+  a = takeCookie(staffComplete);
+  assert.equal((await send(staffPath, a)).status, 200);
   for (const path of ['termos', 'privacidade', 'feedback', 'privacidade/historico/desktop-1']) {
     const html = await readFile(new URL('../dist/' + path + '/index.html', import.meta.url), 'utf8');
     assert.match(html, /Streamer Space/);

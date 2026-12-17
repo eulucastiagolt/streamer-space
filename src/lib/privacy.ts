@@ -20,7 +20,7 @@ const secret = () => randomBytes(32).toString('base64url');
 
 export function privacyHeaders(headers: Headers) {
   headers.set('Cache-Control', 'private, no-store');
-  headers.set('Referrer-Policy', 'no-referrer');
+  headers.set('Referrer-Policy', 'same-origin');
   headers.set('X-Robots-Tag', 'noindex');
   headers.set('X-Content-Type-Options', 'nosniff');
   headers.set('Content-Security-Policy', "frame-ancestors 'none'");
