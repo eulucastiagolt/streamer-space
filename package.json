@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev",
+    "prebuild": "node scripts/validate-gift-catalogs.mjs",
     "build": "astro build",
     "preview": "astro preview",
     "start": "node --env-file-if-exists=.env --env-file-if-exists=.env.local ./dist/server/entry.mjs",
