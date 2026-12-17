@@ -15,7 +15,9 @@ const maxScreenshots = 10;
 const maxScreenshotBytes = 2 * MiB;
 const maxScreenshotsBytes = 3 * MiB;
 const maxBodyBytes = 4 * MiB + 16 * 1024;
-const maxMultipartBytes = 4 * MiB;
+const maxAttachmentsBytes = 4 * MiB;
+const maxRecordingBytes = 3 * MiB;
+const privacyNoticeVersion = '2026-12-17';
 const labels = { bug: 'Erro', idea: 'Ideia', question: 'Dúvida' };
 const headers = { 'Cache-Control': 'private, no-store' };
 const schema = z.object({
@@ -23,6 +25,9 @@ const schema = z.object({
   subject: z.string().refine(text => text.length <= 120).transform(text => text.trim()).default(''),
   message: z.string().refine(text => text.length <= 600 && Boolean(text.trim())).transform(text => text.trim()),
   email: z.union([z.literal(''), z.string().email().refine(email => Buffer.byteLength(email) <= 254)]).default(''),
+  emailConsent: z.boolean().default(false),
+  voiceConsent: z.boolean().default(false),
+  privacyNoticeVersion: z.string().max(40).optional(),
   area: z.string().max(200).trim().regex(/^[^\r\n]+\s(?:·\s*)?[1-9]\d{0,4}\s*[×x]\s*[1-9]\d{0,4}$/u),
   element: z.string().max(1000).trim().regex(/^[^\x00-\x1f\x7f]*$/u).optional(),
   system: z.string().max(100).trim().min(1),
@@ -69,7 +74,7 @@ async function boundedBody(request: Request, maximum: number, signal: AbortSigna
 }
 
 async function decodeRequest(request: Request, multipart: boolean, signal: AbortSignal) {
-  const body = await boundedBody(request, multipart ? maxMultipartBytes : maxBodyBytes, signal);
+  const body = await boundedBody(request, maxBodyBytes, signal);
   if (!body) return failure(413, 'O envio excede 4 MiB. Reduza os anexos e tente novamente.');
   if (!multipart) {
     const data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body));
@@ -89,10 +94,15 @@ async function decodeRequest(request: Request, multipart: boolean, signal: Abort
   }
   const form = await new Response(body, { headers: { 'Content-Type': contentType } }).formData();
   const values = Object.create(null) as Record<string, unknown>;
-  for (const name of ['category', 'subject', 'message', 'email', 'area', 'element', 'system', 'version', 'video', 'animation']) {
+  for (const name of ['category', 'subject', 'message', 'email', 'emailConsent', 'voiceConsent', 'privacyNoticeVersion', 'area', 'element',
+    'system', 'version', 'video', 'animation']) {
     const entries = form.getAll(name);
     if (entries.length > 1) return failure(400, 'O envio contém campos repetidos.');
     if (entries.length) values[name] = entries[0];
+  }
+  for (const name of ['emailConsent', 'voiceConsent']) {
+    if (values[name] === 'true') values[name] = true;
+    else if (values[name] === 'false') values[name] = false;
   }
   const { video, animation, ...text } = values;
   if ((video !== undefined && !(video instanceof File)) || (animation !== undefined && !(animation instanceof File))) {
@@ -110,7 +120,7 @@ function decodeScreenshot(input: unknown) {
 }
 
 async function attachments(screenshots: unknown[], multipart: boolean, video: File | undefined | null,
-  animation: File | undefined | null, signal: AbortSignal) {
+  animation: File | undefined | null, signal: AbortSignal, voiceConsent: boolean) {
   if (screenshots.length > maxScreenshots) {
     return failure(413, 'O envio excede os limites de anexos.');
   }
@@ -131,19 +141,25 @@ async function attachments(screenshots: unknown[], multipart: boolean, video: Fi
     images.push({ bytes: decoded, type });
   }
 
+  const recording = video ?? animation;
+  if ((recording?.size ?? 0) > maxRecordingBytes) return failure(413, 'A gravação pode ter até 3 MiB.');
+  if (total + (recording?.size ?? 0) > maxAttachmentsBytes) return failure(413, 'Os anexos podem somar até 4 MiB.');
+
   for (const [index, { bytes, type }] of images.entries()) {
     const image = await feedbackMedia(bytes, type, 'captura-' + (index + 1), signal);
     if (!(image instanceof File)) return failure(400, 'A captura deve ser PNG ou JPEG válido.');
     files.push(image);
   }
-  const recording = video ?? animation;
   if (recording) {
-    const file = await feedbackMedia(Buffer.from(await recording.arrayBuffer()), video ? 'video/mp4' : 'image/gif', 'gravacao', signal);
+    const file = await feedbackMedia(Buffer.from(await recording.arrayBuffer()), video ? 'video/mp4' : 'image/gif',
+      'gravacao', signal, voiceConsent);
     if (file === 'limit') return failure(413, 'A gravação excede a resolução ou duração permitida.');
-    if (!file) return failure(400, video ? 'A gravação deve ser MP4 H.264 sem áudio.' : 'A gravação deve ser um GIF animado válido.');
-    files.push(file);
+    if (file === 'voice-consent') return failure(400, 'Autorize o envio da voz no aviso atual ou grave sem áudio.');
+    if (!file) return failure(400, video ? 'Envie um MP4 H.264 com no máximo uma faixa de voz AAC.' : 'A gravação deve ser um GIF animado válido.');
+    files.push(file instanceof File ? file : file.file);
+    return { files, voice: !(file instanceof File) };
   }
-  return files;
+  return { files, voice: false };
 }
 
 export async function desktopFeedbackGet(context: APIContext) {
@@ -218,8 +234,9 @@ export async function desktopFeedbackPost(context: APIContext) {
     if (input instanceof Response) return input;
     const result = schema.safeParse(input.data);
     if (!result.success) return failure(400, 'Confira a categoria, os campos e os anexos.');
-    const { category, subject, message, email, area, element, system, version, screenshots } = result.data;
-    if ((category === 'idea' && input.video) || (category !== 'idea' && input.animation)) {
+    const { category, subject, message, email, emailConsent, voiceConsent, area, element, system, version, screenshots } = result.data;
+    const knownNotice = result.data.privacyNoticeVersion === privacyNoticeVersion;
+    if ((category === 'idea' && input.video) || (category !== 'idea' && input.animation) || (voiceConsent && !input.video)) {
       return failure(400, 'Formato de gravação inválido para esta categoria.');
     }
 
@@ -227,14 +244,15 @@ export async function desktopFeedbackPost(context: APIContext) {
     if (!account && (email || request.headers.has('authorization'))) {
       return failure(401, 'Entre na sua conta para confirmar a autoria do relato.');
     }
+    if (email && (!emailConsent || !knownNotice)) return failure(400, 'Autorize separadamente o uso do e-mail no aviso atual.');
     if (email && account) {
       const [identity] = await agencyDb()`SELECT 1 FROM ss_agency_identities
         WHERE account_id=${account.id} AND email=${email.toLowerCase()}`;
       if (!identity) return failure(403, 'Use o e-mail verificado da sua conta para incluir contato.');
     }
 
-    const files = await attachments(screenshots, multipart, input.video, input.animation, signal);
-    if (files instanceof Response) return files;
+    const media = await attachments(screenshots, multipart, input.video, input.animation, signal, voiceConsent && knownNotice);
+    if (media instanceof Response) return media;
     if (signal.aborted) return failure(408, 'O tempo para receber o relato se esgotou.');
 
     const id = randomUUID();
@@ -242,17 +260,19 @@ export async function desktopFeedbackPost(context: APIContext) {
     const fields = [
       { name: 'Identificador do relato', value: id },
       { name: 'Assunto', value: safeSubject || 'Sem título' },
-      { name: 'Mensagem', value: redactReportText(message) },
+      { name: 'Mensagem', value: redactReportText(message, true) },
       { name: 'Área do aplicativo', value: redactReportText(area) },
       { name: 'Sistema', value: redactReportText(system) },
       { name: 'Versão do app', value: redactReportText(version) },
     ];
     if (element) fields.push({ name: 'Elemento GPUI', value: redactReportText(element) });
-    if (email) fields.push({ name: 'Contato verificado', value: email });
 
     const deliverySignal = AbortSignal.any([request.signal, AbortSignal.timeout(20_000)]);
-    const delivered = await sendDesktopFeedback(webhook, labels[category], fields, files, deliverySignal, async () => {
-      if (account) await saveDesktopFeedback(id, account.id, safeSubject.slice(0, 120));
+    const delivered = await sendDesktopFeedback(webhook, labels[category], fields, media.files, deliverySignal, async () => {
+      if (account || media.voice) {
+        await saveDesktopFeedback(id, account?.id, safeSubject.slice(0, 120),
+          email ? { address: email, notice: privacyNoticeVersion } : null, media.voice ? privacyNoticeVersion : null);
+      }
     });
     if (!delivered) return failure(502, 'Não foi possível entregar o feedback. Tente novamente.');
     return Response.json({ ok: true }, { status: 201, headers });

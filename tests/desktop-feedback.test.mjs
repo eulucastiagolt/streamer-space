@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { crc32 } from 'node:zlib';
 import { SignJWT } from 'jose';
 
 const endpoint = 'https://streamerspace.com.br/api/feedback/desktop';
@@ -14,6 +15,13 @@ const image = execFileSync('ffmpeg', [
 const jpeg = execFileSync('ffmpeg', [
   '-v', 'error', '-f', 'lavfi', '-i', 'color=c=blue:s=64x64', '-frames:v', '1', '-c:v', 'mjpeg', '-f', 'image2pipe', 'pipe:1',
 ], options);
+function pngAtSize(size) {
+  const extra = Buffer.alloc(size - image.length);
+  extra.writeUInt32BE(extra.length - 12);
+  extra.write('paDd', 4);
+  extra.writeUInt32BE(crc32(extra.subarray(4, -4)), extra.length - 4);
+  return Buffer.concat([image.subarray(0, -12), extra, image.subarray(-12)]);
+}
 function gif(size = '64x64', duration = 1) {
   return execFileSync('ffmpeg', [
     '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=' + size + ':r=5', '-t', String(duration), '-f', 'gif', 'pipe:1',
@@ -52,6 +60,7 @@ test('feedback nativo pela rota Astro e contrato de histórico', async t => {
   const history = [];
   const deliveries = [];
   const deleted = [];
+  const voiceConsents = [];
   let failAt = -1;
   let failInsert = false;
   const result = (columns, rows) => Response.json({
@@ -85,11 +94,17 @@ test('feedback nativo pela rota Astro e contrato de histórico', async t => {
     if (query.includes('ss_agency_identities')) {
       return result(['verified'], params[0] === author && params[1] === 'autor@example.test' ? [['1']] : []);
     }
+    if (query.includes('INSERT INTO ss_desktop_feedback_voice_consents')) {
+      voiceConsents.push(params);
+      return result([], []);
+    }
     if (query.includes('INSERT INTO ss_desktop_feedback')) {
       if (failInsert) return new Response(null, { status: 500 });
-      assert.equal(params.length, 3);
+      assert.equal(params.length, 6);
+      assert.equal(params[4], params[3] ? '2026-12-17' : null);
+      assert.equal(params[5], String(Boolean(params[3])));
       assert.match(params[0], /^[a-f\d-]{36}$/);
-      history.unshift({ account: params[1], subject: params[2], status: 'Recebido', reply: null });
+      history.unshift({ account: params[1], subject: params[2], email: params[3], status: 'Recebido', reply: null });
       return result([], []);
     }
     if (query.includes('FROM ss_desktop_feedback')) {
@@ -103,7 +118,7 @@ test('feedback nativo pela rota Astro e contrato de histórico', async t => {
   const { createHandler } = await import('../.netlify/build/entry.mjs');
   const route = createHandler({});
   const base = { category: 'bug', subject: 'Som', message: 'Uma descrição', area: 'Painel · 1200×800',
-    element: 'Dashboard[1] > Button[2]', system: 'Linux', version: '1.60.2' };
+    element: 'Dashboard[1] > Button[2]', system: 'Linux', version: '1.60.2', privacyNoticeVersion: '2026-12-17' };
   const call = async (status, { data, form, authorization, method = 'POST', query = '' } = {}) => {
     const headers = new Headers();
     if (data) headers.set('Content-Type', 'application/json');
@@ -133,6 +148,8 @@ test('feedback nativo pela rota Astro e contrato de histórico', async t => {
   };
 
   await call(401, { method: 'GET' });
+  await call(401, { data: base, authorization: 'invalid' });
+  await call(401, { method: 'GET', authorization: 'invalid' });
   assert.deepEqual(await call(200, { method: 'GET', authorization: ownerToken }), { reports: [] });
   await call(201, { data: { ...base, screenshots: [image.toString('base64'), jpeg.toString('base64')] } });
   assert.equal(history.length, 0);
@@ -145,18 +162,49 @@ test('feedback nativo pela rota Astro e contrato de histórico', async t => {
   const video = mp4();
   await call(201, { form: multipart('question', 'video', video) });
   assert.deepEqual(deliveries[2].files[0].bytes, video);
-  const padding = Buffer.alloc(4 * MiB - 16 * 1024 - video.length);
+  const padding = Buffer.alloc(3 * MiB - video.length);
   padding.writeUInt32BE(padding.length);
   padding.write('free', 4);
-  await call(201, { form: multipart('bug', 'video', Buffer.concat([video, padding]), [image]) });
-  assert.equal(deliveries[3].files[1].bytes.length, 4 * MiB - 16 * 1024);
+  const maxVideo = Buffer.concat([video, padding]);
+  await call(201, { form: multipart('bug', 'video', maxVideo, [pngAtSize(MiB)]) });
+  assert.equal(deliveries[3].files.reduce((sum, file) => sum + file.bytes.length, 0), 4 * MiB);
+  await call(413, { form: multipart('bug', 'video', maxVideo, [pngAtSize(MiB + 1)]) });
+  await call(413, { form: multipart('bug', 'video', Buffer.concat([maxVideo, Buffer.alloc(1)])) });
+  await call(201, { data: { ...base,
+    screenshots: [pngAtSize(2 * MiB), pngAtSize(MiB)].map(bytes => bytes.toString('base64')),
+    message: 'Gravação: https://www.youtube.com/watch?v=abcdefghijk&si=suprimir',
+  } });
+  assert.match(JSON.stringify(deliveries.at(-1).payload), /https:\/\/www\.youtube\.com\/watch\?v=abcdefghijk/);
+  assert.doesNotMatch(JSON.stringify(deliveries.at(-1).payload), /suprimir/);
   await call(400, { form: multipart('idea', 'video', video) });
   await call(400, { form: multipart('question', 'animation', animation) });
-  await call(400, { form: multipart('bug', 'video', mp4(['-f', 'lavfi', '-i', 'sine=frequency=440'])) });
+  const withVoice = mp4(['-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-c:a', 'aac']);
+  await call(400, { form: multipart('bug', 'video', withVoice) });
+  const abusive = multipart('bug', 'video', withVoice);
+  abusive.set('voiceConsent', 'yes');
+  await call(400, { form: abusive });
+  const unconsented = multipart('question', 'video', withVoice);
+  unconsented.set('voiceConsent', 'false');
+  await call(400, { form: unconsented });
+  const oldNotice = multipart('bug', 'video', withVoice);
+  oldNotice.set('voiceConsent', 'true');
+  oldNotice.set('privacyNoticeVersion', 'anterior');
+  await call(400, { form: oldNotice });
+  for (const category of ['bug', 'question']) {
+    const consented = multipart(category, 'video', withVoice);
+    consented.set('voiceConsent', 'true');
+    await call(201, { form: consented });
+    assert.deepEqual(deliveries.at(-1).files[0].bytes, withVoice);
+  }
+  assert.equal(voiceConsents.length, 2);
+  assert.equal(history.length, 0);
+  const ideaWithVoiceConsent = multipart('idea', 'animation', animation);
+  ideaWithVoiceConsent.set('voiceConsent', 'true');
+  await call(400, { form: ideaWithVoiceConsent });
   await call(400, { form: multipart('bug', 'video', animation) });
   await call(413, { form: multipart('idea', 'animation', gif('482x272')) });
-  await call(413, { form: multipart('idea', 'animation', gif('32x32', 31)) });
-  await call(413, { form: multipart('bug', 'video', mp4([], 31)) });
+  await call(413, { form: multipart('idea', 'animation', gif('32x32', 16)) });
+  await call(413, { form: multipart('bug', 'video', mp4([], 16)) });
   await call(413, { form: multipart('idea', 'animation', Buffer.alloc(4 * MiB + 1)) });
   await call(413, { form: multipart('question', 'video', Buffer.alloc(4 * MiB + 1)) });
   await call(413, { data: { ...base, screenshots: Array(11).fill('AAAA') } });
@@ -168,8 +216,14 @@ test('feedback nativo pela rota Astro e contrato de histórico', async t => {
   await call(400, { data: { ...base, message: '😀'.repeat(301) } });
   await call(400, { data: { ...base, area: 'Painel' } });
   await call(401, { data: { ...base, email: 'autor@example.test' } });
-  await call(403, { data: { ...base, email: 'autor@example.test' }, authorization: otherToken });
-  await call(201, { data: { ...base, email: 'autor@example.test' }, authorization: ownerToken });
+  await call(400, { data: { ...base, email: 'autor@example.test' }, authorization: ownerToken });
+  await call(400, { data: { ...base, email: 'autor@example.test', emailConsent: true, privacyNoticeVersion: 'anterior' },
+    authorization: ownerToken });
+  await call(403, { data: { ...base, email: 'autor@example.test', emailConsent: true }, authorization: otherToken });
+  await call(201, { data: { ...base, message: 'Contato: autor@example.test', email: 'autor@example.test', emailConsent: true },
+    authorization: ownerToken });
+  assert.equal(history[0].email, 'autor@example.test');
+  assert.doesNotMatch(JSON.stringify(deliveries.at(-1).payload), /autor@example\.test|Contato verificado/i);
   const { subject: _, element: __, ...withoutTitle } = base;
   await call(201, { data: withoutTitle, authorization: ownerToken });
   history[1].status = 'Em análise';

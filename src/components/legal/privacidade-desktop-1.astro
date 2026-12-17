@@ -2,6 +2,7 @@
 import LegalLayout from '../../layouts/LegalLayout.astro';
 
 const home = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
+const { feedbackNotice = false } = Astro.props;
 ---
 <LegalLayout title="Política de Privacidade" description="Como o Streamer Space trata dados pessoais e como exercer seus direitos previstos na Lei Geral de Proteção de Dados (LGPD).">
   <section>
@@ -27,6 +28,10 @@ const home = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
   <section id="feedback-e-diagnosticos">
     <h2>Feedback e diagnósticos</h2>
     <p>Recebemos a categoria e o relato de feedback e os campos opcionais que você preenche. Ao enviar um diagnóstico manual, o aplicativo pode incluir versão, sistema, área do erro, registros filtrados, detalhes e capturas de tela. Enviamos os relatos e anexos ao Discord para análise. O envio multipartes guarda identificadores e estado técnico no Netlify Blobs para confirmar as partes e limitar reenvios.</p>
+    {feedbackNotice && <Fragment>
+      <p>No formulário nativo do desktop, encaminhamos o relato e os anexos ao canal privado da equipe no Discord. O site processa os arquivos em memória durante o envio. Se você enviar o relato com uma conta conectada, pode acompanhar o assunto, o estado e a última resposta no histórico da própria conta. Relatos anônimos ficam fora do histórico.</p>
+      <p>A voz do microfone só é incluída quando você autoriza essa gravação. O uso do e-mail verificado para confirmar e acompanhar o relato depende de outro aceite. O e-mail fica no sistema restrito de atendimento, fora do Discord. Registramos a finalidade, a versão do aviso e a data dos aceites. Mantemos os dados de contato pelo tempo necessário para acompanhar o relato, observadas as obrigações de conservação aplicáveis. Para revogar um aceite ou pedir a exclusão, inclusive dos anexos no destino, use o <a href={home + 'privacidade/solicitacoes/'}>canal de privacidade</a>.</p>
+    </Fragment>}
     <p>O diagnóstico automático começa desativado. Se você o ativar, o aplicativo pode enviar um aviso de falha com a versão, o sistema e a área afetada. Esse aviso usa um texto fixo no campo de registro e não contém logs, capturas ou detalhes livres. Você pode desativar o envio no desktop. As estatísticas opcionais do chatbot começam desativadas e ficam no computador.</p>
     <p>Você pode marcar a opção de publicar a descrição de um pedido de recurso no Feedbackland. A descrição ficará acessível ao público conforme o estado da publicação. Revise relatos e imagens antes de enviar. Use o <a href={home + 'privacidade/solicitacoes/'}>canal privado</a> para solicitar o exercício de direitos ou a retirada de uma publicação.</p>
   </section>

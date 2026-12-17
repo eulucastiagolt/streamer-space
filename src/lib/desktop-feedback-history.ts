@@ -1,7 +1,18 @@
 import { deviceDb } from './device-sessions';
 
-export async function saveDesktopFeedback(id: string, account: string, subject: string) {
-  await deviceDb()`INSERT INTO ss_desktop_feedback (id, account_id, subject) VALUES (${id}, ${account}, ${subject})`;
+export async function saveDesktopFeedback(id: string, account: string | undefined, subject: string,
+  contact: { address: string; notice: string } | null, voiceNotice: string | null) {
+  const sql = deviceDb();
+  const queries = [
+    ...(account ? [sql`INSERT INTO ss_desktop_feedback
+      (id, account_id, subject, contact_email, email_notice_version, email_consented_at)
+      VALUES (${id}, ${account}, ${subject}, ${contact?.address ?? null}, ${contact?.notice ?? null},
+        CASE WHEN ${contact !== null} THEN now() END)`] : []),
+    ...(voiceNotice ? [sql`INSERT INTO ss_desktop_feedback_voice_consents
+      (report_id, notice_version) VALUES (${id}, ${voiceNotice})`] : []),
+  ];
+  if (queries.length > 1) await sql.transaction(queries);
+  else await queries[0];
 }
 
 export async function desktopFeedbackHistory(account: string, limit: number) {
