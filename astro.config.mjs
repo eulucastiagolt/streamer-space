@@ -15,6 +15,9 @@ export default defineConfig({
     }),
   },
   integrations: [react()],
+  vite: {
+    ssr: { noExternal: [/^@usewaypoint\//] },
+  },
   env: {
     schema: {
       WEBHOOK_DISCORD: envField.string({ context: 'server', access: 'secret', optional: true }),

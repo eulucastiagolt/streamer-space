@@ -1,8 +1,11 @@
+import { currentConfirmationPath, formAccountHeaders, formSessionMessage } from './form-confirmation';
 import { checkoutOrigin } from './pro-plans';
 
 for (const form of document.querySelectorAll<HTMLFormElement>('form[data-subscribe]')) {
   const button = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
   const status = form.querySelector<HTMLElement>('[role="status"]')!;
+
+  const account = form.closest<HTMLElement>('[data-form-account]')?.dataset.formAccount ?? '';
 
   form.addEventListener('submit', async event => {
     event.preventDefault();
@@ -14,15 +17,18 @@ for (const form of document.querySelectorAll<HTMLFormElement>('form[data-subscri
       const response = await fetch(form.action, {
         method: 'POST',
         body: new FormData(form),
-        headers: { Accept: 'application/json' },
+        headers: { Accept: 'application/json', ...formAccountHeaders(account) },
         credentials: 'same-origin',
         redirect: 'error',
       });
-      if (response.status === 401) {
+      const auth = formSessionMessage(response.status);
+      if (auth) {
         const signIn = document.createElement('a');
-        signIn.href = '/conta/faturamento/';
-        signIn.textContent = 'Entre na sua conta';
-        status.replaceChildren(signIn, ' para continuar.');
+        signIn.href = currentConfirmationPath();
+        signIn.target = '_blank';
+        signIn.rel = 'noopener';
+        signIn.textContent = 'Confirmar acesso';
+        status.replaceChildren(auth + ' ', signIn);
         return;
       }
       if (!response.ok) throw Error('Checkout indisponível');

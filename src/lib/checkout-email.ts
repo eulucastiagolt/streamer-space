@@ -1,6 +1,5 @@
 import { billing, localBilling } from './billing.ts';
 import { siteOrigin } from './desktop-origin.ts';
-import { renderEmail } from './email-content.ts';
 import { emailDb, publishedEmail } from './email-studio.ts';
 import type { ProPlan } from './pro-plans.ts';
 import { sendResendMail } from './resend-mail.ts';
@@ -42,6 +41,7 @@ export async function recoverCheckout(url: URL, dev: boolean, accountId: string)
   const latest = state.latestCheckout;
   if (state.active || state.blocked || state.open || latest?.status !== 'expired' || latest.id !== lead.checkout_id ||
       !(latest.expiresAt > Date.parse(lead.authorized_at))) return 'ineligible';
+  const { renderEmail } = await import('./email-content.ts');
   const [claimed] = await sql`UPDATE ss_checkout_leads SET attempted_at=now()
     WHERE account_id=${accountId} AND live=${!dev} AND opted_out_at IS NULL AND attempted_at IS NULL
       AND authorized_at=${lead.authorized_at} AND email=${lead.email} AND checkout_id=${lead.checkout_id}

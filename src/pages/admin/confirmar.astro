@@ -1,24 +1,7 @@
 ---
-import SiteLayout from '../../layouts/SiteLayout.astro';
+import { confirmationPath, loginReturn } from '../../lib/login-return';
+
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'private, no-store');
-Astro.response.headers.set('Referrer-Policy', 'same-origin');
-Astro.response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+return Astro.redirect(confirmationPath(loginReturn(Astro.url.searchParams.get('voltar')) ?? '/admin/'));
 ---
-<SiteLayout title="Confirmar acesso" description="Confirme o acesso administrativo com o Google.">
-  <section>
-    <h1>Confirme seu acesso</h1>
-    <p>Para alterar dados administrativos, entre novamente com o Google. A alteração ficou sem salvar. Repita a operação depois de entrar.</p>
-    <form method="post" action="/api/auth/login">
-      <input type="hidden" name="admin" value="yes" />
-      <button class="primary-button">Continuar com Google</button>
-    </form>
-    <a href="/admin/">Voltar ao painel</a>
-  </section>
-</SiteLayout>
-<style>
-  section { width:min(32rem, calc(100% - 2rem)); margin:clamp(1.5rem, 8vh, 5rem) auto; padding:clamp(1rem,5vw,2rem); display:grid; gap:1.25rem; background:var(--surface); border:var(--card-border); border-radius:var(--card-radius); }
-  h1 { font:700 clamp(1.5rem, 5vw, 2rem)/1.15 var(--font-display); }
-  button { border:0; cursor:pointer; }
-  a { color:var(--accent-hover); width:fit-content; }
-</style>

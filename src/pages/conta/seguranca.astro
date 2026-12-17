@@ -54,7 +54,7 @@ if (account) {
     <p>Baixe em JSON os dados disponíveis da sua conta no site. Para dados de atendimento, cobrança ou outros registros que não apareçam na exportação, abra uma solicitação de acesso.</p>
     {message && <p role="alert">{message}</p>}
     {!recent ? <form class="privacy-form" method="post" action="/api/auth/login">
-      <input type="hidden" name="section" value="seguranca" />
+      <input type="hidden" name="returnTo" value="/conta/seguranca/" />
       <button class="account-login">Confirmar acesso com o Google</button>
     </form> : download ? <form class="privacy-form" method="post" action="/api/account/privacy-export">
       <p role="status">Download disponível por cinco minutos, para uso único.</p>

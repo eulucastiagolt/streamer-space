@@ -1,5 +1,13 @@
+import sanitizeHtml from 'sanitize-html';
+import { convert } from 'html-to-text';
+import type { TReaderDocument } from '@usewaypoint/email-builder';
+import { parseWaypoint, waypointHtml } from './waypoint-document.ts';
 import { renderActionEmail } from './transactional-email.ts';
 import { siteOrigin } from './desktop-origin.ts';
+import { emailEvents, type EmailEvent, type EmailKind } from './email-events.ts';
+import { buildEmailDocument, designFromLegacy, emailDesignSchema, renderEmailDesign, type EmailDesign } from './email-design.ts';
+
+export { emailEvents, type EmailEvent, type EmailKind } from './email-events.ts';
 
 export const emailFields = {
   subject: { label: 'Assunto', limit: 160 },
@@ -12,16 +20,13 @@ export const emailFields = {
 
 type Field = keyof typeof emailFields;
 export const fieldNames = Object.keys(emailFields) as Field[];
-export type EmailContent = Record<Field, string> & { campaignPath?: string };
-export type EmailKind = 'transactional' | 'marketing';
-export type EmailEvent = keyof typeof emailEvents;
-
-export const emailEvents = {
-  'agency.invited': { label: 'Convite de agência', kind: 'transactional' },
-  'checkout.abandoned': { label: 'Recuperação de checkout', kind: 'marketing' },
-} as const satisfies Record<string, { label: string; kind: EmailKind }>;
-
-export const agencyEmailContent: EmailContent = {
+type LegacyEmailContent = Record<Field, string>;
+export type EmailContent = (LegacyEmailContent | { subject: string; preview: string; document: TReaderDocument } | {
+  subject: string;
+  preview: string;
+  design: EmailDesign;
+}) & { campaignPath?: string; preset?: EmailEvent };
+export const agencyEmailContent: LegacyEmailContent = {
   subject: 'Ative o painel da sua agência no Streamer Space',
   preview: 'Use sua conta Google para acessar o painel da agência no Streamer Space.',
   title: 'Ative o painel da sua agência',
@@ -30,7 +35,7 @@ export const agencyEmailContent: EmailContent = {
   note: 'Se você não esperava este convite, pode ignorar este e-mail.',
 };
 
-export const recoveryEmailContent: EmailContent = {
+export const recoveryEmailContent: LegacyEmailContent = {
   subject: 'Quer continuar sua assinatura do Streamer Space?',
   preview: 'Volte à sua conta para conferir os planos Pro.',
   title: 'Retome sua assinatura Pro',
@@ -39,15 +44,95 @@ export const recoveryEmailContent: EmailContent = {
   note: '',
 };
 
+export const emailPresets: Record<EmailEvent, LegacyEmailContent> = {
+  'account.welcome': {
+    subject: 'Boas-vindas ao Streamer Space', title: 'Sua conta está pronta',
+    preview: 'Acesse sua conta e comece a configurar o Streamer Space.',
+    message: 'Sua conta foi criada. Abra seu perfil para baixar o aplicativo, conectar seus dispositivos e acessar os recursos para suas lives.',
+    button: 'Abrir minha conta', note: '',
+  },
+  'agency.invited': agencyEmailContent,
+  'checkout.abandoned': recoveryEmailContent,
+  'agency.activated': {
+    subject: 'Seu painel de agência está ativo', title: 'Agência ativada',
+    preview: 'Acesse o painel da sua agência no Streamer Space.',
+    message: 'Você aceitou o convite e já pode acessar o painel da agência com sua conta Google.',
+    button: 'Abrir painel', note: '',
+  },
+  'benefit.redeemed': {
+    subject: 'Seu benefício Pro foi ativado', title: 'Benefício resgatado',
+    preview: 'Confira o período do benefício na sua conta.',
+    message: 'Seu resgate foi concluído. Os recursos Pro já estão disponíveis na sua conta do Streamer Space.',
+    button: 'Ver meu plano', note: '',
+  },
+  'subscription.cancellation-confirmed': {
+    subject: 'Cancelamento confirmado no Streamer Space', title: 'Cancelamento confirmado',
+    preview: 'Consulte os detalhes da sua assinatura.',
+    message: 'Confirmamos sua solicitação de cancelamento. Você pode consultar a data de término do acesso Pro na sua conta.',
+    button: 'Ver assinatura', note: '',
+  },
+  'device.disconnected': {
+    subject: 'Um dispositivo foi desconectado', title: 'Sessão encerrada',
+    preview: 'Um dispositivo saiu da sua conta do Streamer Space.',
+    message: 'Você desconectou um dispositivo do Streamer Space Desktop. Para usá-lo novamente, entre com sua conta.',
+    button: 'Conferir dispositivos', note: '',
+  },
+  'devices.disconnected': {
+    subject: 'Seus dispositivos foram desconectados', title: 'Sessões encerradas',
+    preview: 'Todas as sessões do Streamer Space Desktop foram encerradas.',
+    message: 'Você desconectou todos os dispositivos do Streamer Space Desktop. Para voltar a usar o aplicativo, entre novamente.',
+    button: 'Conferir dispositivos', note: '',
+  },
+};
+
+export function editorDocument(content: EmailContent) {
+  if ('document' in content) return content.document;
+  const design = 'design' in content ? content.design : designFromLegacy(content);
+  const { document } = buildEmailDocument(design, '', '#acao', {});
+  if (document.root.type === 'EmailLayout') {
+    const preheader = document.root.data.childrenIds?.shift();
+    if (preheader) delete document[preheader];
+  }
+  return document;
+}
+
 export function readEmailContent(data: FormData, kind: EmailKind): EmailContent {
-  const values = fieldNames.map(name => {
+  function readField(name: Field) {
     const raw = data.get(name);
     const value = typeof raw === 'string' ? raw.trim() : '';
     if (value.length > emailFields[name].limit || (!value && name !== 'note') ||
         (name === 'subject' && /[\r\n]/.test(value))) throw Error('Conteúdo inválido');
-    return [name, value];
-  });
-  const content = Object.fromEntries(values) as EmailContent;
+    return value;
+  }
+  const design = data.get('design');
+  let content: EmailContent;
+  const rawDocument = data.get('document');
+  if (typeof rawDocument === 'string') {
+    const document = parseWaypoint(rawDocument);
+    for (const block of Object.values(document)) {
+      if (block.type === 'Html' && block.data.props?.contents) {
+        block.data.props.contents = sanitizeHtml(block.data.props.contents, {
+          allowedTags: [...sanitizeHtml.defaults.allowedTags, 'img'],
+          allowedSchemes: ['https', 'mailto'],
+          allowProtocolRelative: false,
+        });
+      }
+    }
+    content = { subject: readField('subject'), preview: readField('preview'), document };
+  } else if (design === null) {
+    content = Object.fromEntries(fieldNames.map(name => [name, readField(name)])) as LegacyEmailContent;
+  } else {
+    if (typeof design !== 'string' || design.length > 160_000) throw Error('Layout inválido');
+    content = {
+      subject: readField('subject'),
+      preview: readField('preview'),
+      design: emailDesignSchema.parse(JSON.parse(design)),
+    };
+  }
+  const preset = data.get('event');
+  if (typeof preset === 'string' && Object.hasOwn(emailEvents, preset) && emailEvents[preset as EmailEvent].kind === kind) {
+    content.preset = preset as EmailEvent;
+  }
   const path = data.get('campaignPath');
   if (kind === 'marketing' && typeof path === 'string' && path.trim()) {
     content.campaignPath = campaignDestination(path).href.slice(siteOrigin.length);
@@ -65,6 +150,14 @@ export function campaignDestination(path = '/planos/comparar/') {
 }
 
 export function renderEmail(content: EmailContent, url: string, options: { agencyEmail?: string; unsubscribe?: string } = {}) {
+  if ('document' in content) {
+    const html = waypointHtml(content.document, content.preview, url, options);
+    const text = convert(html, { wordwrap: false, selectors: [{ selector: 'div[style*="display:none"]', format: 'skip' }] });
+    return { subject: content.subject, html, text };
+  }
+  if ('design' in content) {
+    return { subject: content.subject, ...renderEmailDesign(content.design, content.preview, url, options) };
+  }
   const { subject, preview, title, message, button, note } = content;
   const agencyNote = 'O convite expira em 48 horas e só pode ser usado uma vez.';
   return {

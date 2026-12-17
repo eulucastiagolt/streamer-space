@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro';
+import { formSessionError } from '../../../lib/form-response';
 import { currentWebAccount, sameWebOrigin } from '../../../lib/streamer-web-login';
 import { billing, sellingPro } from '../../../lib/billing';
 import { checkoutEmailEnabled, recordCheckoutLead } from '../../../lib/checkout-email';
@@ -20,6 +21,8 @@ export const POST: APIRoute = async context => {
   const back = '/conta/faturamento/';
   try {
     const account = await currentWebAccount(session);
+    const authError = formSessionError(request, account);
+    if (authError) return authError;
     if (!account) return json ? fail(401, 'authentication_required') : redirect(back, 303);
     const { url: location, id } = await billing(url, import.meta.env.DEV, account.id).checkoutDetails(plan);
     if (checkoutEmailEnabled() && data?.get('recovery') === 'yes' && account.emailVerified && account.email && id) {
