@@ -26,4 +26,4 @@ A rolagem responde diretamente à roda do mouse, e a barra continua arrastável.
 - **Configurações e janelas.** As configurações ganharam busca, e o aplicativo passou a perguntar qual janela deve ficar no controle quando você abre uma segunda. No Linux e no Windows, as janelas integradas passaram a usar Electrobun.
 - **Atualizações e suporte.** Consulte a versão instalada e as atualizações disponíveis em **Configurações**. Você também pode revisar o log antes de anexá-lo ao feedback pelo site ou desativar o envio automático de diagnósticos.
 
-Consulte os pacotes disponíveis na [página de download](../../download/) e selecione **Pré-release (beta)** para ver a versão oferecida nesse canal.
+A [página de download](../../download/) oferece a versão estável atual do Streamer Space.

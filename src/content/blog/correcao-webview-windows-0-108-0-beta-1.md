@@ -14,7 +14,7 @@ O pacote do Windows passou a incluir corretamente os recursos do Chromium usados
 
 ## Como conferir no Windows
 
-1. Atualize para a **0.108.0-beta.1** pelo canal **Pré-release (beta)**.
+1. Na época, a correção foi publicada na **0.108.0-beta.1**. Hoje, baixe a [versão estável](../../download/) pelo site.
 2. Abra o **Editor** de um overlay e depois clique em **Preview** para conferir se as duas janelas carregam.
 3. Copie o link do mesmo overlay e confirme se ele abre em uma **Fonte de navegador** no OBS Studio.
 

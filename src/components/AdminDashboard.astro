@@ -120,6 +120,10 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
         {(coupon || section==='convites') && <>{coupon && !benefits.length ? <a href={adminPath('beneficios')}>Cadastre um benefício para começar →</a> : !coupon && !partners.length && !registered?.length ? <p role="status">Nenhum destinatário disponível.</p> :
         <form method="post" action={endpoint} data-session-form>
           <input type="hidden" name="action" value={coupon?'coupon':'invite'}/>
+          {!coupon && <p class="invite-notice" id="invite-recipient-help">
+            <Icon name="help" size={17} />
+            <span><strong>Regras de resgate:</strong> convites para contas só podem ser usados pela pessoa escolhida. Convites para parceiros respeitam o limite de vagas.</span>
+          </p>}
           {coupon ? <label>Benefício<select required name="benefit"><option value="">Selecione o benefício</option>{benefits.map(b=><option value={b.id}>{b.name} · Pro {terms.get(b.days)}</option>)}</select></label>
             : <label>Destinatário<select name="recipient" required aria-describedby="invite-recipient-help">
               <option value="">Selecione o destinatário</option>
@@ -129,7 +133,7 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
               {!!partners.length && <optgroup label="Parceiros">
                 {partners.map(p=><option value={'partner:'+p.id} selected={p.id===invitePartner}>{p.name}</option>)}
               </optgroup>}
-            </select><small id="invite-recipient-help">Para uma conta, só a pessoa escolhida pode resgatar. Para um parceiro, vale o limite de vagas.</small></label>}
+            </select></label>}
           {coupon && <label>Código<input name="code" required pattern="[a-zA-Z0-9\-]{6,40}" placeholder="SS-AGENCIA" title="6 a 40 letras, números ou hífens"/></label>}
           {coupon && <label>Limite de resgates<input type="number" name="uses" required min="1" max="10000" value="1"/></label>}
           {!coupon && <label>Duração do Pro<select name="days" required><option value="">Selecione a duração</option>{Array.from(terms,([n,label])=><option value={n}>{label}</option>)}</select></label>}
@@ -428,6 +432,11 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
 <style>
   .editor form { grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr)); gap:1rem; }
   .editor button { border:0; align-self:end; }
+  .invite-notice { grid-column:1 / -1; display:flex; align-items:flex-start; gap:.65rem; margin:0;
+    padding:.65rem .8rem; border:1px solid var(--line); border-radius:9px;
+    background:color-mix(in srgb,var(--accent) 6%,var(--surface)); color:var(--muted); font-size:.875rem; line-height:1.5; }
+  .invite-notice strong { color:var(--text); }
+  .invite-notice svg { flex:none; margin-top:.15rem; color:var(--accent); }
 
   footer { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:1rem; }
   #Resumo { display:grid; align-items:start; gap:16px; grid-template-columns:repeat(2,minmax(0,1fr)); }
