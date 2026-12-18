@@ -103,7 +103,7 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
           <fieldset class="feedback-bug-details" id="feedback-feature-publication" hidden disabled>
             <legend>Publicação opcional</legend>
             <label><input type="checkbox" name="publication" value="yes" /> Publicar a descrição no quadro público do Feedbackland</label>
-            <p class="feedback-help">Remova dados pessoais antes de optar pela publicação. Para pedir a retirada de uma publicação, use o canal de privacidade.</p>
+            <p class="feedback-help">O texto da ideia pode ficar público. As capturas e os GIFs enviados pelo aplicativo ficam no canal privado da equipe no Discord. Remova dados pessoais antes de enviar. Para pedir a retirada de uma publicação, use o canal de privacidade.</p>
           </fieldset>
         </section>
 
@@ -123,6 +123,7 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
         <p id="feedback-private-receipt" hidden>
           <span></span> <a class="feedback-privacy-link" href={home + 'privacidade/solicitacoes/'}>Acompanhar solicitação</a>
         </p>
+        <div hidden id="idea-link"><a class="text-button" target="_blank" rel="noopener noreferrer">Consultar ideia</a></div>
         <button class="primary-button" type="button" id="feedback-reset">Enviar outro feedback</button>
       </section>
     </div>
@@ -131,7 +132,7 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
 
 <script>
   import { getReleaseCatalog } from '../lib/release-catalog';
-  import { feedbackBodyTooLarge, maxFeedbackBodyBytes } from '../lib/feedback';
+  import { validIdeaUrl, feedbackBodyTooLarge, maxFeedbackBodyBytes } from '../lib/feedback';
 
   const form = document.querySelector<HTMLFormElement>('#feedback-form')!;
   const panels = [...form.querySelectorAll<HTMLElement>('[data-feedback-step]')];
@@ -277,6 +278,11 @@ const steps = ['Assunto', 'Relato', 'Contexto'];
         return;
       }
 
+      const link = document.getElementById('idea-link')!;
+      const anchor = link.querySelector('a')!;
+      anchor.removeAttribute('href');
+      link.hidden = !validIdeaUrl(result.ideaUrl);
+      if (!link.hidden) anchor.href = result.ideaUrl;
       form.reset();
       form.hidden = true;
       successMessage.textContent = typeof result.message === 'string'

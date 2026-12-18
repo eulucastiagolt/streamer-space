@@ -52,6 +52,7 @@ test('feedback nativo pela rota Astro e contrato de histórico', async t => {
   process.env.DESKTOP_FEEDBACK_DISCORD_WEBHOOK = webhook;
   process.env.WEBHOOK_DISCORD = webhook;
 
+  const boardId = randomUUID();
   const originalFetch = globalThis.fetch;
   t.after(() => { globalThis.fetch = originalFetch; });
   const history = [];
@@ -69,7 +70,7 @@ test('feedback nativo pela rota Astro e contrato de histórico', async t => {
     const url = new URL(input);
     if (url.href === 'https://streamerspace.feedbackland.com/api/feedback/create') {
       posts.push(JSON.parse(init.body));
-      return posts.length <= 2 ? Response.json({ id: randomUUID() }) : new Response(null, { status: 500 });
+      return posts.length !== 3 && posts.length !== 6 ? Response.json({ id: boardId }) : new Response(null, { status: 500 });
     }
     if (url.origin === new URL(webhook).origin) {
       if (init.method === 'DELETE') {
@@ -101,19 +102,23 @@ test('feedback nativo pela rota Astro e contrato de histórico', async t => {
       voiceConsents.push(params);
       return result([], []);
     }
+    if (query.includes('UPDATE ss_desktop_feedback')) {
+      history.find(row => row.id === params[1] && row.account === params[2]).url = params[0];
+      return result([], []);
+    }
     if (query.includes('INSERT INTO ss_desktop_feedback')) {
       if (failInsert) return new Response(null, { status: 500 });
       assert.equal(params.length, 6);
       assert.equal(params[4], params[3] ? '2026-12-17' : null);
       assert.equal(params[5], String(Boolean(params[3])));
       assert.match(params[0], /^[a-f\d-]{36}$/);
-      history.unshift({ account: params[1], subject: params[2], email: params[3], status: 'Recebido', reply: null });
+      history.unshift({ id: params[0], account: params[1], subject: params[2], email: params[3], status: 'Recebido', reply: null });
       return result([], []);
     }
     if (query.includes('FROM ss_desktop_feedback')) {
       assert.match(query, /WHERE account_id=\$1 ORDER BY created_at DESC, id DESC LIMIT \$2/);
-      return result(['subject', 'status', 'reply'], history.filter(row => row.account === params[0])
-        .slice(0, Number(params[1])).map(row => [row.subject, row.status, row.reply]));
+      return result(['subject', 'status', 'reply', 'idea_url'], history.filter(row => row.account === params[0])
+        .slice(0, Number(params[1])).map(row => [row.subject, row.status, row.reply, row.url ?? null]));
     }
     assert.fail('Consulta inesperada');
   };
@@ -266,6 +271,30 @@ test('feedback nativo pela rota Astro e contrato de histórico', async t => {
   await call(502, { data: base, authorization: ownerToken });
   assert.equal(deleted.at(-1), String(deliveries.length));
   assert.equal(history.length, 2);
+
+  failInsert = false;
+  const expected = { ok: true, published: true, ideaUrl: 'https://streamerspace.feedbackland.com/' + boardId };
+  const marked = { ...idea, ideaMedia: 'public', screenshots: [image.toString('base64')] };
+  await call(400, { data: { ...marked, screenshots: ['bad'] } });
+  await call(400, { data: { ...marked, ideaMedia: 'yes' } });
+  assert.deepEqual(await call(201, { data: marked, authorization: ownerToken }), expected);
+  assert.deepEqual(posts[3], posts[1]);
+  assert.deepEqual(deliveries.at(-1).files.map(file => file.bytes), [image]);
+  assert.equal((await call(200, { method: 'GET', authorization: ownerToken })).reports[0].ideaUrl, expected.ideaUrl);
+  assert.deepEqual((await call(200, { method: 'GET', authorization: otherToken })).reports, []);
+  const animated = multipart('idea', 'animation', animation, [image]);
+  animated.set('ideaMedia', 'public');
+  assert.deepEqual(await call(201, { form: animated }), expected);
+  assert.deepEqual(posts[4], { orgId: posts[1].orgId, description: base.message });
+  assert.deepEqual(deliveries.at(-1).files.map(file => file.bytes), [image, animation]);
+  assert.deepEqual(await call(201, { data: marked }), { ok: true, published: false });
+  assert.deepEqual(deliveries.at(-1).files.map(file => file.bytes), [image]);
+
+  const web = await route(new Request(new URL('/api/feedback', endpoint), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ category: 'feature', publication: 'yes', message: idea.message }),
+  }), { ip: '192.0.2.2' });
+  assert.equal((await web.json()).ideaUrl, expected.ideaUrl);
 
   for (const [path, data] of [
     ['/api/feedback', { category: 'bug', message: 'Regressão do formulário web' }],

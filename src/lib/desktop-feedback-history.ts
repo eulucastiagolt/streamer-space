@@ -1,3 +1,4 @@
+import { validIdeaUrl } from './feedback';
 import { deviceDb } from './device-sessions';
 
 export async function saveDesktopFeedback(id: string, account: string | undefined, subject: string,
@@ -15,10 +16,14 @@ export async function saveDesktopFeedback(id: string, account: string | undefine
   else await queries[0];
 }
 
+export async function saveIdeaUrl(id: string, account: string, url: string) {
+  await deviceDb()`UPDATE ss_desktop_feedback SET idea_url=${url} WHERE id=${id} AND account_id=${account}`;
+}
+
 export async function desktopFeedbackHistory(account: string, limit: number) {
-  const reports = await deviceDb()`SELECT subject, status, reply FROM ss_desktop_feedback
+  const reports = await deviceDb()`SELECT subject, status, reply, idea_url FROM ss_desktop_feedback
     WHERE account_id=${account} ORDER BY created_at DESC, id DESC LIMIT ${limit}`;
-  return reports.map(({ subject, status, reply }) => ({
-    subject, status, ...(reply === null ? {} : { reply }),
+  return reports.map(({ subject, status, reply, idea_url }) => ({
+    subject, status, ...(validIdeaUrl(idea_url) ? { ideaUrl: idea_url } : {}), ...(reply === null ? {} : { reply }),
   }));
 }

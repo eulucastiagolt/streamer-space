@@ -5,7 +5,7 @@ import { agencyDb } from './agencies';
 import { desktopIdentity } from './desktop-jwt';
 import { desktopOrigin, siteOrigin } from './desktop-origin';
 import { deviceAttemptAllowed } from './device-sessions';
-import { desktopFeedbackHistory, saveDesktopFeedback } from './desktop-feedback-history';
+import { desktopFeedbackHistory, saveDesktopFeedback, saveIdeaUrl } from './desktop-feedback-history';
 import { discordWebhook, publishFeatureRequest, sendDiscordFeedback } from './feedback-delivery';
 import { feedbackMedia, mediaType } from './desktop-feedback-media';
 import { redactReportText } from './report-redaction';
@@ -21,6 +21,7 @@ const privacyNoticeVersion = '2026-12-17';
 const labels = { bug: 'Erro', idea: 'Ideia', question: 'Dúvida' };
 const headers = { 'Cache-Control': 'private, no-store' };
 const schema = z.object({
+  ideaMedia: z.literal('public').optional(),
   category: z.enum(['bug', 'idea', 'question']),
   subject: z.string().refine(text => text.length <= 120).transform(text => text.trim()).default(''),
   message: z.string().refine(text => text.length <= 600 && Boolean(text.trim())).transform(text => text.trim()),
@@ -94,7 +95,7 @@ async function decodeRequest(request: Request, multipart: boolean, signal: Abort
   }
   const form = await new Response(body, { headers: { 'Content-Type': contentType } }).formData();
   const values = Object.create(null) as Record<string, unknown>;
-  for (const name of ['category', 'subject', 'message', 'email', 'emailConsent', 'voiceConsent', 'privacyNoticeVersion', 'area', 'element',
+  for (const name of ['category', 'ideaMedia', 'subject', 'message', 'email', 'emailConsent', 'voiceConsent', 'privacyNoticeVersion', 'area', 'element',
     'system', 'version', 'video', 'animation']) {
     const entries = form.getAll(name);
     if (entries.length > 1) return failure(400, 'O envio contém campos repetidos.');
@@ -276,9 +277,12 @@ export async function desktopFeedbackPost(context: APIContext) {
     });
     if (!delivered) return failure(502, 'Não foi possível entregar o feedback. Tente novamente.');
     if (category === 'idea') {
-      const published = !import.meta.env.DEV && url.origin === siteOrigin &&
+      const ideaUrl = !import.meta.env.DEV && url.origin === siteOrigin &&
         redactReportText(message) === message && await publishFeatureRequest(message);
-      return Response.json({ ok: true, published }, { status: 201, headers });
+      if (ideaUrl && account) {
+        await saveIdeaUrl(id, account.id, ideaUrl).catch(() => console.error('Falha ao registrar link da ideia.'));
+      }
+      return Response.json({ ok: true, published: Boolean(ideaUrl), ...(ideaUrl ? { ideaUrl } : {}) }, { status: 201, headers });
     }
     return Response.json({ ok: true }, { status: 201, headers });
   } catch {

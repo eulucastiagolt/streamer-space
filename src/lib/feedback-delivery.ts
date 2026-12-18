@@ -6,7 +6,7 @@ import type { APIContext } from 'astro';
 import { WEBHOOK_DISCORD } from 'astro:env/server';
 import { desktopOrigin, siteOrigin } from './desktop-origin';
 import { z } from 'astro/zod';
-import { feedbackBodyTooLarge, feedbackCategories, feedbackCategoryIds, feedbacklandBoardUrl, feedbacklandOrgId, maxFeedbackBodyBytes } from './feedback';
+import { validIdeaUrl, feedbackBodyTooLarge, feedbackCategories, feedbackCategoryIds, feedbacklandBoardUrl, feedbacklandOrgId, maxFeedbackBodyBytes } from './feedback';
 
 const maxScreenshotBytes = 2 * 1024 * 1024;
 const maxScreenshots = 4;
@@ -84,7 +84,8 @@ export async function publishFeatureRequest(message: string) {
   }).catch(() => undefined);
   if (!response?.ok) return false;
   const post = await response.json().catch(() => null);
-  return typeof post?.id === 'string' && post.id.length > 0;
+  const url = feedbacklandBoardUrl + '/' + post?.id;
+  return typeof post?.id === 'string' && validIdeaUrl(url) ? url : false;
 }
 
 function screenshotFile(encoded: string, index: number) {
@@ -238,7 +239,7 @@ export async function deliverFeedback({ request, clientAddress }: APIContext, di
       : discordDelivered
         ? 'A equipe recebeu seu pedido. A publicação no Feedbackland não foi confirmada.'
         : 'Seu pedido foi publicado no Feedbackland. O envio à equipe ainda não foi confirmado.';
-    return Response.json({ ok: true, message });
+    return Response.json({ ok: true, message, ...(published ? { ideaUrl: published } : {}) });
   }
 
   return Response.json({ ok: true });
