@@ -1,3 +1,4 @@
+import { googlePhoto } from './google-photo.ts';
 import './local-env';
 import { captureReferral, referralCookie } from './referrals.ts';
 import { desktopUserCode } from './device-user-code';
@@ -181,13 +182,6 @@ export const callback: APIRoute = async ({ session, url, cookies }) => {
     return loginFailure(destination, 'indisponivel');
   }
 };
-
-function googlePhoto(value: unknown) {
-  if (typeof value !== 'string' || !URL.canParse(value)) return;
-  const url = new URL(value);
-  if (url.protocol === 'https:' && /^lh[0-9]+\.googleusercontent\.com$/.test(url.hostname) &&
-      !url.port && !url.username && !url.password) return url.href;
-}
 
 export async function currentWebAccount(session: APIContext['session']) {
   const login = await session?.get(key) as WebLogin | undefined;

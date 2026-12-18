@@ -21,6 +21,7 @@ export const GET: APIRoute = async ({ request, url }) => {
     ]);
     const plan = await accountPlan(account.id, grant, url, import.meta.env.DEV);
     return Response.json({ account: { id: account.id, expiresAt: account.expiresAt,
+      photo: identity?.photo ?? null,
       email: identity?.email ?? null, createdAt: identity?.createdAt ?? null,
       name: profile?.display_name || undefined, plan: plan ?? undefined,
       planRules: plan ? planRules[plan] : undefined,
