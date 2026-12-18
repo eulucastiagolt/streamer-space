@@ -19,7 +19,7 @@ function fixture() {
   const sql = (parts, ...params) => ({ query: parts.join('?'), params });
   sql.transaction = async ([lock, statement]) => {
     assert.match(lock.query, /pg_advisory_xact_lock/);
-    writes.push(statement);
+    writes.push(statement.params[0]?.query ? statement.params[0] : statement);
     return [[], [{ target: 'saved' }]];
   };
   const benefits = (parts, ...params) => {
@@ -56,7 +56,8 @@ test('convite para conta existente não vincula parceiro e guarda o destinatári
   const result = await run({ ...invite, recipient:'account:'+account });
   assert.match(result.secret, /^[a-f0-9]{48}$/);
   assert.match(writes[0].query, /INSERT INTO ss_passes\(benefit,partner,recipient_account_id/);
-  assert.deepEqual(writes[0].params.slice(0,4), [null,null,account,'Convite']);
+  assert.equal(writes[0].params[0], account);
+  assert.match(writes[0].query, /VALUES\(null,null,\?,'Convite'/);
   for (const fields of [{}, {recipient:'account:'+'d'.repeat(64)}, {recipient:'partner:invalid'},
     {recipient:'account:'+account,partner}]) {
     await assert.rejects(run({ ...invite,...fields }), /Dados inválidos/);
@@ -69,16 +70,17 @@ test('convites de parceiro mantêm o vínculo e o filtro de e-mail', async () =>
   const { writes, run } = fixture();
   await run({ ...invite, recipient:'partner:'+partner, email:' PESSOA@example.org ' });
   await run({ ...invite, partner });
-  assert.deepEqual(writes[0].params.slice(0,4), [null,partner,null,'Convite']);
-  assert.equal(writes[0].params[6], 'pessoa@example.org');
-  assert.deepEqual(writes[1].params.slice(0,4), [null,partner,null,'Convite']);
+  assert.doesNotMatch(writes[0].query,/recipient_account_id/);
+  assert.deepEqual(writes[0].params.slice(0,3), [null,partner,'Convite']);
+  assert.equal(writes[0].params[5], 'pessoa@example.org');
+  assert.deepEqual(writes[1].params.slice(0,3), [null,partner,'Convite']);
 });
 
 test('resgate usa a conta autenticada e preserva limites e revogação', async () => {
   const { writes, run } = fixture();
   await run({action:'redeem',code:'ABCDEF'}, {id:account,emailVerified:true,email:'pessoa@example.org'});
   const { query,params } = writes[0];
-  assert.match(query,/recipient_account_id IS NULL OR c\.recipient_account_id=\?/);
+  assert.match(query,/to_jsonb\(c\)->>'recipient_account_id'\) IS NULL OR \(to_jsonb\(c\)->>'recipient_account_id'\)=\?/);
   assert.match(query,/c\.disabled_at IS NULL AND c\.expires_at>now\(\)/);
   assert.match(query,/c\.email IS NULL OR c\.email=\?/);
   assert.match(query,/count\(\*\) FROM ss_grants WHERE pass=c\.id\)<c\.max_uses/);

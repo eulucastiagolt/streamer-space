@@ -27,7 +27,7 @@ export async function benefit(id: string) {
     if (bonus) return { name: 'Indicações', until: bonus.pro_until as string };
   }
   if (!process.env.STREAMER_BENEFITS_DATABASE_URL) return null;
-  const [row] = await db()`SELECT coalesce(b.name,p.name,CASE WHEN c.recipient_account_id IS NOT NULL THEN 'Convite' END) name, g.ends_at FROM ss_grants g JOIN ss_passes c ON c.id=g.pass
+  const [row] = await db()`SELECT coalesce(b.name,p.name,CASE WHEN to_jsonb(c)->>'recipient_account_id' IS NOT NULL THEN 'Convite' END) name, g.ends_at FROM ss_grants g JOIN ss_passes c ON c.id=g.pass
     LEFT JOIN ss_benefits b ON b.id=c.benefit LEFT JOIN ss_partners p ON p.id=c.partner WHERE g.account_id=${id} AND g.revoked_at IS NULL
     AND (g.ends_at IS NULL OR g.ends_at>now()) LIMIT 1`;
   return row ? { name: String(row.name), until: row.ends_at as string | null } : agencyBenefit(id);
@@ -40,15 +40,15 @@ export async function overview(user: User) {
     sql`SELECT p.*, count(g.id)::int used FROM ss_partners p LEFT JOIN ss_passes c ON c.partner=p.id
         LEFT JOIN ss_grants g ON g.pass=c.id AND g.revoked_at IS NULL AND (g.ends_at IS NULL OR g.ends_at>now())
         GROUP BY p.id ORDER BY p.created_at DESC`,
-    sql`SELECT c.id,c.kind,c.label,c.email,c.notes,c.days,c.max_uses,c.expires_at,c.recipient_account_id,a.display_name recipient_name,
-        coalesce(b.name,p.name,CASE WHEN c.recipient_account_id IS NOT NULL THEN 'Convite' END) name,count(g.id)::int uses,
+    sql`SELECT c.id,c.kind,c.label,c.email,c.notes,c.days,c.max_uses,c.expires_at,to_jsonb(c)->>'recipient_account_id' recipient_account_id,a.display_name recipient_name,
+        coalesce(b.name,p.name,CASE WHEN to_jsonb(c)->>'recipient_account_id' IS NOT NULL THEN 'Convite' END) name,count(g.id)::int uses,
         CASE WHEN c.disabled_at IS NOT NULL THEN 'Desativado' WHEN count(g.id)>=c.max_uses THEN 'Esgotado'
         WHEN c.expires_at<=now() THEN 'Expirado' ELSE 'Ativo' END status
         FROM ss_passes c LEFT JOIN ss_benefits b ON b.id=c.benefit LEFT JOIN ss_partners p ON p.id=c.partner LEFT JOIN ss_grants g ON g.pass=c.id
-        LEFT JOIN streamer_accounts a ON a.id=c.recipient_account_id
+        LEFT JOIN streamer_accounts a ON a.id=(to_jsonb(c)->>'recipient_account_id')
         WHERE c.label <> 'Concessão direta'
         GROUP BY c.id,p.name,b.name,a.display_name ORDER BY c.created_at DESC`,
-    sql`SELECT g.*,coalesce(p.name,b.name,CASE WHEN c.recipient_account_id IS NOT NULL THEN 'Convite' END) name,c.label,a.display_name,CASE WHEN g.revoked_at IS NOT NULL THEN 'Revogado'
+    sql`SELECT g.*,coalesce(p.name,b.name,CASE WHEN to_jsonb(c)->>'recipient_account_id' IS NOT NULL THEN 'Convite' END) name,c.label,a.display_name,CASE WHEN g.revoked_at IS NOT NULL THEN 'Revogado'
         WHEN g.ends_at<=now() THEN 'Expirado' ELSE 'Ativo' END status
         FROM ss_grants g JOIN ss_passes c ON c.id=g.pass LEFT JOIN ss_benefits b ON b.id=c.benefit LEFT JOIN ss_partners p ON p.id=c.partner
         LEFT JOIN streamer_accounts a ON a.id=g.account_id ORDER BY g.issued_at DESC`,
@@ -130,9 +130,15 @@ export async function change(user: User, data: FormData) {
       if (!users.some(u => accountId(issuer,u.id) === recipient)) invalid();
     }
     if (invite) secret = code;
-    statement = sql`WITH added AS (INSERT INTO ss_passes(benefit,partner,recipient_account_id,kind,digest,label,email,notes,days,max_uses,expires_at)
-      VALUES(${invite?null:benefit},${partner||null},${recipient||null},${invite?'Convite':'Cupom'},${hash(code)},${invite?'Convite '+code.slice(-6):code},
-        ${email||null},${notes},${invite?days:sql`(SELECT days FROM ss_benefits WHERE id=${benefit})`},${uses},now()+${validity}::int*interval '1 day') RETURNING id)
+    // Use the explicit column for account invitations so writes fail closed before migration.
+    const added = recipient
+      ? sql`INSERT INTO ss_passes(benefit,partner,recipient_account_id,kind,digest,label,email,notes,days,max_uses,expires_at)
+          VALUES(null,null,${recipient},'Convite',${hash(code)},${'Convite '+code.slice(-6)},
+            ${email||null},${notes},${days},${uses},now()+${validity}::int*interval '1 day') RETURNING id`
+      : sql`INSERT INTO ss_passes(benefit,partner,kind,digest,label,email,notes,days,max_uses,expires_at)
+          VALUES(${invite?null:benefit},${partner||null},${invite?'Convite':'Cupom'},${hash(code)},${invite?'Convite '+code.slice(-6):code},
+            ${email||null},${notes},${invite?days:sql`(SELECT days FROM ss_benefits WHERE id=${benefit})`},${uses},now()+${validity}::int*interval '1 day') RETURNING id`;
+    statement = sql`WITH added AS (${added})
       INSERT INTO ss_audit(actor,action,target) SELECT ${actor},${invite?'Convite criado':'Cupom criado'},id FROM added RETURNING target`;
   } else if (action === 'redeem') {
     if (!/^[a-z0-9-]{6,48}$/i.test(get('code'))) invalid();
@@ -142,7 +148,7 @@ export async function change(user: User, data: FormData) {
       SELECT c.id,${actor},CASE WHEN c.days>0 THEN now()+c.days*interval '1 day' END
       FROM ss_passes c LEFT JOIN ss_benefits b ON b.id=c.benefit LEFT JOIN ss_partners p ON p.id=c.partner
       WHERE c.digest=${hash(get('code'))} AND c.disabled_at IS NULL AND c.expires_at>now()
-      AND (c.recipient_account_id IS NULL OR c.recipient_account_id=${actor})
+      AND ((to_jsonb(c)->>'recipient_account_id') IS NULL OR (to_jsonb(c)->>'recipient_account_id')=${actor})
       AND (c.email IS NULL OR c.email=${email||null})
       AND (SELECT count(*) FROM ss_grants WHERE pass=c.id)<c.max_uses
       AND NOT EXISTS (SELECT 1 FROM ss_grants WHERE account_id=${actor}
