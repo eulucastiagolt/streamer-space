@@ -54,11 +54,11 @@ test('perfil no build Netlify com dois usuários do Neon dev e sessões simulada
     assert.equal(account.id,id);
     assert.equal(account.plan,'free');
     if(user && !fail) {
-      assert.ok(account.photo === (googlePhoto(user.image) ?? null));
+      assert.ok(account.photo === (user.image === null ? null : googlePhoto(user.image)));
       assert.ok(account.email && account.email===user.email);
       assert.ok(account.createdAt===new Date(user.createdAt).toISOString());
     } else {
-      assert.equal(account.photo,null);
+      assert.equal(Object.hasOwn(account,'photo'),false);
       assert.equal(account.email,null);
       assert.equal(account.createdAt,null);
     }

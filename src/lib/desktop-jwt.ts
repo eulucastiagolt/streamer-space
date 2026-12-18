@@ -28,7 +28,7 @@ export async function desktopIdentity(token: string, env = process.env) {
     if (typeof payload.sid !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(payload.sid) ||
         !await activeDeviceSession(payload.sub, payload.sid, env)) return null;
     // The authenticated web session already applied STREAMER_ACCOUNT_ALIASES.
-    return { id: payload.sub, expiresAt: payload.exp! * 1000 };
+    return { id: payload.sub, sessionId: payload.sid, expiresAt: payload.exp! * 1000 };
   } catch (error) {
     if (error instanceof errors.JOSEError) return null;
     throw error;

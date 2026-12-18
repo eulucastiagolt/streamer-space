@@ -15,7 +15,7 @@ export async function desktopProfile(id: string) {
   if (!row || accountId(issuer, row.subject) !== id) return null;
   const created = row.created_at ? new Date(row.created_at) : null;
   return {
-    photo: googlePhoto(row.photo) ?? null,
+    photo: row.photo === null ? null : googlePhoto(row.photo),
     email: row.email?.trim() || null,
     createdAt: created && Number.isFinite(created.getTime()) ? created.toISOString() : null,
   };

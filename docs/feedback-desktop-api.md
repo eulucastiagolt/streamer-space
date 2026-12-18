@@ -16,4 +16,4 @@ Para acompanhar o relato no histórico, envie `Authorization: Bearer <access_tok
 
 ## Publicação e homologação
 
-Aplique `db/migrations/022-desktop-feedback.sql` e `db/migrations/023-desktop-feedback-consents.sql` no banco de contas. Para homologação local, faça o build com `NETLIFY=true npm run build` e rode `node --test tests/desktop-feedback.test.mjs tests/diagnostics-v3.test.mjs` com FFmpeg e Python 3 para os anexos sintéticos. Depois, valide a URL pública com um multipart de 4 MiB de anexos e um JSON com 3 MiB de capturas antes da codificação. Confira a entrega no Discord e a rejeição de envios acima do limite.
+Aplique `db/migrations/022-desktop-feedback.sql` e `db/migrations/023-desktop-feedback-consents.sql` no banco de contas. Para homologação local, faça o build com `NETLIFY=true npm run build` e rode `node --test tests/desktop-feedback.test.mjs tests/diagnostics-v3.test.mjs` com FFmpeg para os anexos sintéticos. Depois, valide a URL pública com um multipart de 4 MiB de anexos e um JSON com 3 MiB de capturas antes da codificação. Confira a entrega no Discord e a rejeição de envios acima do limite.

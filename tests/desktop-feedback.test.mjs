@@ -28,14 +28,11 @@ function gif(size = '64x64', duration = 1) {
   ], options);
 }
 function mp4(extra = [], duration = 1) {
-  return execFileSync('python3', ['-I', '-c', `import os, subprocess, sys
-fd = os.memfd_create("feedback-test")
-subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=10",
-  *sys.argv[2:], "-t", sys.argv[1], "-c:v", "libx264", "-threads", "1", "-f", "mp4", "/proc/self/fd/" + str(fd)],
-  pass_fds=(fd,), check=True)
-os.lseek(fd, 0, os.SEEK_SET)
-while block := os.read(fd, 65536):
-    sys.stdout.buffer.write(block)`, String(duration), ...extra], options);
+  return execFileSync('ffmpeg', [
+    '-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=10', ...extra,
+    '-t', String(duration), '-c:v', 'libx264', '-threads', '1',
+    '-movflags', 'frag_keyframe+empty_moov', '-f', 'mp4', 'pipe:1',
+  ], options);
 }
 
 test('feedback nativo pela rota Astro e contrato de histórico', async t => {
@@ -62,7 +59,7 @@ test('feedback nativo pela rota Astro e contrato de histórico', async t => {
   const deleted = [];
   const voiceConsents = [];
   let failAt = -1;
-  let failInsert = false;
+  let failInsert = false, offline = false;
   const result = (columns, rows) => Response.json({
     fields: columns.map(name => ({ name, dataTypeID: 25 })), rows,
   });
@@ -83,6 +80,7 @@ test('feedback nativo pela rota Astro e contrato de histórico', async t => {
       }))) });
       return Response.json({ id: String(deliveries.length) });
     }
+    if (offline) throw Error('offline');
     assert.equal(url.hostname, 'api.example.test');
     const { query, params } = JSON.parse(init.body);
     if (query.includes('ss_device_limits')) return result(['attempts'], [['1']]);
@@ -147,6 +145,11 @@ test('feedback nativo pela rota Astro e contrato de histórico', async t => {
     return form;
   };
 
+  offline = true;
+  await call(503, { method: 'GET', authorization: ownerToken });
+  await call(503, { data: base });
+  offline = false;
+  assert.equal(deliveries.length, 0);
   await call(401, { method: 'GET' });
   await call(401, { data: base, authorization: 'invalid' });
   await call(401, { method: 'GET', authorization: 'invalid' });

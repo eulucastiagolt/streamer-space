@@ -7,7 +7,7 @@ if (!connection || new URL(connection).hostname.includes('-pooler')) {
 }
 
 const client = new Client({ connectionString: connection });
-const migrations = ['001-streamer-accounts.sql', '002-youtube-requests.sql', '003-partnerships.sql', '004-partner-edit.sql', '005-agencies.sql', '006-benefits.sql', '007-agency-google.sql', '008-agency-delete.sql', '009-desktop.sql', '010-stripe-customers.sql', '011-neon-auth-account-directory.sql', '012-desktop-sessions.sql', '013-admins.sql', '014-google-tts.sql', '015-email-studio.sql', '016-youtube-usage.sql', '017-device-names.sql', '018-api-account-usage.sql', '019-privacy-requests.sql', '020-email-notifications.sql', '021-email-template-delete.sql', '022-desktop-feedback.sql', '023-desktop-feedback-consents.sql', '024-referrals.sql', '025-site-seo.sql', '027-desktop-profile-photo.sql'];
+const migrations = ['001-streamer-accounts.sql', '002-youtube-requests.sql', '003-partnerships.sql', '004-partner-edit.sql', '005-agencies.sql', '006-benefits.sql', '007-agency-google.sql', '008-agency-delete.sql', '009-desktop.sql', '010-stripe-customers.sql', '011-neon-auth-account-directory.sql', '012-desktop-sessions.sql', '013-admins.sql', '014-google-tts.sql', '015-email-studio.sql', '016-youtube-usage.sql', '017-device-names.sql', '018-api-account-usage.sql', '019-privacy-requests.sql', '020-email-notifications.sql', '021-email-template-delete.sql', '022-desktop-feedback.sql', '023-desktop-feedback-consents.sql', '024-referrals.sql', '025-site-seo.sql', '027-desktop-profile-photo.sql', '028-tiktok-live.sql'];
 await client.connect();
 try {
   for (const filename of migrations) {

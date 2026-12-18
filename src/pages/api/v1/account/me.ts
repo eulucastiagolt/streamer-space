@@ -1,3 +1,4 @@
+import { readLive } from '../../../../lib/tiktok-live';
 import { planRules } from '../../../../lib/plan-rules';
 import type { APIRoute } from 'astro';
 import { streamerIdentity } from '../../../../lib/streamer-account';
@@ -14,14 +15,15 @@ export const GET: APIRoute = async ({ request, url }) => {
   try {
     const account = await streamerIdentity(request);
     if (!account) return Response.json({ error: { code: 'authentication_required' } }, { status: 401, headers });
-    const [profile, grant, identity] = await Promise.all([
+    const [profile, grant, tiktokLive, identity] = await Promise.all([
       readProfile(account.id).catch(() => undefined),
       benefit(account.id).catch(() => undefined),
+      readLive(account.id).catch(() => undefined),
       desktopProfile(account.id).catch(() => null),
     ]);
     const plan = await accountPlan(account.id, grant, url, import.meta.env.DEV);
     return Response.json({ account: { id: account.id, expiresAt: account.expiresAt,
-      photo: identity?.photo ?? null,
+      tiktokLive, photo: identity?.photo,
       email: identity?.email ?? null, createdAt: identity?.createdAt ?? null,
       name: profile?.display_name || undefined, plan: plan ?? undefined,
       planRules: plan ? planRules[plan] : undefined,

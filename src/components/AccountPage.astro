@@ -1,4 +1,5 @@
 ---
+import { readLive } from '../lib/tiktok-live';
 import { planRules } from '../lib/plan-rules';
 const limits = planRules.free;
 import { checkoutEmailEnabled } from '../lib/checkout-email';
@@ -21,14 +22,19 @@ const tabs = { perfil: 'Perfil', seguranca: 'Privacidade e segurança', disposit
 type Tab = keyof typeof tabs;
 type Props = { section: Tab } & Awaited<ReturnType<typeof loadAccountPage>>;
 const { section: tab, account, profile, loginUnavailable } = Astro.props;
+const live = account && tab === 'perfil' ? await readLive(account.id).catch(() => null) : null;
 const feedback = {
+  'tiktok-salvo': 'Perfil da live atualizado.',
+  'tiktok-409': 'O perfil mudou em outro dispositivo. Confira o @ atual e tente novamente.',
+  'tiktok-429': 'Aguarde a próxima troca gratuita.',
+  'tiktok-422': 'Confira o usuário do TikTok e informe apenas o @, sem o link.',
   'perfil-salvo': 'Perfil atualizado.',
   'nome-invalido': 'Informe um nome de até 100 caracteres.',
   'indisponivel': 'Não foi possível concluir a solicitação. Tente novamente.',
 } as const;
 const result = Astro.url.searchParams.get('resultado');
 const message = result && Object.hasOwn(feedback, result) ? feedback[result as keyof typeof feedback] : null;
-const success = result === 'perfil-salvo';
+const success = result === 'perfil-salvo' || result === 'tiktok-salvo';
 const loginError = Astro.url.searchParams.get('erro') === 'login';
 const name = profile?.display_name || account?.name || 'Minha conta';
 const initials = name.trim().split(/\s+/u).slice(0, 2).map(word => Array.from(word)[0]).join('').toLocaleUpperCase('pt-BR');
@@ -110,6 +116,21 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
                   <label>E-mail de login<input type="text" value={account.email ?? 'Disponível após entrar novamente'} readonly /></label>
                   <button class="account-signup" type="submit">Salvar perfil</button>
                 </form>
+              </section>
+              <section class="account-section" aria-labelledby="live-title">
+                <h3 id="live-title">Live do TikTok</h3>
+                <p>O aplicativo acompanha as lives deste perfil. O login do TikTok continua no computador.</p>
+                {live ? (
+                  <form class="profile-fields" method="post" action={endpoint + '?acao=tiktok'} data-session-form>
+                    <input type="hidden" name="csrf" value={profileCsrf} />
+                    <input type="hidden" name="revision" value={live.revision} />
+                    <label>Usuário do TikTok<input name="username" value={live.username ? '@' + live.username : ''} placeholder="@canal" maxlength="65" autocapitalize="none" required /></label>
+                    <p>{active || grant ? 'Trocas ilimitadas no Pro.' : live.nextChangeAt ?
+                      <>Próxima troca gratuita em <time data-live-date datetime={new Date(live.nextChangeAt * 1000).toISOString()}>{new Date(live.nextChangeAt * 1000).toUTCString()}</time>.</>
+                      : 'No Grátis, a primeira troca é imediata. Depois, uma a cada 30 dias.'}</p>
+                    <button class="account-signup" type="submit">Salvar usuário do TikTok</button>
+                  </form>
+                ) : <p role="alert">Não foi possível consultar o perfil da live. Tente novamente.</p>}
               </section>
             </>
           ) : <p role="alert">Não foi possível acessar o perfil. Recarregue a página para tentar novamente.</p>)}
@@ -247,6 +268,9 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
 
 <script>
   import '../lib/subscribe-form';
+  for (const time of document.querySelectorAll<HTMLTimeElement>('time[data-live-date]')) {
+    time.textContent = new Date(time.dateTime).toLocaleString('pt-BR');
+  }
   if (new URLSearchParams(location.search).get('sessao') === 'iniciada' && sessionStorage.getItem('partnerInvite')) {
     location.replace('/convite/');
   }

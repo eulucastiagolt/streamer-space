@@ -49,7 +49,7 @@ test('build Netlify habilita o dispositivo somente no domínio oficial', {
   process.env.STREAMER_ACCOUNTS_DATABASE_URL = deviceDatabase;
   t.mock.method(globalThis,'fetch',async (_,options)=>{
     const {query} = JSON.parse(options.body);
-    if (/FROM (ss_affiliates|streamer_accounts)\b/.test(query)) return Response.json({fields:[],rows:[]});
+    if (/FROM (ss_tiktok_live|ss_affiliates|streamer_accounts)\b/.test(query)) return Response.json({fields:[],rows:[]});
     return deviceResponse(options,'c'.repeat(64),sid);
   });
   const accessToken = await issueDesktopToken('c'.repeat(64), key, sid);

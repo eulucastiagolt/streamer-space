@@ -1,3 +1,4 @@
+import { saveLive } from '../../../lib/save-live';
 import type { APIRoute } from 'astro';
 import { deviceAttemptAllowed } from '../../../lib/device-sessions';
 import { protectedForm } from '../../../lib/privacy';
@@ -22,11 +23,17 @@ export const POST: APIRoute = async context => {
     const authError = formSessionError(context.request, account);
     if (authError) return authError;
     if (!account) return new Response(null, { status: 303, headers: { ...headers, Location: '/conta/perfil/' } });
-    if (action !== 'nome') return new Response(null, { status: 400, headers });
+    if (action !== 'nome' && action !== 'tiktok') return new Response(null, { status: 400, headers });
     const form = await protectedForm(context, 'profile-edit-' + account.id);
     if (!form) return sessionForm(context.request) ? formError(419) : new Response(null, { status: 403, headers });
     if (!await deviceAttemptAllowed('profile-edit:' + account.id, 8)) {
       return new Response(null, { status: 429, headers: { ...headers, 'Retry-After': '60' } });
+    }
+    if (action === 'tiktok') {
+      const revision = form.get('revision');
+      const { status } = await saveLive(account.id, context.url, form.get('username'),
+        typeof revision === 'string' && /^\d+$/.test(revision) ? Number(revision) : null);
+      return back(status === 200 ? 'tiktok-salvo' : 'tiktok-' + status);
     }
     const value = form?.get('nome');
     const name = typeof value === 'string' ? value.trim() : '';
