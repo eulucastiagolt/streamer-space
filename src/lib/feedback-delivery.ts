@@ -80,7 +80,8 @@ export async function publishFeatureRequest(message: string) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ orgId: feedbacklandOrgId, description }),
     redirect: 'error',
-    signal: AbortSignal.timeout(8000),
+    // Feedbackland moderates and titles each idea before returning its UUID.
+    signal: AbortSignal.timeout(25_000),
   }).catch(() => undefined);
   if (!response?.ok) return false;
   const post = await response.json().catch(() => null);
