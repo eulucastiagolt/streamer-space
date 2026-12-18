@@ -47,7 +47,11 @@ test('build Netlify habilita o dispositivo somente no domínio oficial', {
   process.env.STREAMER_DEVICE_JWT_SECRET = key.toString('hex');
   const sid = crypto.randomUUID();
   process.env.STREAMER_ACCOUNTS_DATABASE_URL = deviceDatabase;
-  t.mock.method(globalThis,'fetch',async (_,options)=>deviceResponse(options,'c'.repeat(64),sid));
+  t.mock.method(globalThis,'fetch',async (_,options)=>{
+    const {query} = JSON.parse(options.body);
+    if (/FROM (ss_affiliates|streamer_accounts)\b/.test(query)) return Response.json({fields:[],rows:[]});
+    return deviceResponse(options,'c'.repeat(64),sid);
+  });
   const accessToken = await issueDesktopToken('c'.repeat(64), key, sid);
   const bearer = { headers: { Authorization: 'Bearer ' + accessToken } };
   assert.equal((await send('http://127.0.0.1', me, bearer)).status, 401);
@@ -57,4 +61,6 @@ test('build Netlify habilita o dispositivo somente no domínio oficial', {
   assert.equal(account.id, 'c'.repeat(64));
   assert.ok(Math.abs(account.expiresAt - Date.now() - 900_000) < 3_000);
   assert.equal(account.plan, 'free');
+  assert.equal(account.email, null);
+  assert.equal(account.createdAt, null);
 });
