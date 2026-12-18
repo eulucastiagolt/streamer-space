@@ -1,4 +1,5 @@
 import './local-env';
+import { captureReferral, referralCookie } from './referrals.ts';
 import { desktopUserCode } from './device-user-code';
 import { desktopOrigin } from './desktop-origin';
 import { emailNotificationsAvailable, notifyEmailEvent } from './email-notifications';
@@ -13,7 +14,7 @@ const challengeLifetimeSeconds = 600;
 const verifierName = 'neon_auth_session_verifier';
 const cookieName = '__Secure-neon-auth.session_token';
 type WebLogin = { cookie: string; origin: string; base: string; issuer: string; authenticatedAt?: number; expiresAt?: number };
-type LoginChallenge = WebLogin & { returnTo?: string; returnToTab?: boolean; admin?: boolean; privacyStaff?: boolean; section?: 'perfil' | 'seguranca' | 'dispositivos' | 'faturamento'; desktop?: boolean; userCode?: string; agency?: boolean; invite?: string; until: number };
+type LoginChallenge = WebLogin & { returnTo?: string; returnToTab?: boolean; admin?: boolean; privacyStaff?: boolean; section?: 'perfil' | 'seguranca' | 'dispositivos' | 'afiliados' | 'faturamento'; desktop?: boolean; userCode?: string; agency?: boolean; invite?: string; until: number };
 
 function originOf({ site, url }: APIContext) {
   return import.meta.env.DEV ? url.origin : site?.origin;
@@ -90,7 +91,7 @@ export const login: APIRoute = async context => {
     const returnTo = loginReturn(form?.get('returnTo'));
     const returnToTab = !!returnTo && form?.get('returnToTab') === 'yes';
     const requested = form?.get('section');
-    const section = requested === 'seguranca' || requested === 'dispositivos' || requested === 'faturamento' ? requested : 'perfil';
+    const section = requested === 'seguranca' || requested === 'afiliados' || requested === 'dispositivos' || requested === 'faturamento' ? requested : 'perfil';
     const agency = form?.get('agency') === 'yes';
     const desktop = desktopOrigin(context.url) && !agency && form?.get('desktop') === 'yes';
     const userCode = desktop ? desktopUserCode(form?.get('user_code')) : undefined;
@@ -130,7 +131,7 @@ export const login: APIRoute = async context => {
   }
 };
 
-export const callback: APIRoute = async ({ session, url }) => {
+export const callback: APIRoute = async ({ session, url, cookies }) => {
   if (!session) return go('?erro=login');
   const verifier = url.searchParams.get(verifierName);
   let destination = '/conta/perfil/';
@@ -151,14 +152,18 @@ export const callback: APIRoute = async ({ session, url }) => {
     const { section, desktop, agency, invite, base, issuer, origin } = transaction;
     const authenticatedAt = Date.now();
     session.set(key, { authenticatedAt, base, issuer, origin, cookie } satisfies WebLogin, { ttl: webSessionMaxAge });
-    if (emailNotificationsAvailable(url)) {
+    const welcome = emailNotificationsAvailable(url);
+    if (welcome || cookies?.has(referralCookie)) {
       const exchanged = await response.json().catch(() => null);
       const identity = exchanged?.user ? exchanged : await neon(origin, 'get-session', undefined, cookie)
         .then(result => result.ok ? result.json() : null).catch(() => null);
       const user = identity?.user;
       const createdAt = typeof user?.createdAt === 'string' ? Date.parse(user.createdAt) : NaN;
       const startedAt = transaction.until - challengeLifetimeSeconds * 1000;
-      if (typeof user?.id === 'string' && user.id && user.id === identity.session?.userId &&
+      if (cookies?.has(referralCookie) && typeof user?.id === 'string' && user.id && user.id === identity.session?.userId) {
+        await captureReferral(cookies, accountId(issuer, user.id)).catch(() => console.warn('[affiliates] Vínculo pendente'));
+      }
+      if (welcome && typeof user?.id === 'string' && user.id && user.id === identity.session?.userId &&
           typeof user.email === 'string' && user.emailVerified === true &&
           createdAt >= startedAt && createdAt <= authenticatedAt) {
         await notifyEmailEvent(url, 'account.welcome', user, accountId(issuer, user.id));

@@ -1,3 +1,4 @@
+import { linkReferral, prepareReferral, creditReferral } from './referrals.ts';
 import { createHash } from 'node:crypto';
 import { checkoutOrigin, proPlans, type ProPlan } from './pro-plans.ts';
 import { saveStripeCustomer, stripeCustomer } from './stripe-customers.ts';
@@ -71,7 +72,8 @@ export const billingReference = (account: string) =>
 
 const plans = ['monthly', 'annual'] as const;
 type Checkout = { url: string; id?: string };
-const pending = new Map<string, { plan: ProPlan; request: Promise<Checkout> }>();
+export class InvalidReferral extends Error {}
+const pending = new Map<string, { code?: string; plan: ProPlan; request: Promise<Checkout> }>();
 const date = (unix: number) => new Date(unix * 1000).toISOString();
 
 function matchesPrice(price: Price, plan: ProPlan, id: string, live: boolean) {
@@ -157,7 +159,7 @@ export function stripeBilling(url: URL, dev: boolean, env = process.env) {
     return customer.id;
   }
 
-  async function createCheckout(plan: ProPlan, reference: string, back: string, customer?: string, previous?: string, replace?: string) {
+  async function createCheckout(plan: ProPlan, reference: string, back: string, customer?: string, previous?: string, replace?: string, campaign?: string) {
     const id = prices[plan];
     const price = await request<Price>('prices/' + encodeURIComponent(id));
     if (!price.active || !matchesPrice(price, plan, id, live)) throw Error('Preço da Stripe inválido');
@@ -178,6 +180,7 @@ export function stripeBilling(url: URL, dev: boolean, env = process.env) {
       success_url: back,
       cancel_url: back,
     });
+    if (campaign) body.set('metadata[ss_campaign]', campaign);
     if (customer) body.set('customer', customer);
     const session = await request<Session>('checkout/sessions', 'POST', body, reference + '-' + (previous ?? 'first'));
     if (checkoutPlan(session) !== plan || session.client_reference_id !== reference ||
@@ -208,6 +211,13 @@ export function billing(url: URL, dev: boolean, account: string, env = process.e
   async function status() {
     const customer = stripe.live ? await stripeCustomer(account, env) : undefined;
     const checkouts = stripe.live && !customer ? [] : await stripe.sessions(reference, customer);
+    const paid = checkouts.filter(row => row.session.payment_status === 'paid' && row.session.status === 'complete');
+    const first = paid.at(-1);
+    const campaign = first?.session.metadata?.ss_campaign;
+    if (campaign && first?.subscription && ['active','canceled','past_due'].includes(first.subscription.status)
+        && env.STREAMER_ACCOUNTS_DATABASE_URL) {
+      await creditReferral(account, first.session.id, campaign, env).catch(() => console.warn('[affiliates] Crédito pendente'));
+    }
     const planStates = plans.map(plan => {
       const active = checkouts.find(row => row.plan === plan && row.session.payment_status === 'paid' &&
         row.subscription?.status === 'active' &&
@@ -220,6 +230,7 @@ export function billing(url: URL, dev: boolean, account: string, env = process.e
     const blocked = checkouts.some(({ session, subscription }) => session.status === 'complete' &&
       (!subscription || !['canceled', 'incomplete_expired'].includes(subscription.status)));
     return {
+      previouslyPaid: !!paid.length,
       active: planStates.find(item => item.active)?.plan,
       plans: planStates,
       open: open && {
@@ -238,8 +249,10 @@ export function billing(url: URL, dev: boolean, account: string, env = process.e
     };
   }
 
-  async function start(plan: ProPlan): Promise<Checkout> {
+  async function start(plan: ProPlan, code?: string): Promise<Checkout> {
     const state = await status();
+    if (code && (state.active || state.blocked || state.open || state.previouslyPaid ||
+        !await linkReferral(account, code, true))) throw new InvalidReferral();
     if (state.active) return { url: back };
     if (state.blocked) throw Error('Assinatura pendente');
     if (state.open) {
@@ -249,19 +262,22 @@ export function billing(url: URL, dev: boolean, account: string, env = process.e
     const customer = stripe.live && !state.customer
       ? await saveStripeCustomer(account, await stripe.createCustomer(reference), env)
       : state.customer;
-    return stripe.createCheckout(plan, reference, back, customer, state.previous, state.open?.id);
+    const campaign = !state.previouslyPaid && env.STREAMER_ACCOUNTS_DATABASE_URL
+      ? await prepareReferral(account, env) : undefined;
+    return stripe.createCheckout(plan, reference, back, customer, state.previous, state.open?.id, campaign);
   }
 
-  async function checkoutDetails(plan: ProPlan) {
+  async function checkoutDetails(plan: ProPlan, code?: string) {
     if (!sellingPro(url, dev, env)) throw Error('Checkout indisponível');
     const requestKey = (stripe.live ? 'live-' : 'test-') + reference;
     const current = pending.get(requestKey);
     if (current) {
+      if (current.code !== code) throw new InvalidReferral();
       if (current.plan !== plan) throw Error('Já existe um checkout em preparação');
       return current.request;
     }
-    const request = start(plan).finally(() => pending.delete(requestKey));
-    pending.set(requestKey, { plan, request });
+    const request = start(plan, code).finally(() => pending.delete(requestKey));
+    pending.set(requestKey, { plan, code, request });
     return request;
   }
 

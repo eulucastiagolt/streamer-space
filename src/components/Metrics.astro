@@ -1,0 +1,69 @@
+<div id="metrics-choice" hidden>
+  <button type="button" data-options>Preferências de métricas</button>
+  <aside aria-label="Preferências de métricas" hidden>
+    <div><strong>Podemos medir as visitas?</strong>
+      <p>Usamos ferramentas do Google para entender quais páginas e campanhas trazem visitantes. <a href="/privacidade/#cookies">Saiba mais</a></p>
+    </div>
+    <button type="button" data-decline>Recusar</button>
+    <button type="button" data-accept>Aceitar</button>
+  </aside>
+</div>
+<script>
+  async function configure() {
+    const root = document.querySelector<HTMLElement>('#metrics-choice');
+    if (!root) return;
+    const response = await fetch('/api/site-metrics');
+    if (!response.ok) return;
+    const {mode,id} = await response.json();
+    if (!(mode==='ga' && /^G-[A-Z0-9]{4,20}$/.test(id) || mode==='gtm' && /^GTM-[A-Z0-9]{4,20}$/.test(id))) return;
+    const key = 'ss.metrics.' + id;
+    const banner = root.querySelector('aside')!;
+    let loaded = false;
+    function load() {
+      if (loaded) return;
+      loaded = true;
+      const w = window as Window & {dataLayer?: unknown[]};
+      const layer = w.dataLayer ??= [];
+      function tag(..._args: unknown[]) { layer.push(arguments); }
+      tag('consent','default',{analytics_storage:'granted',ad_storage:'denied',ad_user_data:'denied',ad_personalization:'denied'});
+      const script = document.createElement('script');
+      script.async = true;
+      if (mode==='gtm') {
+        layer.push({'gtm.start': Date.now(),event:'gtm.js'});
+        script.src = 'https://www.googletagmanager.com/gtm.js?id='+id;
+      } else {
+        tag('js',new Date());
+        tag('config',id);
+        script.src = 'https://www.googletagmanager.com/gtag/js?id='+id;
+      }
+      document.head.append(script);
+    }
+    function decide(allow: boolean) {
+      try { localStorage.setItem(key,allow?'yes':'no'); } catch {}
+      banner.hidden = true;
+      if (allow) load();
+      else if (loaded) location.reload();
+    }
+    root.hidden = false;
+    root.querySelector('[data-options]')!.addEventListener('click',()=>{
+      banner.hidden = false;
+      banner.querySelector('button')?.focus();
+    });
+    root.querySelector('[data-accept]')!.addEventListener('click',()=>decide(true));
+    root.querySelector('[data-decline]')!.addEventListener('click',()=>decide(false));
+    let saved = null;
+    try { saved = localStorage.getItem(key); } catch {}
+    if (saved==='yes') load();
+    else if (saved!=='no') banner.hidden = false;
+  }
+  void configure().catch(()=>{});
+</script>
+<style>
+  #metrics-choice { text-align:center; padding:.5rem; background:var(--surface) }
+  aside:not([hidden]) { display:flex; align-items:center; gap:1rem; flex-wrap:wrap; text-align:left; position:fixed; bottom:1rem; left:50%; transform:translateX(-50%); width:min(54rem,94vw); z-index:100; padding:1.25rem; background:var(--surface); border:var(--card-border); border-radius:var(--card-radius); box-shadow:0 10px 40px #0008 }
+  aside div { flex:1 1 18rem }
+  p { color:var(--muted); margin:.4rem 0 0; font-size:.875rem }
+  button { cursor:pointer; font:inherit; color:var(--text); background:var(--panel); border:var(--card-border); padding:.6rem 1rem; border-radius:9px; min-height:44px }
+  [data-options] { background:none; border:none; color:var(--muted); font-size:.875rem }
+  a,button:hover { color:var(--accent-hover) }
+</style>

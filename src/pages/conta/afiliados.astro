@@ -1,0 +1,65 @@
+---
+import AccountPage from '../../components/AccountPage.astro';
+import { loadAccountPage } from '../../lib/account-page';
+import { affiliate, referralSummary, referralInfo } from '../../lib/referrals';
+import { formToken } from '../../lib/privacy';
+import { referralLink } from '../../lib/referral-link';
+import { siteOrigin } from '../../lib/desktop-origin';
+
+export const prerender = false;
+const data = await loadAccountPage(Astro, 'afiliados');
+const id = data.account?.id;
+const stats = id ? await Promise.all([affiliate(id), referralSummary(id), referralInfo(id)]).catch(() => null) : null;
+const csrf = id && await formToken(Astro.session, 'referral-' + id);
+const result = Astro.url.searchParams.get('indicacao');
+const origin = import.meta.env.DEV ? Astro.url.origin : siteOrigin;
+---
+<AccountPage section="afiliados" {...data}>
+  {!stats ? <p role="alert">Não foi possível consultar suas indicações.</p> :
+    <div class="affiliate">
+      <div class="metrics">
+        <div>Cadastros<strong>{stats[1].invited}</strong></div>
+        <div>Assinaram o Pro<strong>{stats[1].paid}</strong></div>
+        <div>Dias disponíveis<strong>{stats[1].balance}</strong></div>
+      </div>
+      <p>Contamos uma vez cada conta vinculada ao seu link ou código. A primeira assinatura paga conta como conversão. Renovações ficam de fora.</p>
+      <section>
+        <h3>{stats[2].name || 'Nenhuma campanha ativa'}</h3>
+        <p>{stats[2].days ? 'Ganhe ' + stats[2].days + ' dia(s) de Pro por pessoa que iniciar a primeira assinatura durante a campanha e confirmar o pagamento.' : 'Você pode continuar indicando amigos. Compras iniciadas fora de uma campanha não geram dias de Pro.'}</p>
+        {['Seu link', 'Seu código'].map((label,i) =>
+          <label>{label}<span><input readonly value={i ? stats[0].code : referralLink(origin, stats[0].code)} />
+            <button type="button" data-copy-ref>Copiar</button></span></label>)}
+      </section>
+      <h3>Recompensas</h3>
+      <p>Você ganhou {stats[1].earned} dia(s) de Pro no total. Ative o saldo quando estiver no plano Grátis. Não há renovação automática.</p>
+      {stats[0].pro_until && new Date(stats[0].pro_until) > new Date() && <p>Pro por indicação ativo até {new Date(stats[0].pro_until).toLocaleDateString('pt-BR')}.</p>}
+      {stats[1].balance > 0 && <form method="post" action="/api/account/referrals">
+        <input type="hidden" name="csrf" value={csrf}/><button name="action" value="redeem">Ativar {stats[1].balance} dia(s) de Pro</button>
+      </form>}
+      {result && <p role="status">{result==='ok' ? 'Dias de Pro ativados.' : result==='aguarde' ? 'A ativação exige plano Grátis e nenhum checkout em aberto. Confira seu faturamento.' : 'Não foi possível ativar o saldo.'}</p>}
+    </div>}
+</AccountPage>
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy-ref]')) {
+    button.addEventListener('click', async () => {
+      const input = button.previousElementSibling as HTMLInputElement;
+      try {
+        await navigator.clipboard.writeText(input.value);
+        button.textContent = 'Copiado!';
+      } catch { input.select(); button.textContent = 'Copie o texto'; }
+      setTimeout(() => button.textContent = 'Copiar', 2200);
+    });
+  }
+</script>
+<style>
+  .affiliate, section { display:grid; gap:1rem; min-width:0; grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere }
+  .metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr)); gap:.75rem }
+  .metrics div,section { padding:1.25rem; border:1px solid var(--line); border-radius:12px; background:var(--surface) }
+  section { background:linear-gradient(120deg,#a78bfa15,transparent); border-color:#a78bfa55 }
+  strong { display:block; font-size:2rem; color:var(--accent) }
+  p { color:var(--muted) }
+  span { display:flex; margin-top:.4rem }
+  input { min-width:0; flex:1; background:var(--surface); color:inherit; border:1px solid var(--line); border-radius:8px 0 0 8px; padding:.75rem; font:inherit }
+  button { background:var(--accent); color:#151116; border:none; border-radius:8px; padding:.75rem 1rem; cursor:pointer; font:inherit; font-weight:700 }
+  span button { border-radius:0 8px 8px 0 }
+</style>

@@ -1,8 +1,10 @@
+import { referralParam } from './referral-link';
+import { captureReferral, rememberReferral } from './referrals';
 import type { AstroGlobal } from 'astro';
 import { currentWebAccount } from './streamer-web-login';
 import { getProfile } from './streamer-profile';
 
-export async function loadAccountPage(Astro: Pick<AstroGlobal, 'session' | 'url' | 'response'>, tab: 'perfil' | 'seguranca' | 'dispositivos' | 'faturamento') {
+export async function loadAccountPage(Astro: Pick<AstroGlobal, 'cookies' | 'session' | 'url' | 'response'>, tab: 'perfil' | 'seguranca' | 'dispositivos' | 'afiliados' | 'faturamento') {
   Astro.response.headers.set('Cache-Control', 'private, no-store');
   Astro.response.headers.set('X-Robots-Tag', 'noindex');
   let account: Awaited<ReturnType<typeof currentWebAccount>> = null;
@@ -15,7 +17,10 @@ export async function loadAccountPage(Astro: Pick<AstroGlobal, 'session' | 'url'
     loginUnavailable = true;
   }
 
+  const code = referralParam(Astro.url);
+  if (code) await rememberReferral(Astro.cookies, Astro.url, code).catch(() => console.warn('[affiliates] Código indisponível'));
   if (account) {
+    await captureReferral(Astro.cookies, account.id).catch(() => console.warn('[affiliates] Vínculo pendente'));
     try {
       profile = await getProfile(account.id, account.name);
     } catch {

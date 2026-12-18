@@ -2,25 +2,25 @@
 import Icon from './Icon.astro';
 import { privacyStaff } from '../lib/privacy';
 import { createLabels, adminPath, adminSections, adminEmailPath, adminEmailSections, type AdminEmailSection, type AdminSection } from '../lib/admin-routes';
-const { agencies = false, emailSection, apis = false, privacy = false, listing = true, compactMenu = false, section = 'resumo', name, photo, accountId } = Astro.props as {
-  agencies?: boolean; emailSection?: AdminEmailSection; apis?: boolean; privacy?: boolean; listing?: boolean; section?: AdminSection;
+const { seo = false, affiliates = false, agencies = false, emailSection, apis = false, privacy = false, listing = true, compactMenu = false, section = 'resumo', name, photo, accountId } = Astro.props as {
+  seo?: boolean; affiliates?: boolean; agencies?: boolean; emailSection?: AdminEmailSection; apis?: boolean; privacy?: boolean; listing?: boolean; section?: AdminSection;
   compactMenu?: boolean; name?: string; photo?: string; accountId?: string;
 };
 
 const items = [
   ['resumo','dashboard'], ['contas','admin-users'], ['agencias','building'],
   ['assinaturas','tickets-alt'], ['pagamentos','money'], ['renovacoes','update'], ['atrasos','clock'],
-  ['parceiros','groups'], ['beneficios','awards'], ['cupons','tag'], ['convites','email'], ['beneficiarios','businessperson'],
-  ['emails','email-alt'], ['apis','chart-bar'], ['auditoria','backup']
+  ['afiliados','networking'], ['parceiros','groups'], ['beneficios','awards'], ['cupons','tag'], ['convites','email'], ['beneficiarios','businessperson'],
+  ['emails','email-alt'], ['apis','chart-bar'], ['seo','admin-settings'], ['auditoria','backup']
 ] as const;
 const shortcuts = items.flatMap(([key])=>{
-  if (key === 'emails' || key === 'apis') return [];
+  if (key === 'seo' || key === 'afiliados' || key === 'emails' || key === 'apis') return [];
   const label = key==='agencias' ? 'Cadastrar agência' : createLabels[key];
   const href = key==='agencias' ? '/admin/agencias/' : adminPath(key);
   return label ? [{ key, label, href: href+'cadastro/' }] : [];
 });
-const current = privacy ? 'privacidade' : apis ? 'apis' : emailSection ? 'emails' : agencies ? 'agencias' : section;
-const title = privacy ? 'Atendimento de privacidade' : current === 'apis' ? 'APIs e cotas' : emailSection ? adminEmailSections[emailSection] : agencies ? 'Agências' : section === 'resumo' ? 'Painel' : adminSections[section];
+const current = seo ? 'seo' : affiliates ? 'afiliados' : privacy ? 'privacidade' : apis ? 'apis' : emailSection ? 'emails' : agencies ? 'agencias' : section;
+const title = seo ? 'SEO e métricas' : affiliates ? 'Afiliados' : privacy ? 'Atendimento de privacidade' : current === 'apis' ? 'APIs e cotas' : emailSection ? adminEmailSections[emailSection] : agencies ? 'Agências' : section === 'resumo' ? 'Painel' : adminSections[section];
 ---
 <div data-form-account={accountId} class:list={['admin', { 'compact-menu': compactMenu }]}>
   <div class="toolbar">
@@ -37,9 +37,9 @@ const title = privacy ? 'Atendimento de privacidade' : current === 'apis' ? 'API
     <button type="button" id="close-menu"><Icon name="close" size={18}/>Fechar menu</button>
     <nav aria-label="Administração">
       {items.map(([key,icon])=>{
-        const label = key==='apis' ? 'APIs e cotas' : key==='emails' ? 'E-mails' : key==='agencias' ? 'Agências' : key==='resumo' ? 'Painel' : adminSections[key];
+        const label = key==='seo' ? 'SEO e métricas' : key==='afiliados' ? 'Afiliados' : key==='apis' ? 'APIs e cotas' : key==='emails' ? 'E-mails' : key==='agencias' ? 'Agências' : key==='resumo' ? 'Painel' : adminSections[key];
         const shortcut = shortcuts.find(item=>item.key===key);
-        return <div class="branch"><a href={key==='apis'?'/admin/apis/':key==='emails'?adminEmailPath('templates'):key==='agencias'?'/admin/agencias/':adminPath(key)} title={label} aria-label={label}
+        return <div class="branch"><a href={key==='seo'?'/admin/seo/':key==='afiliados'?'/admin/afiliados/':key==='apis'?'/admin/apis/':key==='emails'?adminEmailPath('templates'):key==='agencias'?'/admin/agencias/':adminPath(key)} title={label} aria-label={label}
           class:list={{divider:['assinaturas','parceiros','auditoria'].includes(key)}} data-active={key==='emails' && !!emailSection ? '' : undefined} aria-current={key!=='emails' && current===key?'page':undefined}>
           <svg aria-hidden="true"><use href={'/dashicons/dashicons.svg#'+icon}/></svg><span>{label}</span>
         </a>

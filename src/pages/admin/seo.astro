@@ -1,0 +1,93 @@
+---
+import AdminShell from '../../components/AdminShell.astro';
+import AdminAccess from '../../components/AdminAccess.astro';
+import SiteLayout from '../../layouts/SiteLayout.astro';
+import { currentWebAccount } from '../../lib/streamer-web-login';
+import { isAdmin } from '../../lib/partnerships';
+import { formToken } from '../../lib/privacy';
+import { readSeo } from '../../lib/site-seo';
+
+export const prerender = false;
+Astro.response.headers.set('Cache-Control','private, no-store');
+Astro.response.headers.set('X-Robots-Tag','noindex');
+const user = await currentWebAccount(Astro.session).catch(()=>null);
+const allowed = await isAdmin(user);
+if (!allowed) Astro.response.status = 403;
+const row = allowed ? await readSeo().catch(()=>null) : null;
+const config = row?.settings;
+const csrf = allowed && user && await formToken(Astro.session,'seo-'+user.id);
+---
+<SiteLayout title="SEO e métricas · Streamer Space" description="Configurações do site" signedIn={!!user} accountName={user?.name} accountPhoto={user?.photo}>
+  {!allowed ? <AdminAccess allowed={false} signedIn={!!user}/> :
+    <AdminShell seo name={user?.name} photo={user?.photo} accountId={user?.id}>
+      {!row || !config ? <p role="alert">Não foi possível carregar as configurações de SEO.</p> :
+        <form action="/api/account/seo" method="post" data-session-form>
+          <input type="hidden" name="csrf" value={csrf}/>
+          <input type="hidden" name="revision" value={row.revision}/>
+          {Astro.url.searchParams.has('salvo') && <p role="status">Alterações salvas. As métricas e os arquivos públicos podem levar até um minuto para atualizar.</p>}
+          <section>
+            <h2>Métricas do Google</h2>
+            <p>Use o Analytics direto ou publique a tag do GA4 pelo Tag Manager. Escolha apenas uma opção para evitar visitas duplicadas.</p>
+            <div class="choices">
+              {Object.entries({off:'Desativado',ga:'Analytics 4',gtm:'Tag Manager'}).map(([value,label])=>
+                <label><input type="radio" name="mode" value={value} checked={config.mode===value}/>{label}</label>)}
+            </div>
+            <div class="grid">
+              <label>ID de medição do GA4<input name="ga" value={config.ga} maxlength="22" placeholder="G-XXXXXXXXXX"/></label>
+              <label>Contêiner do GTM<input name="gtm" value={config.gtm} maxlength="24" placeholder="GTM-XXXXXXX"/></label>
+            </div>
+            <p>As tags só carregam após o aceite nas páginas públicas de conteúdo. Publique apenas tags de métricas no contêiner. <a href="https://analytics.google.com/">Abrir Analytics ↗</a> · <a href="https://tagmanager.google.com/">Abrir GTM ↗</a></p>
+          </section>
+          <section>
+            <h2>Página inicial</h2>
+            <p>Deixe em branco para usar os textos originais. As mudanças também aparecem nas prévias de compartilhamento.</p>
+            <label>Título<input name="title" value={config.title} maxlength="120" placeholder="Streamer Space — Seu painel para lives no TikTok"/></label>
+            <label>Descrição<textarea name="description" rows="3" maxlength="320">{config.description}</textarea></label>
+          </section>
+          <section>
+            <h2>Verificação do domínio</h2>
+            <p>Escolha a verificação por tag HTML e cole apenas o valor de <code>content</code>. Salve antes de confirmar na ferramenta.</p>
+            <div class="grid">
+              <label>Google Search Console<input name="google" value={config.google} maxlength="200" placeholder="google-site-verification"/></label>
+              <label>Bing Webmaster Tools<input name="bing" value={config.bing} maxlength="200" placeholder="msvalidate.01"/></label>
+            </div>
+            <p><a href="https://search.google.com/search-console/">Search Console ↗</a> · <a href="https://www.bing.com/webmasters/">Bing Webmaster Tools ↗</a></p>
+          </section>
+          <section>
+            <h2>Arquivos públicos</h2>
+            <p>O <a href="/sitemap.xml" target="_blank" rel="noopener">sitemap.xml ↗</a> inclui as páginas públicas e os artigos publicados. Envie o endereço ao Search Console.</p>
+            <div class="grid files">
+              <div><label>robots.txt<textarea name="robots" rows="11" maxlength="16000" spellcheck="false">{config.robots}</textarea></label>
+                <p>Deixe vazio para restaurar as regras originais. <a href="/robots.txt" target="_blank" rel="noopener">Ver arquivo ↗</a></p></div>
+              <div><label>ads.txt<textarea name="ads" rows="11" maxlength="16000" spellcheck="false" placeholder="Cole as linhas fornecidas pela sua rede de anúncios">{config.ads}</textarea></label>
+                <p>Um vendedor autorizado por linha. {config.ads ? <a href="/ads.txt" target="_blank" rel="noopener">Ver arquivo ↗</a> : 'O arquivo fica indisponível enquanto estiver vazio.'}</p></div>
+            </div>
+          </section>
+          <div class="save">
+            <span>{row.updatedAt ? 'Última alteração em '+new Date(row.updatedAt).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})+' (Brasília)' : 'Configuração padrão'}</span>
+            <p role="status" data-session-feedback></p>
+            <button class="primary-button" type="submit">Salvar alterações</button>
+          </div>
+        </form>}
+    </AdminShell>}
+</SiteLayout>
+<style>
+  form,section,label,.grid { display:grid; gap:1rem; min-width:0 }
+  form,section { grid-template-columns:minmax(0,1fr) }
+  section,.save { background:var(--surface); border:var(--card-border); border-radius:var(--card-radius) }
+  .grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr)) }
+  h2 { font-size:1.25rem }
+  label { gap:.5rem; font-weight:600 }
+  p,span { color:var(--muted); margin:0; font-size:.875rem }
+  textarea { resize:vertical; width:100% }
+  .files textarea { font-family:var(--font-mono); font-size:.875rem }
+  .files p { margin-top:.5rem }
+  .choices,.save { display:flex; align-items:center; flex-wrap:wrap; gap:.75rem }
+  .choices label { display:flex; align-items:center; min-height:44px; padding:0 1rem; border:var(--card-border); border-radius:9px; cursor:pointer }
+  .choices label:has(:checked) { color:var(--accent); background:color-mix(in srgb,var(--accent) 10%,transparent); border-color:var(--accent) }
+  .choices input { accent-color:var(--accent) }
+  .save { position:sticky; bottom:.5rem; padding:1rem; z-index:2 }
+  .save button { margin-left:auto }
+  [data-session-feedback]:empty { display:none }
+  @media(max-width:600px) { .save { position:static } .save button { width:100% } }
+</style>

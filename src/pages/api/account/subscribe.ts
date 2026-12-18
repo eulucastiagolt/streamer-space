@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { formSessionError } from '../../../lib/form-response';
 import { currentWebAccount, sameWebOrigin } from '../../../lib/streamer-web-login';
-import { billing, sellingPro } from '../../../lib/billing';
+import { billing, sellingPro, InvalidReferral } from '../../../lib/billing';
 import { checkoutEmailEnabled, recordCheckoutLead } from '../../../lib/checkout-email';
 
 export const prerender = false;
@@ -24,7 +24,9 @@ export const POST: APIRoute = async context => {
     const authError = formSessionError(request, account);
     if (authError) return authError;
     if (!account) return json ? fail(401, 'authentication_required') : redirect(back, 303);
-    const { url: location, id } = await billing(url, import.meta.env.DEV, account.id).checkoutDetails(plan);
+    const code = data?.get('referral');
+    if (code != null && (!account.emailVerified || typeof code !== 'string' || !code.trim())) return fail(422, 'invalid_referral');
+    const { url: location, id } = await billing(url, import.meta.env.DEV, account.id).checkoutDetails(plan, typeof code === 'string' ? code.trim().toUpperCase() : undefined);
     if (checkoutEmailEnabled() && data?.get('recovery') === 'yes' && account.emailVerified && account.email && id) {
       await recordCheckoutLead({ id: account.id, email: account.email }, plan, id, !import.meta.env.DEV).catch(() => {
         console.warn('[email] Não foi possível registrar a autorização de lembrete.');
@@ -32,7 +34,8 @@ export const POST: APIRoute = async context => {
     }
     return json ? Response.json({ location }, { headers })
       : new Response(null, { status: 303, headers: { ...headers, Location: location } });
-  } catch {
+  } catch (error) {
+    if (error instanceof InvalidReferral) return fail(422, 'invalid_referral');
     return json ? fail(503, 'checkout_unavailable') : redirect(back + '?erro=checkout', 303);
   }
 };

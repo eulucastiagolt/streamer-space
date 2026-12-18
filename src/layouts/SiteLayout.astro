@@ -1,4 +1,5 @@
 ---
+import Metrics from '../components/Metrics.astro';
 import LanguagePicker from '../components/LanguagePicker.astro';
 import { activeLanguage, routes } from '../lib/site-locales';
 import Icon from '../components/Icon.astro';
@@ -11,6 +12,7 @@ interface Props {
   title: string;
   description: string;
   documentation?: boolean;
+  referralHandled?: boolean;
   shareImage?: string;
   shareImageAlt?: string;
   shareType?: 'website' | 'article';
@@ -19,18 +21,23 @@ interface Props {
   accountPhoto?: string;
 }
 
-const { title, description, documentation = false, shareImage, shareImageAlt, shareType = 'website', signedIn, accountName = 'Minha conta', accountPhoto } = Astro.props;
+const { title: defaultTitle, description: defaultDescription, documentation = false, shareImage, shareImageAlt, shareType = 'website', signedIn, accountName = 'Minha conta', accountPhoto } = Astro.props;
 const home = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
 const logo = `${home}streamer-space.png`;
 const siteUrl = Astro.site ?? Astro.url;
 const canonicalUrl = new URL(Astro.url.pathname, siteUrl);
 const imageUrl = new URL(shareImage || logo, new URL(home, siteUrl));
-const imageAlt = shareImage ? (shareImageAlt || title) : 'Logo do Streamer Space';
 const docs = `${home}documentacao/api-de-eventos/`;
 const blog = `${home}blog/`;
 const account = `${home}conta/`;
 const currentPath = `${Astro.url.pathname.replace(/\/$/, '')}/`;
 const onHome = Astro.url.pathname === home;
+const seo = onHome && !Astro.isPrerendered
+  ? await import('../lib/site-seo').then(m => m.readSeo()).then(r => r.settings).catch(() => null) : null;
+const title = seo?.title || defaultTitle;
+const imageAlt = shareImage ? (shareImageAlt || title) : 'Logo do Streamer Space';
+const description = seo?.description || defaultDescription;
+const publicPage = onHome || /^\/(blog|changelog|documentacao|download|faq|guia|planos|feedback)(\/|$)/.test(currentPath);
 const landing = onHome ? '' : home;
 const navigation = [
   { label: 'Recursos', href: `${landing}#recursos` },
@@ -38,9 +45,19 @@ const navigation = [
 ] as const;
 ---
 <!doctype html>
-<html lang={activeLanguage.code}>
+<html lang={activeLanguage.code} data-referral-handled={Astro.props.referralHandled || undefined}>
   <head>
     <meta charset="UTF-8" />
+    <script>
+      import { referralParam } from '../lib/referral-link';
+      const code = referralParam(new URL(location.href));
+      if (code && !document.documentElement.hasAttribute('data-referral-handled')) {
+        void fetch('/i/' + code + '/', {
+          headers: { 'X-Referral-Capture': '1' },
+          mode: 'same-origin', redirect: 'error', keepalive: true, referrerPolicy: 'no-referrer',
+        }).catch(() => console.warn('Não foi possível registrar a indicação.'));
+      }
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#101013" />
     <meta name="description" content={description} />
@@ -59,6 +76,8 @@ const navigation = [
     <meta name="twitter:image" content={imageUrl.href} />
     <meta name="twitter:image:alt" content={imageAlt} />
     <link rel="icon" href={logo} type="image/png" />
+    {seo?.google && <meta name="google-site-verification" content={seo.google} />}
+    {seo?.bing && <meta name="msvalidate.01" content={seo.bing} />}
     <title>{title}</title>
   </head>
   <body id="topo">
@@ -199,6 +218,7 @@ const navigation = [
       <slot />
     </main>
     <SiteFooter home={home} currentPath={currentPath} />
+    {publicPage && <Metrics />}
   </body>
 </html>
 

@@ -1,0 +1,76 @@
+---
+import AdminShell from '../../components/AdminShell.astro';
+import AdminAccess from '../../components/AdminAccess.astro';
+import SiteLayout from '../../layouts/SiteLayout.astro';
+import { currentWebAccount } from '../../lib/streamer-web-login';
+import { isAdmin } from '../../lib/partnerships';
+import { campaignHistory } from '../../lib/referrals';
+import { formToken } from '../../lib/privacy';
+
+export const prerender = false;
+Astro.response.headers.set('Cache-Control','private, no-store');
+const user = await currentWebAccount(Astro.session).catch(() => null);
+const allowed = await isAdmin(user);
+if (!allowed) Astro.response.status = 403;
+const campaigns = allowed ? await campaignHistory().catch(() => null) : null;
+const active = campaigns?.find(row => !row.stopped_at);
+const csrf = allowed && user && await formToken(Astro.session,'referral-' + user.id);
+const result = Astro.url.searchParams.get('indicacao');
+---
+<SiteLayout title="Afiliados · Streamer Space" description="Campanhas de indicação" signedIn={!!user} accountName={user?.name} accountPhoto={user?.photo}>
+  {!allowed ? <AdminAccess allowed={false} signedIn={!!user}/> :
+    <AdminShell affiliates name={user?.name} photo={user?.photo} accountId={user?.id}>
+      {(result==='ok' || result==='erro') && <p role={result==="ok" ? "status" : "alert"}>{result==='ok' ? 'Campanha atualizada.' : 'Não foi possível alterar a campanha.'}</p>}
+      {!campaigns ? <p role="alert">Campanhas indisponíveis.</p> : <>
+        <section><form data-session-form method="post" action="/api/account/referrals">
+          <input type="hidden" name="csrf" value={csrf}/>
+          {active ? <>
+            <h2>{active.name} <span class="active">Ativa</span></h2>
+            <p>{active.days} dia(s) de Pro por primeira assinatura paga. Checkouts já abertos mantêm a oferta.</p>
+            <input type="hidden" name="id" value={active.id}/>
+            <button class="account-login" name="action" value="stop">Encerrar campanha</button>
+          </> : <>
+            <h2>Nova campanha</h2>
+            <p>O afiliado ganha dias de Pro quando a pessoa indicada paga a primeira assinatura.</p>
+            <div class="fields">
+              <label>Nome da campanha<input required name="name" maxlength="80" placeholder="Ex.: Indique um amigo"/></label>
+              <label>Dias de Pro por indicação<input type="number" name="days" min="1" max="365" required placeholder="1 a 365"/></label>
+              <button class="primary-button" name="action" value="start">Iniciar campanha</button>
+            </div>
+          </>}
+          <p role="status" data-session-feedback></p>
+        </form></section>
+        <section>
+          <h2 id="history">Campanhas recentes</h2>
+          {campaigns.length ? <div class="scroll">
+            <table aria-labelledby="history">
+              <thead><tr><th>Campanha</th><th>Dias de Pro</th><th>Assinaturas</th><th>Situação</th></tr></thead>
+              <tbody>{campaigns.map(c => <tr>
+                <th scope="row">{c.name}</th><td>{c.days}</td><td>{c.conversions}</td>
+                <td><span class:list={{active: !c.stopped_at}}>{c.stopped_at ? 'Encerrada' : 'Ativa'}</span></td>
+              </tr>)}</tbody>
+            </table>
+          </div> : <p>Nenhuma campanha cadastrada.</p>}
+        </section>
+      </>}
+    </AdminShell>}
+</SiteLayout>
+<style>
+  [data-session-feedback]:empty { display:none }
+  section { background:var(--surface); border:var(--card-border); border-radius:var(--card-radius); container-type:inline-size }
+  h2 { font-size:1.25rem; overflow-wrap:anywhere }
+  p { color:var(--muted); margin:.5rem 0 0 }
+  .fields { display:grid; grid-template-columns:minmax(0,2fr) minmax(12rem,1fr) auto; align-items:end; gap:1rem; margin-top:1.5rem }
+  label { display:grid; gap:.5rem; font-weight:600; min-width:0 }
+  input { width:100%; height:48px; font-weight:400 }
+  input::placeholder { color:var(--muted) }
+  .account-login { margin-top:1rem; color:var(--admin-danger); cursor:pointer }
+  .scroll { overflow-x:auto; margin-top:1rem; border:var(--card-border); border-radius:9px }
+  table { width:100%; min-width:36rem; border-collapse:collapse; text-align:left }
+  th:first-child { width:42%; overflow-wrap:anywhere }
+  tbody tr { border-top:var(--card-border) }
+  thead,span { color:var(--muted) }
+  span { display:inline-block; padding:.25rem .65rem; border-radius:9px; background:var(--panel); font:600 .875rem var(--font-body); vertical-align:middle }
+  .active { color:var(--green); background:color-mix(in srgb,var(--green) 10%,transparent) }
+  @container (max-width: 40rem) { .fields { grid-template-columns:1fr } }
+</style>

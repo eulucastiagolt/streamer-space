@@ -157,6 +157,7 @@ test('produção isola o cliente Stripe, mantém acesso ao suspender vendas e ca
         assert.equal(params[1], customer);
         mapped = customer;
       }
+      if (query.includes('ss_referrals')) return Response.json({fields:[], rows:[]});
       return customerRows(mapped);
     }
     assert.equal(target.origin, 'https://api.stripe.com');

@@ -13,8 +13,18 @@ function feedback(form: HTMLFormElement) {
 }
 
 async function submit(form: HTMLFormElement, submitter: HTMLElement | null) {
-  const action = new URL(form.action);
-  if (action.origin !== location.origin || pending.has(form)) return;
+  if (pending.has(form)) return;
+  // Um campo name="action" pode ocultar a propriedade form.action.
+  const target = form.getAttribute('action')?.trim();
+  let action: URL;
+  try {
+    if (!target) throw new Error();
+    action = new URL(target, document.baseURI);
+    if (action.origin !== location.origin) throw new Error();
+  } catch {
+    feedback(form).textContent = 'Destino do formulário inválido. Recarregue a página e tente novamente.';
+    return;
+  }
   const account = form.closest<HTMLElement>('[data-form-account]')?.dataset.formAccount ?? '';
   const data = new FormData(form, submitter);
   const message = feedback(form);

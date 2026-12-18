@@ -15,8 +15,9 @@ import { syncAgencyIdentity } from '../lib/agencies';
 
 
 
-const tabIcons = { perfil: 'users', seguranca: 'settings', dispositivos: 'monitor', faturamento: 'bolt' } as const;
-const tabs = { perfil: 'Perfil', seguranca: 'Privacidade e segurança', dispositivos: 'Dispositivos', faturamento: 'Plano e faturamento' } as const;
+import { referralCookie, referralInfo } from '../lib/referrals';
+const tabIcons = { perfil: 'users', seguranca: 'settings', dispositivos: 'monitor', afiliados: 'gift', faturamento: 'bolt' } as const;
+const tabs = { perfil: 'Perfil', seguranca: 'Privacidade e segurança', dispositivos: 'Dispositivos', afiliados: 'Afiliados', faturamento: 'Plano e faturamento' } as const;
 type Tab = keyof typeof tabs;
 type Props = { section: Tab } & Awaited<ReturnType<typeof loadAccountPage>>;
 const { section: tab, account, profile, loginUnavailable } = Astro.props;
@@ -45,6 +46,8 @@ if (billingEnabled && account) {
     // A falha de consulta não deve liberar o Pro nem iniciar outra cobrança.
   }
 }
+const referral = account && tab==='faturamento' && !state?.previouslyPaid
+  ? await referralInfo(account.id).catch(() => null) : null;
 const money = (amount: number) => (amount / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const savings = proPlans.monthly.price * 12 - proPlans.annual.price;
 const active = state?.active;
@@ -54,7 +57,7 @@ const grant = account ? await (async () => {
   await syncAgencyIdentity(account.id, account.emailVerified ? account.email : undefined);
   return benefit(account.id);
 })().catch(() => undefined) : null;
-const planName = grant ? 'Pro parceiro' : active ? proPlans[active].name : unavailable || grant === undefined ? 'indisponível' : freePlan.name;
+const planName = grant?.name === 'Indicações' ? 'Pro por indicação' : grant ? 'Pro parceiro' : active ? proPlans[active].name : unavailable || grant === undefined ? 'indisponível' : freePlan.name;
 const periodEnd = state?.plans.find(item => item.plan === active)?.active?.currentPeriodEnd;
 const periodDate = periodEnd && Number.isFinite(Date.parse(periodEnd))
   ? new Date(periodEnd).toLocaleDateString('pt-BR', { timeZone: periodEnd.length === 10 ? 'UTC' : 'America/Sao_Paulo' })
@@ -63,7 +66,7 @@ const managedPlan = state?.plans.find(item => item.manageable)?.plan;
 const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : (['monthly', 'annual'] as const);
 ---
 
-<SiteLayout title={tabs[tab] + " · Minha conta · Streamer Space"} description="Gerencie seu perfil, a segurança e o plano da sua conta Streamer Space." signedIn={!!account} accountName={name} accountPhoto={account?.photo}>
+<SiteLayout referralHandled title={tabs[tab] + " · Minha conta · Streamer Space"} description="Gerencie seu perfil, a segurança e o plano da sua conta Streamer Space." signedIn={!!account} accountName={name} accountPhoto={account?.photo}>
   <section class="account-background" aria-labelledby="account-title">
     <div class="shell account">
     {account && <h1 id="account-title">Minha conta</h1>}
@@ -110,7 +113,7 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
               </section>
             </>
           ) : <p role="alert">Não foi possível acessar o perfil. Recarregue a página para tentar novamente.</p>)}
-          {(tab === 'dispositivos' || tab === 'seguranca') && <slot />}
+          {(tab === 'afiliados' || tab === 'dispositivos' || tab === 'seguranca') && <slot />}
           {tab === 'faturamento' && (
             <section class="billing" aria-labelledby={grant ? 'benefit-title' : 'plan-title'}>
               {partnerships && grant !== null && <div class="partner-benefit">
@@ -127,7 +130,7 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
                   <h3 id="plan-title">Plano atual</h3>
                   <strong>{freePlan.name}</strong>
                 </div>
-                <p>Até {limits.screens} telas cadastradas e ativas<br />Até {limits.activeActions} ações ativas e {limits.activeEvents} eventos ativos</p>
+                <p>Até {limits.screens} telas cadastradas e ativas<br />Até {limits.scenes} cenas<br />Até {limits.activeActions} ações ativas e {limits.activeEvents} eventos ativos</p>
                 <a class="account-login" href={home + 'planos/comparar/'}>Comparar planos <span aria-hidden="true">→</span></a>
               </div>}
 
@@ -194,10 +197,22 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
                 })}
               </div>
               {!unavailable && <ul class="benefits" aria-label="Benefícios do Pro">
-                <li>Telas, ações e eventos ilimitados</li>
+                <li>Telas, cenas, ações e eventos ilimitados</li>
                 <li>Chat TTS com Cadu e Faber</li>
                 <li>Alertas sonoros e comandos do chatbot ilimitados</li>
               </ul>}
+              {referral && !referral.code && !referral.checkout && !state?.open && !state?.blocked &&
+                <dialog id="recommend" aria-labelledby="recommend-title">
+                  <form>
+                    <button type="button" aria-label="Fechar" data-close>×</button>
+                    <h2 id="recommend-title">Tem um código de indicação?</h2>
+                    <label for="friend-code">Código de um amigo</label>
+                    <input id="friend-code" required pattern="[a-fA-F0-9]{12}" title="Digite os 12 caracteres do código" placeholder="Ex.: A1B2C3D4E5F6" autocomplete="off" autofocus />
+                    <p role="status"></p>
+                    <button class="account-signup" type="submit">Aplicar e ir para o checkout →</button>
+                    <button class="account-login" type="button" data-skip>Continuar sem código</button>
+                  </form>
+                </dialog>}
               {partnerships && grant === null && <div class="partner-benefit">
                 <form action="/api/account/benefits" method="post">
                   <input type="hidden" name="action" value="redeem"/>
@@ -219,7 +234,8 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
           <span><Icon name="users" size={40} /></span>
         </div>
         <h1 id="account-title">Minha conta</h1>
-        <p>Entre para editar seu perfil, gerenciar seus dados e acompanhar seu plano.</p>
+        {Astro.cookies.has(referralCookie) ? <p>Você recebeu uma indicação. Guardamos o código neste navegador por 90 dias. Entre com o Google para vinculá-lo à sua conta.</p> :
+          <p>Entre para editar seu perfil, gerenciar seus dados e acompanhar seu plano.</p>}
         <button class="account-signup" type="button" data-login aria-haspopup="dialog" aria-controls="login-dialog">
           Entrar ou criar conta <span aria-hidden="true">→</span>
         </button>
@@ -373,8 +389,14 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
   .cancel-plan button[type="submit"] { color: #fff; border-color: #ef4444; background: #dc2626; }
   .cancel-plan > button.account-login:hover,
   .cancel-plan button[type="submit"]:hover { background: #b91c1c; border-color: #f87171; }
-  #cancel-dialog { margin: auto; width: min(32rem, 92vw); padding: clamp(1.2rem, 4vw, 1.75rem); border: 1px solid var(--line); border-radius: 1.25rem; background: var(--surface); color: var(--text); box-shadow: 0 24px 80px #0009; }
-  #cancel-dialog::backdrop { background: #060609ba; backdrop-filter: blur(5px); }
+  #recommend form { display:grid; gap:.85rem }
+  #recommend h2 { font-size:1.35rem; margin-right:2rem }
+  #recommend input { min-width:0; padding:.85rem; border:1px solid var(--line); border-radius:10px; background:var(--background); color:inherit; font:inherit; text-transform:uppercase }
+  #recommend [data-close] { position:absolute; top:1rem; right:1rem; background:transparent; color:inherit; border:0; font-size:1.6rem; cursor:pointer }
+  #recommend p:empty { display:none }
+  #recommend p { color:var(--accent) }
+  #recommend, #cancel-dialog { margin: auto; width: min(32rem, 92vw); padding: clamp(1.2rem, 4vw, 1.75rem); border: 1px solid var(--line); border-radius: 1.25rem; background: var(--surface); color: var(--text); box-shadow: 0 24px 80px #0009; }
+  #recommend::backdrop, #cancel-dialog::backdrop { background: #060609ba; backdrop-filter: blur(5px); }
   #cancel-dialog h2 { font-size: 1.4rem; }
   #cancel-dialog p { margin-top: .75rem; line-height: 1.55; }
   #cancel-dialog form { display: flex; flex-wrap: wrap; gap: .65rem; padding-top: 1.5rem; }

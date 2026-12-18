@@ -14,7 +14,7 @@ const monthly = proPlans.monthly.price;
 const annually = proPlans.annual.price;
 const formatPrice = (cents: number) => currency.format(cents / 100);
 const savings = formatPrice(monthly * 12 - annually);
-const proFeatures = ['Tudo do Grátis', 'Telas, ações e eventos ilimitados', 'Chat TTS com Cadu e Faber', 'Alertas sonoros e comandos do chatbot ilimitados', 'Interações ilimitadas por jogo via mod'];
+const proFeatures = ['Tudo do Grátis', 'Telas, cenas, ações e eventos ilimitados', 'Chat TTS com Cadu e Faber', 'Alertas sonoros e comandos do chatbot ilimitados', 'Interações ilimitadas por jogo via mod'];
 
 const plans = [
   {
@@ -24,7 +24,7 @@ const plans = [
     price: formatPrice(0),
     description: 'Monte sua primeira live com overlays, alertas e automações.',
     note: 'Sem cartão',
-    features: ['Painel ao vivo e simulação', `Até ${limits.screens} telas cadastradas e ativas`, `Até ${limits.activeActions} ações ativas e ${limits.activeEvents} eventos ativos`, `Até ${limits.soundAlerts} alertas sonoros`, 'Leitura local com Jeff sem cota diária', 'Pontos para espectadores'],
+    features: ['Painel ao vivo e simulação', `Até ${limits.screens} telas cadastradas e ativas`, `Até ${limits.scenes} cenas`, `Até ${limits.activeActions} ações ativas e ${limits.activeEvents} eventos ativos`, `Até ${limits.soundAlerts} alertas sonoros`, 'Leitura local com Jeff sem cota diária', 'Pontos para espectadores'],
   },
   {
     id: 'annual',

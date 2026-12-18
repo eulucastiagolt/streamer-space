@@ -21,6 +21,11 @@ const hash = (s: string) => createHash('sha256').update(s.trim().toUpperCase()).
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 
 export async function benefit(id: string) {
+  if (process.env.STREAMER_ACCOUNTS_DATABASE_URL) {
+    const [bonus] = await neon(process.env.STREAMER_ACCOUNTS_DATABASE_URL)`SELECT pro_until FROM ss_affiliates
+      WHERE account_id=${id} AND pro_until>now()`;
+    if (bonus) return { name: 'Indicações', until: bonus.pro_until as string };
+  }
   if (!process.env.STREAMER_BENEFITS_DATABASE_URL) return null;
   const [row] = await db()`SELECT coalesce(b.name,p.name) name, g.ends_at FROM ss_grants g JOIN ss_passes c ON c.id=g.pass
     LEFT JOIN ss_benefits b ON b.id=c.benefit LEFT JOIN ss_partners p ON p.id=c.partner WHERE g.account_id=${id} AND g.revoked_at IS NULL
