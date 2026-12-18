@@ -2,6 +2,10 @@
 
 A rota `/api/feedback/desktop` roda na Netlify e encaminha os relatos ao canal privado do Discord já configurado. O POST confirma com 201 após a entrega. O site processa os arquivos em memória durante a requisição.
 
+Para `category: "idea"`, exiba antes do envio “A descrição da sua ideia será publicada no Feedbackland. Remova dados pessoais antes de enviar.” A categoria basta em JSON e multipart. Apenas a descrição (`message`) segue para o quadro público após a entrega privada.
+
+Para ideias, leia também `published` na resposta 201. Se for falso, informe “A equipe recebeu sua ideia, mas a publicação no Feedbackland não foi confirmada”. Não repita o envio automaticamente. O servidor evita a publicação fora de produção ou quando detecta conteúdo que precisa ocultar. Para as outras categorias, a resposta permanece `{"ok":true}`.
+
 | Envio | Formato e limites |
 |---|---|
 | Texto e capturas | JSON com PNG/JPEG em base64, até dez imagens de 2 MiB cada e 3 MiB no total |

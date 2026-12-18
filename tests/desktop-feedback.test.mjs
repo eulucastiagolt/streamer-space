@@ -56,6 +56,7 @@ test('feedback nativo pela rota Astro e contrato de histórico', async t => {
   t.after(() => { globalThis.fetch = originalFetch; });
   const history = [];
   const deliveries = [];
+  const posts = [];
   const deleted = [];
   const voiceConsents = [];
   let failAt = -1;
@@ -66,6 +67,10 @@ test('feedback nativo pela rota Astro e contrato de histórico', async t => {
 
   globalThis.fetch = async (input, init) => {
     const url = new URL(input);
+    if (url.href === 'https://streamerspace.feedbackland.com/api/feedback/create') {
+      posts.push(JSON.parse(init.body));
+      return posts.length <= 2 ? Response.json({ id: randomUUID() }) : new Response(null, { status: 500 });
+    }
     if (url.origin === new URL(webhook).origin) {
       if (init.method === 'DELETE') {
         deleted.push(url.pathname.split('/').at(-1));
@@ -128,7 +133,7 @@ test('feedback nativo pela rota Astro e contrato de histórico', async t => {
     const payload = await response.json();
     assert.equal(response.status, status, JSON.stringify(payload));
     assert.equal(response.headers.get('cache-control'), 'private, no-store');
-    if (status === 201) assert.deepEqual(payload, { ok: true });
+    if (status === 201) assert.equal(payload.ok, true);
     if (status >= 400) {
       assert.equal(payload.ok, false);
       assert.equal(typeof payload.message, 'string');
@@ -246,6 +251,17 @@ test('feedback nativo pela rota Astro e contrato de histórico', async t => {
   assert.deepEqual(deleted, [String(deliveries.length)]);
   assert.equal(history.length, 2);
   failAt = -1;
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].description, base.message);
+  const idea = { ...base, category: 'idea', message: 'Tema <escuro> & claro' };
+  await call(201, { data: { ...base, publication: 'yes' } });
+  assert.equal((await call(201, { data: { ...idea, message: 'Contato autor@example.test' } })).published, false);
+  assert.equal((await call(201, { data: idea })).published, true);
+  assert.deepEqual(posts.slice(1), [{ orgId: '14b4dfd3-ea4b-44a1-a3fb-b2eaf3441035', description: 'Tema &lt;escuro&gt; &amp; claro' }]);
+  const publicIdea = multipart('idea', 'animation', animation);
+  assert.equal((await call(201, { form: publicIdea })).published, false);
+  assert.equal(posts.length, 3);
+  assert.equal(posts[2].description, base.message);
   failInsert = true;
   await call(502, { data: base, authorization: ownerToken });
   assert.equal(deleted.at(-1), String(deliveries.length));

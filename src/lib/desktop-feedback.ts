@@ -3,10 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'astro/zod';
 import { agencyDb } from './agencies';
 import { desktopIdentity } from './desktop-jwt';
-import { desktopOrigin } from './desktop-origin';
+import { desktopOrigin, siteOrigin } from './desktop-origin';
 import { deviceAttemptAllowed } from './device-sessions';
 import { desktopFeedbackHistory, saveDesktopFeedback } from './desktop-feedback-history';
-import { discordWebhook, sendDiscordFeedback } from './feedback-delivery';
+import { discordWebhook, publishFeatureRequest, sendDiscordFeedback } from './feedback-delivery';
 import { feedbackMedia, mediaType } from './desktop-feedback-media';
 import { redactReportText } from './report-redaction';
 
@@ -275,6 +275,11 @@ export async function desktopFeedbackPost(context: APIContext) {
       }
     });
     if (!delivered) return failure(502, 'Não foi possível entregar o feedback. Tente novamente.');
+    if (category === 'idea') {
+      const published = !import.meta.env.DEV && url.origin === siteOrigin &&
+        redactReportText(message) === message && await publishFeatureRequest(message);
+      return Response.json({ ok: true, published }, { status: 201, headers });
+    }
     return Response.json({ ok: true }, { status: 201, headers });
   } catch {
     if (signal.aborted) return failure(408, 'O tempo para receber o relato se esgotou.');

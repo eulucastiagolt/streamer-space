@@ -68,7 +68,7 @@ export function error(message: string, status: number, headers?: HeadersInit) {
   return Response.json({ message }, { status, headers });
 }
 
-async function publishFeatureRequest(message: string) {
+export async function publishFeatureRequest(message: string) {
   const description = message
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
