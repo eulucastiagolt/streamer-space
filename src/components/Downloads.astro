@@ -1,6 +1,5 @@
 ---
 import Icon from './Icon.astro';
-import ReleaseNotes from './ReleaseNotes.astro';
 import { packages } from '../lib/downloads';
 
 const microsoftStoreProductId = '9nbnv1nzdc74';
@@ -18,7 +17,6 @@ const platforms = [
       <div class="section-icon"><Icon name="download" /></div>
       <h1 id="download-title">Baixe o Streamer Space</h1>
       <p>Escolha o pacote para seu computador.</p>
-      <a class="text-button release-notes-link" href="#novidades">Ver novidades do aplicativo</a>
     </div>
 
     <div id="release-downloads">
@@ -61,17 +59,11 @@ const platforms = [
         ))}
       </div>
 
-      <ReleaseNotes />
     </div>
   </div>
 </section>
 
 <style>
-  .release-notes-link {
-    margin-top: .5rem;
-    color: var(--accent-hover);
-  }
-
   #download-macos {
     display: grid;
     grid-template-rows: auto 1fr;

@@ -92,7 +92,8 @@ const features = [
   function redirectLegacyLink() {
     const hash = window.location.hash;
     if (hash === '#duvidas') location.replace(routes.faq + location.search);
-    if (['#download', '#download-macos', '#novidades'].includes(hash)) {
+    if (hash === '#novidades') location.replace('/changelog/' + location.search);
+    if (['#download', '#download-macos'].includes(hash)) {
       location.replace(routes.download + location.search + (hash === '#download' ? '' : hash));
     }
   }
