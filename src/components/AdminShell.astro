@@ -20,7 +20,7 @@ const shortcuts = items.flatMap(([key])=>{
   return label ? [{ key, label, href: href+'cadastro/' }] : [];
 });
 const current = seo ? 'seo' : affiliates ? 'afiliados' : privacy ? 'privacidade' : apis ? 'apis' : emailSection ? 'emails' : agencies ? 'agencias' : section;
-const title = seo ? 'SEO e métricas' : affiliates ? 'Afiliados' : privacy ? 'Atendimento de privacidade' : current === 'apis' ? 'APIs e cotas' : emailSection ? adminEmailSections[emailSection] : agencies ? 'Agências' : section === 'resumo' ? 'Painel' : adminSections[section];
+const title = seo ? 'SEO e métricas' : affiliates ? 'Indicações' : privacy ? 'Atendimento de privacidade' : current === 'apis' ? 'APIs e cotas' : emailSection ? adminEmailSections[emailSection] : agencies ? 'Agências' : section === 'resumo' ? 'Painel' : adminSections[section];
 ---
 <div data-form-account={accountId} class:list={['admin', { 'compact-menu': compactMenu }]}>
   <div class="toolbar">
@@ -37,7 +37,7 @@ const title = seo ? 'SEO e métricas' : affiliates ? 'Afiliados' : privacy ? 'At
     <button type="button" id="close-menu"><Icon name="close" size={18}/>Fechar menu</button>
     <nav aria-label="Administração">
       {items.map(([key,icon])=>{
-        const label = key==='seo' ? 'SEO e métricas' : key==='afiliados' ? 'Afiliados' : key==='apis' ? 'APIs e cotas' : key==='emails' ? 'E-mails' : key==='agencias' ? 'Agências' : key==='resumo' ? 'Painel' : adminSections[key];
+        const label = key==='seo' ? 'SEO e métricas' : key==='afiliados' ? 'Indicações' : key==='apis' ? 'APIs e cotas' : key==='emails' ? 'E-mails' : key==='agencias' ? 'Agências' : key==='resumo' ? 'Painel' : adminSections[key];
         const shortcut = shortcuts.find(item=>item.key===key);
         return <div class="branch"><a href={key==='seo'?'/admin/seo/':key==='afiliados'?'/admin/afiliados/':key==='apis'?'/admin/apis/':key==='emails'?adminEmailPath('templates'):key==='agencias'?'/admin/agencias/':adminPath(key)} title={label} aria-label={label}
           class:list={{divider:['assinaturas','parceiros','auditoria'].includes(key)}} data-active={key==='emails' && !!emailSection ? '' : undefined} aria-current={key!=='emails' && current===key?'page':undefined}>

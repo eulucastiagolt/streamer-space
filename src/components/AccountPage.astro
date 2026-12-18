@@ -18,7 +18,7 @@ import { syncAgencyIdentity } from '../lib/agencies';
 
 import { referralCookie, referralInfo } from '../lib/referrals';
 const tabIcons = { perfil: 'users', seguranca: 'settings', dispositivos: 'monitor', afiliados: 'gift', faturamento: 'bolt' } as const;
-const tabs = { perfil: 'Perfil', seguranca: 'Privacidade e segurança', dispositivos: 'Dispositivos', afiliados: 'Afiliados', faturamento: 'Plano e faturamento' } as const;
+const tabs = { perfil: 'Perfil', seguranca: 'Privacidade e segurança', dispositivos: 'Dispositivos', afiliados: 'Indicações', faturamento: 'Plano e faturamento' } as const;
 type Tab = keyof typeof tabs;
 type Props = { section: Tab } & Awaited<ReturnType<typeof loadAccountPage>>;
 const { section: tab, account, profile, loginUnavailable } = Astro.props;
@@ -63,7 +63,7 @@ const grant = account ? await (async () => {
   await syncAgencyIdentity(account.id, account.emailVerified ? account.email : undefined);
   return benefit(account.id);
 })().catch(() => undefined) : null;
-const planName = grant?.name === 'Indicações' ? 'Pro por indicação' : grant ? 'Pro parceiro' : active ? proPlans[active].name : unavailable || grant === undefined ? 'indisponível' : freePlan.name;
+const planName = grant?.name === 'Indicações' ? 'Pro por indicação' : grant?.name === 'Convite' ? 'Pro por convite' : grant ? 'Pro parceiro' : active ? proPlans[active].name : unavailable || grant === undefined ? 'indisponível' : freePlan.name;
 const periodEnd = state?.plans.find(item => item.plan === active)?.active?.currentPeriodEnd;
 const periodDate = periodEnd && Number.isFinite(Date.parse(periodEnd))
   ? new Date(periodEnd).toLocaleDateString('pt-BR', { timeZone: periodEnd.length === 10 ? 'UTC' : 'America/Sao_Paulo' })

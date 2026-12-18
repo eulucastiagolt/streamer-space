@@ -17,7 +17,7 @@ const active = campaigns?.find(row => !row.stopped_at);
 const csrf = allowed && user && await formToken(Astro.session,'referral-' + user.id);
 const result = Astro.url.searchParams.get('indicacao');
 ---
-<SiteLayout title="Afiliados · Streamer Space" description="Campanhas de indicação" signedIn={!!user} accountName={user?.name} accountPhoto={user?.photo}>
+<SiteLayout title="Indicações · Streamer Space" description="Campanhas de indicação" signedIn={!!user} accountName={user?.name} accountPhoto={user?.photo}>
   {!allowed ? <AdminAccess allowed={false} signedIn={!!user}/> :
     <AdminShell affiliates name={user?.name} photo={user?.photo} accountId={user?.id}>
       {(result==='ok' || result==='erro') && <p role={result==="ok" ? "status" : "alert"}>{result==='ok' ? 'Campanha atualizada.' : 'Não foi possível alterar a campanha.'}</p>}
@@ -31,7 +31,7 @@ const result = Astro.url.searchParams.get('indicacao');
             <button class="account-login" name="action" value="stop">Encerrar campanha</button>
           </> : <>
             <h2>Nova campanha</h2>
-            <p>O afiliado ganha dias de Pro quando a pessoa indicada paga a primeira assinatura.</p>
+            <p>Quem indica ganha dias de Pro quando a pessoa indicada paga a primeira assinatura.</p>
             <div class="fields">
               <label>Nome da campanha<input required name="name" maxlength="80" placeholder="Ex.: Indique um amigo"/></label>
               <label>Dias de Pro por indicação<input type="number" name="days" min="1" max="365" required placeholder="1 a 365"/></label>

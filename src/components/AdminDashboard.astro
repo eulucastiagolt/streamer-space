@@ -37,7 +37,7 @@ async function registeredAccounts() {
   }).sort((a,b) => a.display_name.localeCompare(b.display_name,'pt-BR'));
 }
 const financial = ['pagamentos','assinaturas','atrasos','renovacoes'].includes(section);
-const usesAccountDirectory = financial || section === 'contas' || (formPage && section === 'beneficiarios');
+const usesAccountDirectory = financial || section === 'contas' || (formPage && (section === 'beneficiarios' || section === 'convites'));
 const registered = data && usesAccountDirectory ? await registeredAccounts().catch(() => null) : null;
 const accounts = registered ?? profiles;
 const invite = data && section==='convites' && !formPage ? await Astro.session?.get('partnerInvite') as { owner:string; secret:string } | undefined : undefined;
@@ -55,6 +55,7 @@ function billingDate(value?: string | null) {
   return date(value) + ' às ' + billingTime.format(new Date(value));
 }
 const action = Astro.url.searchParams.get('acao');
+const invitePartner = Astro.url.searchParams.get('partner');
 
 const billingEnabled = financial && billingAvailable(Astro.url, import.meta.env.DEV);
 const billingEnvironment = import.meta.env.DEV ? "Ambiente de teste" : "Produção";
@@ -115,11 +116,20 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
           <label>Duração do Pro<select name="days" required><option value="">Selecione a duração</option>{Array.from(terms,([n,label])=><option value={n}>{label}</option>)}</select></label>
           <button class="primary-button">Cadastrar benefício</button>
         </form>}
-        {(coupon || section==='convites') && <>{coupon && !benefits.length ? <a href={adminPath('beneficios')}>Cadastre um benefício para começar →</a> : !coupon && !partners.length ? <a href={adminPath("parceiros")}>Cadastre um parceiro para começar →</a> :
+        {section==='convites' && !registered && <p role="status">Não foi possível consultar as contas cadastradas. Os parceiros disponíveis ainda podem ser selecionados.</p>}
+        {(coupon || section==='convites') && <>{coupon && !benefits.length ? <a href={adminPath('beneficios')}>Cadastre um benefício para começar →</a> : !coupon && !partners.length && !registered?.length ? <p role="status">Nenhum destinatário disponível.</p> :
         <form method="post" action={endpoint} data-session-form>
           <input type="hidden" name="action" value={coupon?'coupon':'invite'}/>
           {coupon ? <label>Benefício<select required name="benefit"><option value="">Selecione o benefício</option>{benefits.map(b=><option value={b.id}>{b.name} · Pro {terms.get(b.days)}</option>)}</select></label>
-            : <label>Parceiro<select name="partner" required><option value="">Selecione</option>{partners.map(p=><option value={p.id}>{p.name}</option>)}</select></label>}
+            : <label>Destinatário<select name="recipient" required aria-describedby="invite-recipient-help">
+              <option value="">Selecione o destinatário</option>
+              {!!registered?.length && <optgroup label="Contas cadastradas">
+                {registered.map(a=><option value={'account:'+a.id}>{a.display_name} · {a.id.slice(0,12)}</option>)}
+              </optgroup>}
+              {!!partners.length && <optgroup label="Parceiros">
+                {partners.map(p=><option value={'partner:'+p.id} selected={p.id===invitePartner}>{p.name}</option>)}
+              </optgroup>}
+            </select><small id="invite-recipient-help">Para uma conta, só a pessoa escolhida pode resgatar. Para um parceiro, vale o limite de vagas.</small></label>}
           {coupon && <label>Código<input name="code" required pattern="[a-zA-Z0-9\-]{6,40}" placeholder="SS-AGENCIA" title="6 a 40 letras, números ou hífens"/></label>}
           {coupon && <label>Limite de resgates<input type="number" name="uses" required min="1" max="10000" value="1"/></label>}
           {!coupon && <label>Duração do Pro<select name="days" required><option value="">Selecione a duração</option>{Array.from(terms,([n,label])=><option value={n}>{label}</option>)}</select></label>}
@@ -277,10 +287,10 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
       const coupon = kind==='Cupom';
       return <section id={coupon?'Cupons':'Convites'}>
         <h2>{coupon?'Cupons':'Convites'}</h2>
-        <p>{coupon?'Cada conta pode usar o mesmo cupom uma vez.':'Cada link permite um resgate. Restrinja por e-mail para evitar repasses.'}</p>
+        <p>{coupon?'Cada conta pode usar o mesmo cupom uma vez.':'Cada link permite um resgate. Convites para contas só podem ser resgatados pelo destinatário. Nos convites de parceiro, você também pode restringir por e-mail.'}</p>
 
         {passes.filter(c=>c.kind===kind).map(c=><div class="row" data-state={c.status} data-group={c.name}>
-          <div><b>{c.label}</b><p>{c.name} · Pro {terms.get(c.days)}</p>{c.email && <p>{c.email}</p>}{c.notes && <p>{c.notes}</p>}</div>
+          <div><b>{c.label}</b><p>{c.name} · Pro {terms.get(c.days)}</p>{c.recipient_account_id && <p>Conta: {c.recipient_name || c.recipient_account_id.slice(0,12)}</p>}{c.email && <p>{c.email}</p>}{c.notes && <p>{c.notes}</p>}</div>
           <div>{c.status} · {c.uses}/{c.max_uses}<p>Prazo até {date(c.expires_at)}</p></div>
           {c.status==='Ativo' && <form method="post" action={endpoint} data-session-form data-confirm="Bloquear novos resgates? Os benefícios já concedidos continuam válidos.">
             <input type="hidden" name="action" value="disable"/><input type="hidden" name="section" value={coupon ? "cupons" : "convites"}/><input type="hidden" name="id" value={c.id}/>
