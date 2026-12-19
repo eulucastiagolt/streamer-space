@@ -177,7 +177,7 @@ const referralDraft = Astro.url.searchParams.get('indicacao') ?? '';
               {state?.blocked && !active && <p role="status">Já existe uma assinatura em aberto. Confira a situação na Stripe.</p>}
               {state?.open && !state.open.url && <p role="status">Retome o checkout no endereço em que ele foi aberto.</p>}
               {(checkoutAvailable || (partnerships && grant === null)) && (
-                <form id="subscribe-form" action={home + 'api/account/subscribe'} method="post" data-subscribe={checkoutAvailable || undefined}>
+                <form id="subscribe-form" class="partner-benefit" action={home + 'api/account/subscribe'} method="post" data-subscribe={checkoutAvailable || undefined}>
                   <div class="subscription-codes">
                     <div>
                       <label for="coupon-code">Cupom</label>

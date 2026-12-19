@@ -21,7 +21,11 @@ if (form && status) {
     status.textContent = 'Preparando checkout…';
 
     try {
-      const response = await fetch(form.action, {
+      const endpoint = form.getAttribute('action');
+      if (!endpoint) throw Error('Checkout indisponível');
+      const url = new URL(endpoint, document.baseURI);
+      if (url.origin !== location.origin) throw Error('Endereço inválido');
+      const response = await fetch(url, {
         method: 'POST',
         body: data,
         headers: { Accept: 'application/json', ...formAccountHeaders(account) },
@@ -50,12 +54,12 @@ if (form && status) {
       if (!response.ok) throw Error('Checkout indisponível');
       const { location: destination } = await response.json();
       if (typeof destination !== 'string' || !destination) throw Error('Endereço indisponível');
-      const url = new URL(destination, location.origin);
-      if (url.origin !== location.origin && url.origin !== checkoutOrigin) {
+      const target = new URL(destination, location.origin);
+      if (target.origin !== location.origin && target.origin !== checkoutOrigin) {
         throw Error('Endereço inválido');
       }
       const link = document.createElement('a');
-      link.href = url.href;
+      link.href = target.href;
       link.rel = 'noreferrer';
       link.click();
     } catch {
