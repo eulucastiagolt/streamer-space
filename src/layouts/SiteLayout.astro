@@ -50,12 +50,23 @@ const navigation = [
     <meta charset="UTF-8" />
     <script>
       import { referralParam } from '../lib/referral-link';
-      const code = referralParam(new URL(location.href));
+      import { promotionBillingPath, promotionParam } from '../lib/promotion-code';
+      const page = new URL(location.href);
+      const code = referralParam(page);
       if (code && !document.documentElement.hasAttribute('data-referral-handled')) {
         void fetch('/i/' + code + '/', {
           headers: { 'X-Referral-Capture': '1' },
           mode: 'same-origin', redirect: 'error', keepalive: true, referrerPolicy: 'no-referrer',
         }).catch(() => console.warn('Não foi possível registrar a indicação.'));
+      }
+      const coupon = promotionParam(page);
+      if (coupon && page.pathname !== promotionBillingPath) {
+        const capture = new URL('/api/account/capture-coupon', page);
+        capture.searchParams.set('cupom', coupon);
+        void fetch(capture, {
+          headers: { 'X-Promotion-Capture': '1' },
+          mode: 'same-origin', redirect: 'error', keepalive: true, referrerPolicy: 'no-referrer',
+        }).catch(() => console.warn('Não foi possível registrar o cupom.'));
       }
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />

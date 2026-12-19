@@ -6,6 +6,7 @@ import { neon } from '@neondatabase/serverless';
 import { accountId, webAccountIssuer } from '../lib/streamer-account';
 import { billingAvailable, stripeBilling } from '../lib/billing';
 import { listPromotions } from '../lib/stripe-promotions';
+import { promotionLink } from '../lib/promotion-code';
 import SiteLayout from '../layouts/SiteLayout.astro';
 import Icon from './Icon.astro';
 import { kinds, terms } from '../lib/partnerships';
@@ -315,13 +316,11 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
     </section>}
     {coupon && <section>
       <h2>Descontos na assinatura</h2>
-      {!promotions ? <p>Cupons do Stripe indisponíveis.</p> : !promotions.length ? <p>Nenhum desconto cadastrado.</p> : promotions.map(item => {
-        const link = new URL('/conta/faturamento/', origin);
-        link.searchParams.set('cupom', item.code);
-        return <div class="row" data-state={item.active ? 'Ativo' : 'Inativo'} data-group={item.metadata.ss_name}>
+      {!promotions ? <p>Cupons do Stripe indisponíveis.</p> : !promotions.length ? <p>Nenhum desconto cadastrado.</p> : promotions.map(item =>
+        <div class="row" data-state={item.active ? 'Ativo' : 'Inativo'} data-group={item.metadata.ss_name}>
           <div><b>{item.code}</b><p>{item.metadata.ss_name} · {item.metadata.ss_percent}% · {item.metadata.ss_duration === 'forever' ? 'Todas as cobranças' : 'Primeira cobrança'}</p></div>
           {item.active ? <>
-            <label>Link do cupom<input readonly value={link.href}/></label>
+            <label>Link do cupom<input readonly value={promotionLink(origin, item.code)}/></label>
             <form method="post" action={promotionEndpoint} data-session-form>
               <input type="hidden" name="csrf" value={dashboard.promotionCsrf}/>
               <input type="hidden" name="action" value="disable"/>
@@ -330,8 +329,8 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
               <p role="status" data-session-feedback></p>
             </form>
           </> : <span>Inativo</span>}
-        </div>;
-      })}
+        </div>
+      )}
     </section>}
     {['Cupom','Convite'].filter(kind=>section===(kind==='Cupom'?'cupons':'convites')).map(kind=>{
       const coupon = kind==='Cupom';
