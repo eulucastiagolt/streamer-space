@@ -4,6 +4,10 @@ import type { APIRoute } from 'astro';
 import { currentWebAccount, sameWebOrigin } from '../../../lib/streamer-web-login';
 import { change, isAdmin } from '../../../lib/partnerships';
 import { adminPath, type AdminSection } from '../../../lib/admin-routes';
+import { sellingPro, stripeBilling } from '../../../lib/billing';
+import { legacyPromotionCookie, promotionBillingPath, promotionCode, promotionCookie, rememberPromotion } from '../../../lib/promotion-code';
+import { promotionDiscount } from '../../../lib/stripe-promotions';
+import { validCode } from '../../../lib/referral-link';
 
 export const prerender = false;
 export const POST: APIRoute = async context => {
@@ -15,6 +19,34 @@ export const POST: APIRoute = async context => {
   if (!user) return formError(401);
   const form = await context.request.formData().catch(() => null);
   if (!form) return new Response(null, { status: 400 });
+  const applyCoupon = form.get('action') === 'applyCoupon';
+  const referral = applyCoupon ? String(form.get('referral') ?? '').trim().toUpperCase() : '';
+  const billingBack = (values: Record<string, string> = {}) => {
+    const query = new URLSearchParams(values);
+    if (validCode(referral)) query.set('indicacao', referral);
+    return promotionBillingPath + (query.size ? '?' + query : '');
+  };
+  if (applyCoupon) {
+    const input = form.get('coupon');
+    if (typeof input !== 'string' || input.length > 48) return formRedirect(context, billingBack({ erro: 'cupom' }));
+    const code = promotionCode(input);
+    if (!input.trim()) {
+      context.cookies.delete(promotionCookie, { path: '/' });
+      context.cookies.delete(legacyPromotionCookie, { path: promotionBillingPath });
+      return formRedirect(context, billingBack());
+    }
+    const dev = import.meta.env.DEV;
+    if (code && sellingPro(context.url, dev)) {
+      const discount = await promotionDiscount(stripeBilling(context.url, dev), code).catch(() => undefined);
+      if (discount) {
+        rememberPromotion(context.cookies, context.url, code);
+        return formRedirect(context, billingBack());
+      }
+    }
+    if (!process.env.STREAMER_BENEFITS_DATABASE_URL) return formRedirect(context, billingBack({ erro: 'cupom' }));
+    form.set('action', 'redeem');
+    form.set('code', input);
+  }
   const redeem = form.get('action') === 'redeem';
   if (!redeem && !await isAdmin(user)) return new Response(null, { status: 403 });
   const sections = new Map<string, AdminSection>([
@@ -24,7 +56,7 @@ export const POST: APIRoute = async context => {
   ]);
   const section = sections.get(String(form.get('action'))) ?? 'resumo';
   const back = (result: string) => redeem
-    ? '/conta/faturamento/?beneficio=' + result
+    ? billingBack({ beneficio: result })
     : adminPath(section, { acao: result });
   try {
     const { secret, id } = await change(user, form);

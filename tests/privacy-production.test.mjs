@@ -125,6 +125,37 @@ test('privacidade pela função Netlify e SQL local, sem envio a provedores reai
       return Response.json({ id: 'fake-mail' });
     }
     if (url.origin === 'https://api.stripe.com') {
+      if (url.pathname === '/v1/promotion_codes') {
+        const code = url.searchParams.get('code');
+        return Response.json({ has_more: false, data: code === 'DISCOUNT20' ? [{
+          id: 'promo_discount20', active: true, code, customer: null,
+          expires_at: null, max_redemptions: null, times_redeemed: 0,
+          promotion: { type: 'coupon', coupon: 'ss_discount20' }, metadata: { ss_subscription_coupon: '1' },
+        }] : [] });
+      }
+      if (url.pathname === '/v1/coupons/ss_discount20') {
+        return Response.json({ valid: true, duration: 'once', percent_off: 20 });
+      }
+      if (url.pathname === '/v1/customers' && init.method === 'POST') {
+        const reference = init.body.get('metadata[streamer_account]');
+        assert.equal(reference, billingReference(idB));
+        return Response.json({ id: 'cus_FixtureB', livemode: true, metadata: { streamer_account: reference } });
+      }
+      if (url.pathname === '/v1/prices/price_fixtureannual') {
+        return Response.json({ id: 'price_fixtureannual', livemode: true, active: true,
+          currency: 'brl', unit_amount: 49900, recurring: { interval: 'year', interval_count: 1 } });
+      }
+      if (url.pathname === '/v1/checkout/sessions' && init.method === 'POST') {
+        assert.equal(init.body.get('line_items[0][price]'), 'price_fixtureannual');
+        assert.equal(init.body.get('discounts[0][promotion_code]'), 'promo_discount20');
+        assert.equal(init.body.get('metadata[ss_campaign]'), 'none');
+        return Response.json({
+          id: 'cs_live_fixtureB', livemode: true, mode: 'subscription', client_reference_id: billingReference(idB),
+          customer: 'cus_FixtureB', currency: 'brl', amount_subtotal: 49900, amount_total: 39920, status: 'open',
+          metadata: { streamer_price: 'price_fixtureannual', ss_promotion: 'promo_discount20' },
+          success_url: site + '/conta/faturamento/', url: 'https://checkout.stripe.com/c/pay/fixtureB',
+        });
+      }
       assert.equal(init.method, 'GET');
       assert.equal(url.pathname, '/v1/checkout/sessions');
       assert.equal(url.searchParams.get('customer'), 'cus_FixtureA');
@@ -393,6 +424,37 @@ test('privacidade pela função Netlify e SQL local, sem envio a provedores reai
   assert.equal((await handler(new Request(site + '/api/v1/account/me', {
     headers: { Authorization: 'Bearer ' + jwt },
   }), { ip: '192.0.2.25' })).status, 401);
+
+  process.env.STREAMER_BILLING_LIVE = 'true';
+  const billingPath = '/conta/faturamento/';
+  const couponEndpoint = '/api/account/benefits';
+  const couponForm = { action: 'applyCoupon', coupon: 'DISCOUNT20', referral: 'ABCDEF123456' };
+  const applied = await send(couponEndpoint, b, couponForm);
+  assert.equal(applied.status, 303);
+  assert.equal(applied.headers.get('location'), billingPath + '?indicacao=ABCDEF123456');
+  const offer = applied.headers.getSetCookie().find(value => value.startsWith('ss_subscription_offer=DISCOUNT20;'));
+  const billingPage = await send(applied.headers.get('location'), b + '; ' + offer.split(';')[0]);
+  assert.equal(billingPage.status, 200);
+  const billingHtml = await billingPage.text();
+  assert.equal([...billingHtml.matchAll(/<input\b[^>]*name="coupon"/g)].length, 1);
+  assert.equal([...billingHtml.matchAll(/<input\b[^>]*name="referral"/g)].length, 1);
+  assert.doesNotMatch(billingHtml, /<dialog\b[^>]*id="recommend"/);
+  assert.ok(billingHtml.indexOf('name="referral"') < billingHtml.indexOf('class="offers"'));
+  assert.equal([...billingHtml.matchAll(/form="subscribe-form" name="plan"/g)].length, 2);
+  assert.match(billingHtml, /399,20/);
+
+  await db.query('INSERT INTO ss_affiliates(account_id,code) VALUES ($1,$2)', [idA, couponForm.referral]);
+  const checkout = await send('/api/account/subscribe', b, { ...couponForm, plan: 'annual' });
+  assert.equal(checkout.status, 303);
+  assert.equal(checkout.headers.get('location'), 'https://checkout.stripe.com/c/pay/fixtureB');
+  assert.equal((await db.query('SELECT affiliate FROM ss_referrals WHERE buyer=$1', [idB])).rows[0].affiliate, idA);
+
+  const benefitCode = 'FREE-PRO';
+  await db.query(`INSERT INTO ss_passes(kind,digest,label,days,max_uses,expires_at)
+    VALUES ('Cupom',$1,$2,30,1,now()+interval '1 day')`, [hash(benefitCode), benefitCode]);
+  const redeemed = await send(couponEndpoint, b, { action: 'applyCoupon', coupon: benefitCode });
+  assert.equal(redeemed.headers.get('location'), billingPath + '?beneficio=ok');
+  assert.equal((await db.query('SELECT count(*)::int AS count FROM ss_grants WHERE account_id=$1', [idB])).rows[0].count, 1);
 
   const rollback = await readFile(new URL('../db/rollback/019-privacy-requests.sql', import.meta.url), 'utf8');
   await assert.rejects(db.exec(rollback), /Preserve as solicitações/);

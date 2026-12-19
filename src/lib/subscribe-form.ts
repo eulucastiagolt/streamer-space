@@ -1,42 +1,23 @@
 import { currentConfirmationPath, formAccountHeaders, formSessionMessage } from './form-confirmation';
 import { checkoutOrigin } from './pro-plans';
 
-const modal = document.querySelector<HTMLDialogElement>('#recommend');
-const promptForm = modal?.querySelector('form');
-const input = promptForm?.querySelector('input');
-let proceed: ((code?: string) => void) | undefined;
-modal?.querySelector('[data-close]')?.addEventListener('click', () => modal.close());
-modal?.querySelector('[data-skip]')?.addEventListener('click', () => proceed?.());
-promptForm?.addEventListener('submit', event => {
-  event.preventDefault();
-  proceed?.(input!.value);
-});
-modal?.addEventListener('cancel', event => {
-  if (modal.hasAttribute('aria-busy')) event.preventDefault();
-});
+const form = document.querySelector<HTMLFormElement>('form[data-subscribe]');
+const status = form?.querySelector<HTMLElement>('[data-checkout-status]');
 
-for (const form of document.querySelectorAll<HTMLFormElement>('form[data-subscribe]')) {
-  const button = form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
-  const status = (modal ?? form).querySelector<HTMLElement>('[role="status"]')!;
-
+if (form && status) {
   const account = form.closest<HTMLElement>('[data-form-account]')?.dataset.formAccount ?? '';
 
-  form.addEventListener('submit', event => {
+  form.addEventListener('submit', async event => {
+    const button = event.submitter;
+    if (!(button instanceof HTMLButtonElement) || button.name !== 'plan') return;
     event.preventDefault();
-    if (!modal) return void checkout();
-    proceed = checkout;
-    promptForm?.reset();
-    status.textContent = '';
-    modal.showModal();
-  });
+    if (form.hasAttribute('aria-busy')) return;
 
-  async function checkout(code?: string) {
-    if (button.disabled) return;
-    button.disabled = true;
-    const data = new FormData(form);
-    if (code) data.set('referral', code);
-    modal?.setAttribute('aria-busy', 'true');
-    modal?.querySelectorAll('button, input').forEach(el => el.setAttribute('disabled', ''));
+    const data = new FormData(form, button);
+    const buttons = Array.from(form.elements)
+      .filter((item): item is HTMLButtonElement => item instanceof HTMLButtonElement && !item.disabled);
+    form.setAttribute('aria-busy', 'true');
+    buttons.forEach(item => { item.disabled = true; });
     status.textContent = 'Preparando checkout…';
 
     try {
@@ -59,15 +40,11 @@ for (const form of document.querySelectorAll<HTMLFormElement>('form[data-subscri
       }
       if (response.status === 422) {
         const { error } = await response.json();
-        if (error === 'invalid_coupon') {
-          modal?.close();
-          form.querySelector<HTMLElement>('[role="status"]')!.textContent =
-            'Cupom de assinatura indisponível. Confira o código ou deixe o campo em branco.';
-          form.querySelector<HTMLInputElement>('[name="coupon"]')?.focus();
-          return;
-        }
-        status.textContent = 'Não foi possível aplicar a indicação. Confira o código de um amigo ou continue sem código.';
-        input?.select();
+        const coupon = error === 'invalid_coupon';
+        status.textContent = coupon
+          ? 'Cupom indisponível. Confira o código ou deixe o campo em branco.'
+          : 'Indicação indisponível. Confira o código ou deixe o campo em branco.';
+        form.querySelector<HTMLInputElement>(coupon ? '#coupon-code' : '#referral-code')?.focus();
         return;
       }
       if (!response.ok) throw Error('Checkout indisponível');
@@ -80,14 +57,12 @@ for (const form of document.querySelectorAll<HTMLFormElement>('form[data-subscri
       const link = document.createElement('a');
       link.href = url.href;
       link.rel = 'noreferrer';
-      modal?.close();
       link.click();
     } catch {
       status.textContent = 'Não foi possível abrir o checkout. Tente novamente.';
     } finally {
-      button.disabled = false;
-      modal?.removeAttribute('aria-busy');
-      modal?.querySelectorAll('button, input').forEach(el => el.removeAttribute('disabled'));
+      form.removeAttribute('aria-busy');
+      buttons.forEach(item => { item.disabled = false; });
     }
-  }
+  });
 }

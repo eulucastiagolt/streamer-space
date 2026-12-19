@@ -11,6 +11,7 @@ import type { loadAccountPage } from '../lib/account-page';
 import { billing, billingAvailable, sellingPro } from '../lib/billing';
 import { proPlans } from '../lib/pro-plans';
 import { promotionCode } from '../lib/promotion-code';
+import { validCode } from '../lib/referral-link';
 import type { SubscriptionDiscount } from '../lib/stripe-promotions';
 import SubscriptionPrice from './SubscriptionPrice.astro';
 import { benefit, isAdmin } from '../lib/partnerships';
@@ -75,6 +76,9 @@ const periodDate = periodEnd && Number.isFinite(Date.parse(periodEnd))
   : null;
 const managedPlan = state?.plans.find(item => item.manageable)?.plan;
 const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : (['monthly', 'annual'] as const);
+const checkoutAvailable = !!(canSubscribe && !active && state && !state.blocked && (!state.open || state.open.url) && offers.length);
+const canEnterReferral = checkoutAvailable && referral && !referral.code && !referral.checkout && !state?.open;
+const referralDraft = Astro.url.searchParams.get('indicacao') ?? '';
 ---
 
 <SiteLayout referralHandled promotionHandled={tab === 'faturamento'} title={tabs[tab] + " · Minha conta · Streamer Space"} description="Gerencie seu perfil, a segurança e o plano da sua conta Streamer Space." signedIn={!!account} accountName={name} accountPhoto={account?.photo}>
@@ -167,9 +171,35 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
 
               {billingEnabled && Astro.url.searchParams.get('erro') === 'checkout' && <p role="alert">Não foi possível abrir o checkout. Tente novamente.</p>}
               {Astro.url.searchParams.get('erro') === 'cupom' && <p role="alert">Cupom de assinatura indisponível. Confira o código ou deixe o campo em branco.</p>}
+              {Astro.url.searchParams.get('erro') === 'indicacao' && <p role="alert">Indicação indisponível. Confira o código ou deixe o campo em branco.</p>}
+              {Astro.url.searchParams.get('beneficio') === 'erro' && <p role="alert">Cupom indisponível. Confira o código e as condições de resgate.</p>}
               {unavailable && <p role="alert">Não foi possível confirmar a assinatura. Atualize a situação em instantes.</p>}
               {state?.blocked && !active && <p role="status">Já existe uma assinatura em aberto. Confira a situação na Stripe.</p>}
               {state?.open && !state.open.url && <p role="status">Retome o checkout no endereço em que ele foi aberto.</p>}
+              {(checkoutAvailable || (partnerships && grant === null)) && (
+                <form id="subscribe-form" action={home + 'api/account/subscribe'} method="post" data-subscribe={checkoutAvailable || undefined}>
+                  <div class="subscription-codes">
+                    <div>
+                      <label for="coupon-code">Cupom</label>
+                      <div class="coupon-field">
+                        <input id="coupon-code" name="coupon" value={subscriptionCoupon} placeholder="Código do cupom" maxlength="48" autocomplete="off" spellcheck="false"/>
+                        <button type="submit" name="action" value="applyCoupon" formaction={home + 'api/account/benefits'} formnovalidate>
+                          <Icon name="send" size={18} /> Aplicar
+                        </button>
+                      </div>
+                    </div>
+                    {canEnterReferral && <div>
+                      <label for="referral-code">Código de indicação <small>(opcional)</small></label>
+                      <div class="coupon-field">
+                        <input id="referral-code" name="referral" value={validCode(referralDraft) ? referralDraft : undefined}
+                          pattern="[a-fA-F0-9]{12}" title="12 caracteres de A a F ou de 0 a 9"
+                          placeholder="Ex.: A1B2C3D4E5F6" maxlength="12" autocomplete="off" spellcheck="false"/>
+                      </div>
+                    </div>}
+                  </div>
+                  <p role="status" data-checkout-status></p>
+                </form>
+              )}
               <div class="offers">
                 {billingEnabled && state && result === 'cancelada' &&
                   <p class="cancel-notice" role="status">{sandbox ? 'Assinatura de teste cancelada.' : 'A renovação da assinatura foi cancelada.'}</p>}
@@ -181,7 +211,6 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
                   const item = state?.plans.find(item => item.plan === plan);
                   const subscription = sandbox ? item?.active : item?.manageable;
                   const pending = state?.open?.plan === plan;
-                  const checkoutAvailable = canSubscribe && !active && state && !state.blocked && (!state.open || state.open.url);
                   const discount = checkoutAvailable ? subscriptionDiscount : undefined;
                   return (
                     <div class:list={['offer', { annual, subscribed: !!active }]} data-price-coupon={discount ? subscriptionCoupon : undefined}>
@@ -215,50 +244,26 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
                         </div>
                       )}
                       {checkoutAvailable && (
-                        <form action={home + 'api/account/subscribe'} method="post" data-subscribe>
-                          <input type="hidden" name="plan" value={plan} />
-                          <label class="subscription-coupon">Cupom de assinatura <input name="coupon" value={subscriptionCoupon} maxlength="40" autocomplete="off" /></label>
-                          {checkoutEmailEnabled() && <label class="checkout-opt-in"><input type="checkbox" name="recovery" value="yes" /> Aceito receber um lembrete por e-mail se não concluir a assinatura.</label>}
-                          <button class={annual ? 'account-signup' : 'account-login'} type="submit">
-                            {pending ? 'Retomar checkout' : state.open ? 'Trocar para ' + offer.name : (sandbox ? 'Testar ' : 'Assinar ') + offer.name} <span aria-hidden="true">→</span>
+                        <div class="offer-checkout">
+                          <button class={annual ? 'account-signup' : 'account-login'} type="submit" form="subscribe-form" name="plan" value={plan}>
+                            {pending ? 'Retomar checkout' : state?.open ? 'Trocar para ' + offer.name : (sandbox ? 'Testar ' : 'Assinar ') + offer.name} <span aria-hidden="true">→</span>
                           </button>
-                          <p role="status"></p>
                           {pending && <small>Pagamento pendente</small>}
-                        </form>
+                        </div>
                       )}
                       {!canSubscribe && !subscription && <small>Em breve</small>}
                     </div>
                   );
                 })}
               </div>
+              {checkoutAvailable && checkoutEmailEnabled() && <label class="checkout-opt-in">
+                <input type="checkbox" form="subscribe-form" name="recovery" value="yes" /> Aceito receber um lembrete por e-mail se não concluir a assinatura.
+              </label>}
               {!unavailable && <ul class="benefits" aria-label="Benefícios do Pro">
                 <li>Telas, cenas, ações e eventos ilimitados</li>
                 <li>Chat TTS com Cadu e Faber</li>
                 <li>Alertas sonoros e comandos do chatbot ilimitados</li>
               </ul>}
-              {referral && !referral.code && !referral.checkout && !state?.open && !state?.blocked &&
-                <dialog id="recommend" aria-labelledby="recommend-title">
-                  <form>
-                    <button type="button" aria-label="Fechar" data-close>×</button>
-                    <h2 id="recommend-title">Tem um código de indicação?</h2>
-                    <label for="friend-code">Código de um amigo</label>
-                    <input id="friend-code" required pattern="[a-fA-F0-9]{12}" title="Digite os 12 caracteres do código" placeholder="Ex.: A1B2C3D4E5F6" autocomplete="off" autofocus />
-                    <p role="status"></p>
-                    <button class="account-signup" type="submit">Aplicar e ir para o checkout →</button>
-                    <button class="account-login" type="button" data-skip>Continuar sem código</button>
-                  </form>
-                </dialog>}
-              {partnerships && grant === null && <div class="partner-benefit">
-                <form action="/api/account/benefits" method="post">
-                  <input type="hidden" name="action" value="redeem"/>
-                  <label for="coupon-code">Cupom</label>
-                  <div class="coupon-field">
-                    <input id="coupon-code" name="code" placeholder="Código do cupom" required minlength="6" maxlength="40" autocomplete="off"/>
-                    <button type="submit"><Icon name="send" size={18} />Aplicar</button>
-                  </div>
-                </form>
-                {Astro.url.searchParams.get('beneficio')==='erro' && <p role="alert">Resgate indisponível. Confira o código, a conta autorizada, o prazo e as vagas com o parceiro.</p>}
-              </div>}
             </section>
           )}
         </article>
@@ -290,17 +295,17 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
 <script>
   import '../lib/subscribe-form';
   import { promotionCode } from '../lib/promotion-code';
-  for (const offer of document.querySelectorAll<HTMLElement>('[data-price-coupon]')) {
-    const input = offer.querySelector<HTMLInputElement>('[name="coupon"]');
-    const regular = offer.querySelector<HTMLElement>('[data-regular-price]');
-    const discounted = offer.querySelector<HTMLElement>('[data-discounted-price]');
-    if (!input || !regular || !discounted) continue;
+  const couponInput = document.querySelector<HTMLInputElement>('#coupon-code');
+  if (couponInput) {
     const update = () => {
-      const matches = promotionCode(input.value) === offer.dataset.priceCoupon;
-      regular.hidden = matches;
-      discounted.hidden = !matches;
+      const code = promotionCode(couponInput.value);
+      for (const offer of document.querySelectorAll<HTMLElement>('[data-price-coupon]')) {
+        const matches = code === offer.dataset.priceCoupon;
+        offer.querySelector<HTMLElement>('[data-regular-price]')!.hidden = matches;
+        offer.querySelector<HTMLElement>('[data-discounted-price]')!.hidden = !matches;
+      }
     };
-    input.addEventListener('input', update);
+    couponInput.addEventListener('input', update);
     update();
   }
   for (const time of document.querySelectorAll<HTMLTimeElement>('time[data-live-date]')) {
@@ -324,6 +329,12 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
   .partner-benefit { display:grid; gap:.6rem; padding:1.15rem; border:1px solid #a78bfa55; border-radius:1rem; background:#a78bfa0d; }
   .partner-benefit form { min-width: 0; }
   .partner-benefit label { font-weight: 600; }
+  .subscription-codes { display: flex; flex-wrap: wrap; gap: .85rem; }
+  .subscription-codes > div { flex: 1 1 16rem; min-width: 0; }
+  .subscription-codes label small { color: var(--muted); }
+  .checkout-opt-in { display: flex; align-items: baseline; gap: .55rem; color: var(--muted); font-size: .875rem; }
+  [data-checkout-status]:empty { display: none; }
+  [data-checkout-status] { margin-top: .5rem; font-size: .875rem; }
   .coupon-field { display: flex; margin-top: .5rem; min-height: 3.125rem; background: var(--surface); border: 1px solid var(--line); border-radius: .5rem; }
   .coupon-field:focus-within { border-color: var(--accent); }
   .coupon-field input { flex: 1; min-width: 0; padding: .75rem; color: var(--text); background: transparent; border: 0; font: inherit; }
@@ -442,9 +453,7 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
   .guest-offers h2 { font-size: 1rem; }
   .price strong { color: var(--text); font: 700 2rem/1.3 var(--font-display); letter-spacing: -.05em; }
   .offer p { margin: .25rem 0 0; }
-  .offer form { margin-top: auto; padding-top: 1.2rem; }
-  .subscription-coupon { display: grid; gap: .35rem; margin-bottom: .75rem; }
-  .subscription-coupon input { min-width: 0; width: 100%; padding: .5rem .75rem; border: var(--card-border); border-radius: 9px; background: var(--surface); color: var(--text); font: inherit; }
+  .offer-checkout { margin-top: auto; padding-top: 1.2rem; }
   .offer button { width: 100%; gap: .55rem; border-color: #ffffff23; }
   .cancel-notice { grid-column: 1 / -1; }
   .cancel-plan { margin-top: 1rem; border-top: 1px solid #ffffff1c; padding-top: .9rem; }
@@ -453,14 +462,8 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
   .cancel-plan button[type="submit"] { color: #fff; border-color: #ef4444; background: #dc2626; }
   .cancel-plan > button.account-login:hover,
   .cancel-plan button[type="submit"]:hover { background: #b91c1c; border-color: #f87171; }
-  #recommend form { display:grid; gap:.85rem }
-  #recommend h2 { font-size:1.35rem; margin-right:2rem }
-  #recommend input { min-width:0; padding:.85rem; border:1px solid var(--line); border-radius:10px; background:var(--background); color:inherit; font:inherit; text-transform:uppercase }
-  #recommend [data-close] { position:absolute; top:1rem; right:1rem; background:transparent; color:inherit; border:0; font-size:1.6rem; cursor:pointer }
-  #recommend p:empty { display:none }
-  #recommend p { color:var(--accent) }
-  #recommend, #cancel-dialog { margin: auto; width: min(32rem, 92vw); padding: clamp(1.2rem, 4vw, 1.75rem); border: 1px solid var(--line); border-radius: 1.25rem; background: var(--surface); color: var(--text); box-shadow: 0 24px 80px #0009; }
-  #recommend::backdrop, #cancel-dialog::backdrop { background: #060609ba; backdrop-filter: blur(5px); }
+  #cancel-dialog { margin: auto; width: min(32rem, 92vw); padding: clamp(1.2rem, 4vw, 1.75rem); border: 1px solid var(--line); border-radius: 1.25rem; background: var(--surface); color: var(--text); box-shadow: 0 24px 80px #0009; }
+  #cancel-dialog::backdrop { background: #060609ba; backdrop-filter: blur(5px); }
   #cancel-dialog h2 { font-size: 1.4rem; }
   #cancel-dialog p { margin-top: .75rem; line-height: 1.55; }
   #cancel-dialog form { display: flex; flex-wrap: wrap; gap: .65rem; padding-top: 1.5rem; }
