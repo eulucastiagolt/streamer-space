@@ -2,10 +2,14 @@
 import Icon from '../../components/Icon.astro';
 import SiteLayout from '../../layouts/SiteLayout.astro';
 import { sellingPro } from '../../lib/billing';
+import SubscriptionPrice from '../../components/SubscriptionPrice.astro';
+import { proPlans } from '../../lib/pro-plans';
+import { loadSubscriptionOffer } from '../../lib/subscription-offer';
 
 export const prerender = false;
 
 const canSubscribe = !import.meta.env.DEV && sellingPro(Astro.url, import.meta.env.DEV);
+const { discount } = await loadSubscriptionOffer(Astro, import.meta.env.DEV);
 
 const home = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
 const description = 'Compare os recursos e limites para os planos Grátis e Pro do Streamer Space.';
@@ -51,7 +55,7 @@ const groups = [
   ] },
 ];
 ---
-<SiteLayout title="Grátis ou Pro? · Streamer Space" description={description}>
+<SiteLayout promotionHandled title="Grátis ou Pro? · Streamer Space" description={description}>
   <div class="comparison site-intro">
     <div class="shell">
       <a class="text-button back" href={`${home}#planos`}><Icon name="chevron" size={18} /> Voltar aos planos</a>
@@ -61,6 +65,12 @@ const groups = [
         <p>{description} Novos recursos e integrações dependem da disponibilidade na versão do aplicativo e na plataforma conectada.</p>
       </header>
 
+      {canSubscribe && discount && <div class="comparison-prices">
+        {(['monthly', 'annual'] as const).map(plan => <div>
+          <h2>{proPlans[plan].name}</h2>
+          <SubscriptionPrice plan={plan} discount={discount} />
+        </div>)}
+      </div>}
       <div class="matrix">
         <table>
           <caption class="sr-only">Comparação de recursos entre os planos Grátis e Pro</caption>
@@ -101,6 +111,9 @@ const groups = [
   .comparison-intro { margin-block: clamp(1.25rem, 3.5vw, 2.5rem) clamp(1.5rem, 4vw, 2.75rem); }
   .comparison-intro h1 { margin-top: .4rem; font-size: clamp(2.5rem, 7vw, 4.5rem); line-height: 1.05; }
   .comparison-intro p:last-child { margin-top: .7rem; color: var(--muted); }
+  .comparison-prices { display: flex; flex-wrap: wrap; gap: 1rem; margin-bottom: 1rem; }
+  .comparison-prices > div { flex: 1 1 14rem; padding: 1rem; background: var(--surface); border: var(--card-border); border-radius: var(--card-radius); }
+  .comparison-prices h2 { font-size: 1rem; margin-bottom: .35rem; }
   .matrix { overflow: hidden; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
   table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: .9375rem; text-align: left; }
   th, td { padding: .75rem clamp(.55rem, 2.5vw, 1.5rem); overflow-wrap: anywhere; }

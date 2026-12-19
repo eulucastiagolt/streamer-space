@@ -12,9 +12,11 @@ type Promotion = {
   max_redemptions: number | null;
   times_redeemed: number;
   metadata: Record<string, string>;
+  promotion?: { type: string; coupon?: string };
 };
 
 export class InvalidPromotion extends Error {}
+export type SubscriptionDiscount = { percent: number; duration: 'once' | 'forever' };
 
 const managed = (row: Promotion) => row.metadata?.ss_subscription_coupon === '1';
 
@@ -38,14 +40,29 @@ export async function listPromotions(stripe: Stripe) {
   return rows;
 }
 
-export async function findPromotion(stripe: Stripe, code: string) {
+async function eligiblePromotion(stripe: Stripe, code: string) {
   if (promotionCode(code) !== code) throw new InvalidPromotion();
   for await (const row of promotions(stripe, { code, active: 'true' })) {
     if (managed(row) && row.active && !row.customer && row.code.toUpperCase() === code &&
         (row.expires_at === null || row.expires_at * 1000 > Date.now()) &&
-        (row.max_redemptions === null || row.times_redeemed < row.max_redemptions)) return row.id;
+        (row.max_redemptions === null || row.times_redeemed < row.max_redemptions)) return row;
   }
   throw new InvalidPromotion();
+}
+
+export async function findPromotion(stripe: Stripe, code: string) {
+  return (await eligiblePromotion(stripe, code)).id;
+}
+
+export async function promotionDiscount(stripe: Stripe, code: string): Promise<SubscriptionDiscount | undefined> {
+  const row = await eligiblePromotion(stripe, code);
+  const coupon = row.promotion;
+  if (coupon?.type !== 'coupon' || !coupon.coupon) return;
+  const { valid, duration, percent_off: percent } = await stripe.request<{
+    valid: boolean; duration: string; percent_off: number | null;
+  }>('coupons/' + encodeURIComponent(coupon.coupon));
+  if (valid && percent !== null && Number.isInteger(percent) && percent >= 1 && percent <= 99 &&
+      (duration === 'once' || duration === 'forever')) return { percent, duration };
 }
 
 export async function createPromotion(stripe: Stripe, form: URLSearchParams) {

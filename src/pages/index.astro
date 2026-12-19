@@ -9,11 +9,13 @@ import Pricing from '../components/Pricing.astro';
 import Studio from '../components/Studio.astro';
 import SiteLayout from '../layouts/SiteLayout.astro';
 import { blogUrl, getPublishedPosts } from '../lib/blog';
+import { loadSubscriptionOffer } from '../lib/subscription-offer';
 
 export const prerender = false;
 
 const feedback = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/feedback/`;
-const latestPosts = (await getPublishedPosts()).slice(0, 3);
+const [posts, { discount }] = await Promise.all([getPublishedPosts(), loadSubscriptionOffer(Astro, import.meta.env.DEV)]);
+const latestPosts = posts.slice(0, 3);
 
 const features = [
   { icon: 'pulse', title: 'Painel em tempo real', description: 'Veja o chat, os presentes, as curtidas e o pico de espectadores da sessão.' },
@@ -28,6 +30,7 @@ const features = [
 
 ---
 <SiteLayout
+  promotionHandled
   shareImage="guia/imagens/painel-da-live.png"
   shareImageAlt="Painel da live do Streamer Space"
   title="Streamer Space — Seu painel para lives no TikTok"
@@ -69,7 +72,7 @@ const features = [
   <Studio />
   <Interactions />
   <GettingStarted />
-  <Pricing />
+  <Pricing discount={discount} />
   <section class="shell home-blog" id="blog" aria-labelledby="home-blog-title">
     <div class="home-blog-heading" data-scroll-reveal>
       <h2 id="home-blog-title">Últimos posts do blog</h2>

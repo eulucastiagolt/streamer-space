@@ -10,6 +10,9 @@ import { localLoginHint } from '../lib/streamer-web-login';
 import type { loadAccountPage } from '../lib/account-page';
 import { billing, billingAvailable, sellingPro } from '../lib/billing';
 import { proPlans } from '../lib/pro-plans';
+import { promotionCode } from '../lib/promotion-code';
+import type { SubscriptionDiscount } from '../lib/stripe-promotions';
+import SubscriptionPrice from './SubscriptionPrice.astro';
 import { benefit, isAdmin } from '../lib/partnerships';
 import { privacyStaff } from '../lib/privacy';
 import { syncAgencyIdentity } from '../lib/agencies';
@@ -23,8 +26,8 @@ type Tab = keyof typeof tabs;
 type Props = Awaited<ReturnType<typeof loadAccountPage>> & (
   | { section: 'perfil'; profileCsrf: string }
   | { section: Exclude<Tab, 'perfil'>; profileCsrf?: never }
-) & { subscriptionCoupon?: string };
-const { section: tab, account, profile, loginUnavailable, profileCsrf, subscriptionCoupon } = Astro.props;
+) & { subscriptionCoupon?: string; subscriptionDiscount?: SubscriptionDiscount };
+const { section: tab, account, profile, loginUnavailable, profileCsrf, subscriptionCoupon, subscriptionDiscount } = Astro.props;
 const live = account && tab === 'perfil' ? await readLive(account.id).catch(() => null) : null;
 const feedback = {
   'tiktok-salvo': 'Perfil da live atualizado.',
@@ -74,7 +77,7 @@ const managedPlan = state?.plans.find(item => item.manageable)?.plan;
 const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : (['monthly', 'annual'] as const);
 ---
 
-<SiteLayout referralHandled title={tabs[tab] + " · Minha conta · Streamer Space"} description="Gerencie seu perfil, a segurança e o plano da sua conta Streamer Space." signedIn={!!account} accountName={name} accountPhoto={account?.photo}>
+<SiteLayout referralHandled promotionHandled={tab === 'faturamento'} title={tabs[tab] + " · Minha conta · Streamer Space"} description="Gerencie seu perfil, a segurança e o plano da sua conta Streamer Space." signedIn={!!account} accountName={name} accountPhoto={account?.photo}>
   <section class="account-background" aria-labelledby="account-title">
     <div class="shell account">
     {account && <h1 id="account-title">Minha conta</h1>}
@@ -178,15 +181,22 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
                   const item = state?.plans.find(item => item.plan === plan);
                   const subscription = sandbox ? item?.active : item?.manageable;
                   const pending = state?.open?.plan === plan;
+                  const checkoutAvailable = canSubscribe && !active && state && !state.blocked && (!state.open || state.open.url);
+                  const discount = checkoutAvailable ? subscriptionDiscount : undefined;
                   return (
-                    <div class:list={['offer', { annual, subscribed: !!active }]}>
+                    <div class:list={['offer', { annual, subscribed: !!active }]} data-price-coupon={discount ? subscriptionCoupon : undefined}>
                       <div class="offer-heading">
                         <h4><Icon name={annual ? 'gift' : 'bolt'} size={20} />{offer.name}</h4>
                         {active ? <span role="status">Ativo</span>
-                          : annual && <span>Economize {money(savings)}/ano</span>}
+                          : annual && !discount && <span>Economize {money(savings)}/ano</span>}
                       </div>
-                      <div class="price"><strong>{money(active ? subscription?.amount ?? offer.price : annual ? offer.price / 12 : offer.price)}</strong> / {active && annual ? 'ano' : 'mês'}</div>
-                      <p>{active && annual ? 'Cobrança anual' : annual ? money(offer.price) + ' por ano' : 'Cobrança mensal'}{active && subscription?.promotion && ' · Preço antes do desconto'}</p>
+                      <div data-regular-price hidden={!!discount}>
+                        <div class="price"><strong>{money(active ? subscription?.amount ?? offer.price : annual ? offer.price / 12 : offer.price)}</strong> / {active && annual ? 'ano' : 'mês'}</div>
+                        <p>{active && annual ? 'Cobrança anual' : annual ? money(offer.price) + ' por ano' : 'Cobrança mensal'}{active && subscription?.promotion && ' · Preço antes do desconto'}</p>
+                      </div>
+                      {discount && <div class="discounted-price" data-discounted-price>
+                        <SubscriptionPrice plan={plan} discount={discount} />
+                      </div>}
                       {active && periodDate && <p>Fim do período atual em <time datetime={periodEnd}>{periodDate}</time></p>}
                       {subscription?.cancelsAtPeriodEnd && <p>Renovação cancelada.</p>}
                       {subscription && !subscription.cancelsAtPeriodEnd && (
@@ -204,7 +214,7 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
                           </dialog>
                         </div>
                       )}
-                      {canSubscribe && !active && state && !state.blocked && (!state.open || state.open.url) && (
+                      {checkoutAvailable && (
                         <form action={home + 'api/account/subscribe'} method="post" data-subscribe>
                           <input type="hidden" name="plan" value={plan} />
                           <label class="subscription-coupon">Cupom de assinatura <input name="coupon" value={subscriptionCoupon} maxlength="40" autocomplete="off" /></label>
@@ -259,7 +269,13 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
           <span><Icon name="users" size={40} /></span>
         </div>
         <h1 id="account-title">Minha conta</h1>
-        {subscriptionCoupon && <p>Entre para usar o cupom de assinatura <strong>{subscriptionCoupon}</strong>.</p>}
+        {subscriptionCoupon && <p>{subscriptionDiscount ? 'Entre para assinar com ' : 'Código informado '}<strong>{subscriptionCoupon}</strong>.</p>}
+        {subscriptionDiscount && <div class="offers guest-offers">
+          {(['monthly', 'annual'] as const).map(plan => <div class="offer">
+            <h2>{proPlans[plan].name}</h2>
+            <SubscriptionPrice plan={plan} discount={subscriptionDiscount} />
+          </div>)}
+        </div>}
         {Astro.cookies.has(referralCookie) ? <p>Você recebeu uma indicação. Guardamos o código neste navegador por 90 dias. Entre com o Google para vinculá-lo à sua conta.</p> :
           <p>Entre para editar seu perfil, gerenciar seus dados e acompanhar seu plano.</p>}
         <button class="account-signup" type="button" data-login aria-haspopup="dialog" aria-controls="login-dialog">
@@ -273,6 +289,20 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
 
 <script>
   import '../lib/subscribe-form';
+  import { promotionCode } from '../lib/promotion-code';
+  for (const offer of document.querySelectorAll<HTMLElement>('[data-price-coupon]')) {
+    const input = offer.querySelector<HTMLInputElement>('[name="coupon"]');
+    const regular = offer.querySelector<HTMLElement>('[data-regular-price]');
+    const discounted = offer.querySelector<HTMLElement>('[data-discounted-price]');
+    if (!input || !regular || !discounted) continue;
+    const update = () => {
+      const matches = promotionCode(input.value) === offer.dataset.priceCoupon;
+      regular.hidden = matches;
+      discounted.hidden = !matches;
+    };
+    input.addEventListener('input', update);
+    update();
+  }
   for (const time of document.querySelectorAll<HTMLTimeElement>('time[data-live-date]')) {
     time.textContent = new Date(time.dateTime).toLocaleString('pt-BR');
   }
@@ -407,6 +437,9 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
   .offer-heading span { border-radius: 2rem; background: #ff843c19; color: var(--accent-hover); padding: .28rem .6rem; font-size: .75rem; font-weight: 650; }
   .subscribed span { color: var(--green); background: #84e5a514; }
   .price { margin-top: 1rem; color: var(--muted); font-size: .9rem; }
+  .discounted-price { margin-top: 1rem; }
+  .guest-offers { text-align: left; margin-block: 1rem; }
+  .guest-offers h2 { font-size: 1rem; }
   .price strong { color: var(--text); font: 700 2rem/1.3 var(--font-display); letter-spacing: -.05em; }
   .offer p { margin: .25rem 0 0; }
   .offer form { margin-top: auto; padding-top: 1.2rem; }

@@ -1,0 +1,30 @@
+---
+import { proPlans, type ProPlan } from '../lib/pro-plans';
+import type { SubscriptionDiscount } from '../lib/stripe-promotions';
+
+interface Props {
+  plan: ProPlan;
+  discount: SubscriptionDiscount;
+}
+
+const { plan, discount } = Astro.props;
+const price = proPlans[plan].price;
+const charged = price - Math.round(price * discount.percent / 100);
+const cycle = plan === 'annual' ? 'ano' : 'mês';
+const money = (amount: number) => (amount / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+---
+<div class="subscription-price">
+  <p class="amount">
+    <del><span class="sr-only">Preço original </span>{money(price)}</del>
+    <span><span class="sr-only">Com desconto </span><strong>{money(charged)}</strong> / {cycle}</span>
+  </p>
+  {discount.duration === 'once' && <p>{plan === 'annual' ? 'Primeiro ano' : 'Primeiro mês'}. Depois, {money(price)} / {cycle}.</p>}
+</div>
+
+<style>
+  .subscription-price { min-width: 0; }
+  .subscription-price p { color: var(--muted); font-size: .875rem; }
+  .amount { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .55rem; }
+  del { text-decoration-thickness: 1px; }
+  strong { color: var(--text); font: 750 clamp(1.35rem, 2.7vw, 2.2rem)/1.15 var(--font-display); }
+</style>

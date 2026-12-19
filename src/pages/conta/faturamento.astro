@@ -2,13 +2,13 @@
 import AccountPage from '../../components/AccountPage.astro';
 
 import { loadAccountPage } from '../../lib/account-page';
-import { promotionCode, promotionCookie, promotionParam, rememberPromotion } from '../../lib/promotion-code';
+import { loadSubscriptionOffer } from '../../lib/subscription-offer';
 
 export const prerender = false;
 const section = 'faturamento';
-const data = await loadAccountPage(Astro, section);
-const fromLink = promotionParam(Astro.url);
-if (fromLink) rememberPromotion(Astro.cookies, Astro.url, fromLink);
-const subscriptionCoupon = fromLink ?? promotionCode(Astro.cookies.get(promotionCookie)?.value);
+const [data, { code, discount }] = await Promise.all([
+  loadAccountPage(Astro, section),
+  loadSubscriptionOffer(Astro, import.meta.env.DEV),
+]);
 ---
-<AccountPage section={section} {...data} subscriptionCoupon={subscriptionCoupon} />
+<AccountPage section={section} {...data} subscriptionCoupon={code} subscriptionDiscount={discount} />

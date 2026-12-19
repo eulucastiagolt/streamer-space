@@ -13,6 +13,7 @@ interface Props {
   description: string;
   documentation?: boolean;
   referralHandled?: boolean;
+  promotionHandled?: boolean;
   shareImage?: string;
   shareImageAlt?: string;
   shareType?: 'website' | 'article';
@@ -45,12 +46,12 @@ const navigation = [
 ] as const;
 ---
 <!doctype html>
-<html lang={activeLanguage.code} data-referral-handled={Astro.props.referralHandled || undefined}>
+<html lang={activeLanguage.code} data-referral-handled={Astro.props.referralHandled || undefined} data-promotion-handled={Astro.props.promotionHandled || undefined}>
   <head>
     <meta charset="UTF-8" />
     <script>
       import { referralParam } from '../lib/referral-link';
-      import { promotionBillingPath, promotionParam } from '../lib/promotion-code';
+      import { promotionParam } from '../lib/promotion-code';
       const page = new URL(location.href);
       const code = referralParam(page);
       if (code && !document.documentElement.hasAttribute('data-referral-handled')) {
@@ -60,7 +61,7 @@ const navigation = [
         }).catch(() => console.warn('Não foi possível registrar a indicação.'));
       }
       const coupon = promotionParam(page);
-      if (coupon && page.pathname !== promotionBillingPath) {
+      if (coupon && !document.documentElement.hasAttribute('data-promotion-handled')) {
         const capture = new URL('/api/account/capture-coupon', page);
         capture.searchParams.set('cupom', coupon);
         void fetch(capture, {

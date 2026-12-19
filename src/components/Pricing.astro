@@ -5,6 +5,11 @@ import { routes } from '../lib/site-locales';
 import { proPlans } from '../lib/pro-plans';
 import { sellingPro } from '../lib/billing';
 import Icon from './Icon.astro';
+import SubscriptionPrice from './SubscriptionPrice.astro';
+import type { SubscriptionDiscount } from '../lib/stripe-promotions';
+
+interface Props { discount?: SubscriptionDiscount }
+const { discount } = Astro.props;
 
 const compareUrl = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/planos/comparar/`;
 const canSubscribe = !import.meta.env.DEV && sellingPro(Astro.url, import.meta.env.DEV);
@@ -65,12 +70,17 @@ const questions = [
         <article class:list={['plan', { annual: id === 'annual' }]} data-scroll-reveal>
           <div class="plan-heading">
             <span class="feature-icon"><Icon name={icon} size={20} /></span>
-            {id === 'annual' && <span class="savings">Economize {savings}</span>}
+            {id === 'annual' && !discount && <span class="savings">Economize {savings}</span>}
           </div>
           <h3>{name}</h3>
           <p class="plan-description">{description}</p>
-          <p class="plan-price"><strong>{price}</strong> <span>/ mês</span></p>
-          <p class="plan-note">{note}</p>
+          {id !== 'free' && discount ? <>
+            <SubscriptionPrice plan={id} discount={discount} />
+            <p class="plan-note">{id === 'annual' ? 'Cobrança anual' : 'Cobrança mensal'}</p>
+          </> : <>
+            <p class="plan-price"><strong>{price}</strong> <span>/ mês</span></p>
+            <p class="plan-note">{note}</p>
+          </>}
           <div class="plan-action">
             {id === 'free' ? (
               <a class="primary-button" href={routes.download}><Icon name="download" size={17} /> Comece grátis</a>
