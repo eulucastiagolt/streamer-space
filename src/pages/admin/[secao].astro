@@ -14,6 +14,6 @@ if ((section==='cupons' && params.has('benefit')) ||
     ((section==='convites' || section==='beneficiarios') && params.has('partner'))) {
   return Astro.redirect('/admin/'+section+'/cadastro/'+Astro.url.search);
 }
-const dashboard = await loadAdminDashboard(Astro);
+const dashboard = await loadAdminDashboard(Astro, section);
 ---
 <AdminDashboard section={section as AdminSection} dashboard={dashboard} />

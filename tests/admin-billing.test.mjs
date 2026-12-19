@@ -18,12 +18,13 @@ test('preserva checkout sem atribuí-lo a uma conta diferente', () => {
 });
 
 test('distingue pagamentos, checkouts expirados e assinaturas em atraso', () => {
-  const subscription = { id: 'sub_mine', status: 'past_due', currentPeriodEnd: '2026-12-31T00:00:00Z' };
+  const subscription = { id: 'sub_mine', amount: 2990, status: 'past_due', currentPeriodEnd: '2026-12-31T00:00:00Z' };
   const rows = reconcile(accounts, [
     { session: { ...session, status: 'complete', payment_status: 'paid' }, plan: 'monthly', subscription },
     { session: { ...session, status: 'expired' }, plan: 'monthly' },
   ]);
   assert.deepEqual(rows.map(r => [r.name, r.state]), [['Ana', 'Pago'], ['Ana', 'Em atraso'], ['Ana', 'Expirado']]);
+  assert.equal(rows[1].amount, 2990);
 });
 
 test('bloqueia consulta sem administrador e fora do ambiente local', async () => {

@@ -46,6 +46,7 @@ test('privacidade pela função Netlify e SQL local, sem envio a provedores reai
     '006-benefits.sql', '009-desktop.sql', '010-stripe-customers.sql', '012-desktop-sessions.sql',
     '013-admins.sql', '014-google-tts.sql', '015-email-studio.sql', '017-device-names.sql',
     '018-api-account-usage.sql', '019-privacy-requests.sql', '020-email-notifications.sql', '021-email-template-delete.sql',
+    '024-referrals.sql', '028-tiktok-live.sql',
   ]) {
     await db.exec(await readFile(new URL('../db/migrations/' + filename, import.meta.url), 'utf8'));
   }
@@ -129,11 +130,11 @@ test('privacidade pela função Netlify e SQL local, sem envio a provedores reai
       assert.equal(url.searchParams.get('customer'), 'cus_FixtureA');
       return Response.json({ has_more: false, data: [{
         id: 'cs_live_fixture', livemode: true, mode: 'subscription', client_reference_id: billingReference(idA),
-        customer: 'cus_FixtureA', currency: 'brl', amount_total: 2990, status: 'complete', payment_status: 'paid',
+        customer: 'cus_FixtureA', currency: 'brl', amount_total: 4990, status: 'complete', payment_status: 'paid',
         metadata: { streamer_price: 'price_fixturemonthly' },
         subscription: { id: 'sub_FixtureA', livemode: true, status: 'active', cancel_at_period_end: false,
           items: { has_more: false, data: [{ quantity: 1, current_period_end: Math.floor(Date.now()/1000) + 86400,
-            price: { id: 'price_fixturemonthly', livemode: true, currency: 'brl', unit_amount: 2990,
+            price: { id: 'price_fixturemonthly', livemode: true, currency: 'brl', unit_amount: 4990,
               recurring: { interval: 'month', interval_count: 1 } } }] } },
       }] });
     }

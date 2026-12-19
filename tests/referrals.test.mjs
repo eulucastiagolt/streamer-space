@@ -36,7 +36,7 @@ test('contas únicas, conversão Stripe, crédito e resgate concorrentes', {
   [{id:campaign}] = await sql`INSERT INTO ss_referral_campaigns(name,days) VALUES ('Test',7) RETURNING id`;
   Object.assign(process.env,{STREAMER_BILLING_SANDBOX:'true',STRIPE_SECRET_KEY:'sk_test_mock',STRIPE_MONTHLY_PRICE_ID:'price_m',STRIPE_ANNUAL_PRICE_ID:'price_y'});
   const url = new URL('http://localhost:4321');
-  const price = {id:'price_m', active:true, currency:'brl', livemode:false, unit_amount:2990, recurring:{interval:'month',interval_count:1}};
+  const price = {id:'price_m', active:true, currency:'brl', livemode:false, unit_amount:4990, recurring:{interval:'month',interval_count:1}};
   const api = billing(url,true,buyer);
   const realFetch = globalThis.fetch;
   let row;
@@ -47,7 +47,7 @@ test('contas únicas, conversão Stripe, crédito e resgate concorrentes', {
     assert.equal(options.body.get('metadata[ss_campaign]'),campaign);
     row = {id:'cs_test_'+buyer, status:'open', payment_status:'unpaid', client_reference_id:billingReference(buyer),
       metadata:{streamer_price:'price_m',ss_campaign:campaign},mode:'subscription',livemode:false,
-      amount_total:2990,currency:'brl',success_url:url.origin+'/conta/faturamento/',url:'https://checkout.stripe.com/'};
+      amount_total:4990,currency:'brl',success_url:url.origin+'/conta/faturamento/',url:'https://checkout.stripe.com/'};
     return Response.json(row);
   });
   await sql`DELETE FROM ss_referrals WHERE buyer=${buyer}`;

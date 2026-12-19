@@ -31,7 +31,7 @@ export function reconcile(accounts: Account[], checkouts: Checkouts) {
     if (!subscription) continue;
     const active = subscription.status === 'active';
     rows.push({
-      ...base, kind: 'Assinatura', id: subscription.id, amount: proPlans[plan].price,
+      ...base, kind: 'Assinatura', id: subscription.id, amount: subscription.amount,
       date: subscription.canceledAt ?? subscription.currentPeriodEnd,
       label: subscription.canceledAt ? 'Cancelamento' :
         active && !subscription.cancelsAtPeriodEnd ? 'Próxima cobrança' : 'Fim do período',

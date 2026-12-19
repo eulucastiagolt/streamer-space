@@ -2,9 +2,11 @@
 import AccountPage from '../../components/AccountPage.astro';
 
 import { loadAccountPage } from '../../lib/account-page';
+import { formToken } from '../../lib/privacy';
 
 export const prerender = false;
 const section = 'perfil';
 const data = await loadAccountPage(Astro, section);
+const profileCsrf = data.account && data.profile ? await formToken(Astro.session, 'profile-edit-' + data.account.id) : '';
 ---
-<AccountPage section={section} {...data} />
+<AccountPage section={section} {...data} profileCsrf={profileCsrf} />

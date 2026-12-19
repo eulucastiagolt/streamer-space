@@ -11,13 +11,13 @@ const env = {
 };
 const reference = billingReference('user');
 const price = {
-  id: 'price_year', livemode: false, active: true, currency: 'brl', unit_amount: 29900,
+  id: 'price_year', livemode: false, active: true, currency: 'brl', unit_amount: 49900,
   recurring: { interval: 'year', interval_count: 1 },
 };
-const monthly = { ...price, id: 'price_month', unit_amount: 2990, recurring: { interval: 'month', interval_count: 1 } };
+const monthly = { ...price, id: 'price_month', unit_amount: 4990, recurring: { interval: 'month', interval_count: 1 } };
 const session = {
   id: 'cs_test_order', livemode: false, client_reference_id: reference, mode: 'subscription',
-  metadata: { streamer_price: price.id }, status: 'open', payment_status: 'unpaid', amount_total: 29900,
+  metadata: { streamer_price: price.id }, status: 'open', payment_status: 'unpaid', amount_total: 49900,
   currency: 'brl', success_url: back, url: checkoutUrl, subscription: null,
 };
 const subscription = {
@@ -198,4 +198,58 @@ test('produção isola o cliente Stripe, mantém acesso ao suspender vendas e ca
   const state = await subscriber.status();
   assert.equal(state.active, 'annual');
   assert.equal(state.plans.find(item => item.plan === 'annual').active.cancelsAtPeriodEnd, true);
+});
+
+test('aplica o cupom no checkout e reconhece a assinatura pelo subtotal', async t => {
+  let row = session;
+  let creations = 0;
+  let expired = false;
+  const promotion = 'promo_streamer';
+  t.mock.method(globalThis, 'fetch', async (input, options) => {
+    const target = new URL(input);
+    if (target.pathname === '/v1/promotion_codes') {
+      const code = target.searchParams.get('code');
+      return Response.json({ has_more: false, data: code === 'STREAMER' ? [{
+        id: promotion, active: true, code, customer: null, expires_at: null,
+        max_redemptions: null, times_redeemed: 0, metadata: { ss_subscription_coupon: '1' },
+      }] : [] });
+    }
+    if (target.pathname === '/v1/prices/price_year') return Response.json(price);
+    if (target.pathname === '/v1/checkout/sessions/' + session.id + '/expire') {
+      expired = true;
+      row = { ...row, status: 'expired' };
+      return Response.json(row);
+    }
+    assert.equal(target.pathname, '/v1/checkout/sessions');
+    if (options.method === 'GET') return Response.json({ data: row ? [row] : [], has_more: false });
+    creations++;
+    assert.equal(options.body.get('discounts[0][promotion_code]'), promotion);
+    assert.equal(options.body.get('metadata[ss_promotion]'), promotion);
+    row = { ...session, id: 'cs_test_discount', metadata: { ...session.metadata, ss_promotion: promotion },
+      amount_subtotal: price.unit_amount, amount_total: 39920 };
+    return Response.json(row);
+  });
+  const client = billing(url, true, 'user', env);
+  await assert.rejects(client.checkoutDetails('annual', undefined, 'INVALID'));
+  assert.equal(expired, false);
+  assert.equal((await client.checkoutDetails('annual', undefined, 'STREAMER')).url, checkoutUrl);
+  assert.equal((await client.checkoutDetails('annual', undefined, 'STREAMER')).url, checkoutUrl);
+  assert.equal(creations, 1);
+  assert.equal(expired, true);
+  row = { ...row, status: 'complete', payment_status: 'paid', subscription };
+  assert.equal((await client.status()).active, 'annual');
+});
+
+test('reconhece assinantes que permanecem no preço antigo', async t => {
+  const legacy = { ...price, id: 'price_legacy', unit_amount: 29900 };
+  const row = { ...session, status: 'complete', payment_status: 'paid', amount_total: legacy.unit_amount,
+    metadata: { streamer_price: legacy.id },
+    subscription: { ...subscription, items: { has_more: false,
+      data: [{ ...subscription.items.data[0], price: legacy }],
+    } },
+  };
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [row], has_more: false }));
+  const client = billing(url, true, 'user', { ...env, STRIPE_LEGACY_ANNUAL_PRICE_ID: legacy.id });
+  assert.equal((await client.status()).plans.find(item => item.plan === 'annual').active.amount, 29900);
+  assert.equal(await client.checkout('annual'), back);
 });

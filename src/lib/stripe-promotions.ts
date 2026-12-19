@@ -1,0 +1,94 @@
+import { createHash } from 'node:crypto';
+import type { stripeBilling } from './billing.ts';
+import { promotionCode } from './promotion-code.ts';
+
+type Stripe = ReturnType<typeof stripeBilling>;
+type Promotion = {
+  id: string;
+  code: string;
+  active: boolean;
+  customer: string | null;
+  expires_at: number | null;
+  max_redemptions: number | null;
+  times_redeemed: number;
+  metadata: Record<string, string>;
+};
+
+export class InvalidPromotion extends Error {}
+
+const managed = (row: Promotion) => row.metadata?.ss_subscription_coupon === '1';
+
+async function* promotions(stripe: Stripe, filters: Record<string, string> = {}) {
+  const query = new URLSearchParams({ limit: '100', ...filters });
+  const seen = new Set<string>();
+  for (;;) {
+    const { data, has_more } = await stripe.request<{ data: Promotion[]; has_more: boolean }>('promotion_codes?' + query);
+    yield* data;
+    if (!has_more) return;
+    const cursor = data.at(-1)?.id;
+    if (!cursor || seen.has(cursor)) throw Error('Paginação inválida da Stripe');
+    seen.add(cursor);
+    query.set('starting_after', cursor);
+  }
+}
+
+export async function listPromotions(stripe: Stripe) {
+  const rows = [];
+  for await (const row of promotions(stripe)) if (managed(row)) rows.push(row);
+  return rows;
+}
+
+export async function findPromotion(stripe: Stripe, code: string) {
+  if (promotionCode(code) !== code) throw new InvalidPromotion();
+  for await (const row of promotions(stripe, { code, active: 'true' })) {
+    if (managed(row) && row.active && !row.customer && row.code.toUpperCase() === code &&
+        (row.expires_at === null || row.expires_at * 1000 > Date.now()) &&
+        (row.max_redemptions === null || row.times_redeemed < row.max_redemptions)) return row.id;
+  }
+  throw new InvalidPromotion();
+}
+
+export async function createPromotion(stripe: Stripe, form: URLSearchParams) {
+  const code = promotionCode(form.get('code'));
+  const name = String(form.get('name') ?? '').trim();
+  const percent = Number(form.get('percent'));
+  const duration = form.get('duration');
+  if (!code || !name || name.length > 40 || !Number.isInteger(percent) || percent < 1 || percent > 99 ||
+      (duration !== 'once' && duration !== 'forever')) throw new InvalidPromotion();
+
+  for await (const row of promotions(stripe, { code, active: 'true' })) {
+    if (row.customer) continue;
+    if (managed(row) && row.metadata.ss_name === name && row.metadata.ss_percent === String(percent) &&
+        row.metadata.ss_duration === duration) return;
+    throw new InvalidPromotion();
+  }
+
+  const products = [...new Set(await Promise.all(Object.values(stripe.prices).map(async id => {
+    const price = await stripe.request<{ product: string }>('prices/' + encodeURIComponent(id));
+    if (!/^prod_[a-zA-Z0-9]+$/.test(price.product)) throw Error('Produto Stripe inválido');
+    return price.product;
+  })))].sort();
+  const id = 'ss_' + createHash('sha256').update(JSON.stringify([code, name, percent, duration, products])).digest('hex').slice(0, 32);
+  const coupon = new URLSearchParams({ id, name, percent_off: String(percent), duration });
+  for (const product of products) coupon.append('applies_to[products][]', product);
+  await stripe.request('coupons', 'POST', coupon, id).catch(async error => {
+    const previous = await stripe.request<{ id: string; valid: boolean }>('coupons/' + id);
+    if (previous.id !== id || !previous.valid) throw error;
+  });
+  await stripe.request('promotion_codes', 'POST', new URLSearchParams({
+    code,
+    'promotion[type]': 'coupon',
+    'promotion[coupon]': id,
+    'metadata[ss_subscription_coupon]': '1',
+    'metadata[ss_name]': name,
+    'metadata[ss_percent]': String(percent),
+    'metadata[ss_duration]': duration,
+  }));
+}
+
+export async function disablePromotion(stripe: Stripe, id: unknown) {
+  if (typeof id !== 'string' || !/^promo_[a-zA-Z0-9]+$/.test(id)) throw new InvalidPromotion();
+  const path = 'promotion_codes/' + id;
+  if (!managed(await stripe.request<Promotion>(path))) throw new InvalidPromotion();
+  await stripe.request(path, 'POST', new URLSearchParams({ active: 'false' }));
+}

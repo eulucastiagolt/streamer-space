@@ -1,8 +1,9 @@
-import type { APIContext } from 'astro';
+import type { AstroGlobal } from 'astro';
 import { currentWebAccount } from './streamer-web-login';
 import { isAdmin, overview } from './partnerships';
+import { formToken } from './privacy';
 
-export async function loadAdminDashboard(context: Pick<APIContext, 'session' | 'response'>) {
+export async function loadAdminDashboard(context: Pick<AstroGlobal, 'session' | 'response'>, section?: string) {
   context.response.headers.set('Cache-Control', 'private, no-store');
   context.response.headers.set('X-Robots-Tag', 'noindex');
   const user = await currentWebAccount(context.session).catch(() => null);
@@ -14,5 +15,7 @@ export async function loadAdminDashboard(context: Pick<APIContext, 'session' | '
     return null;
   }) : null;
   if (!data) context.response.status = allowed ? 503 : 403;
-  return { user, allowed, data };
+  const promotionCsrf = user && data && section === 'cupons'
+    ? await formToken(context.session, 'subscription-coupons-' + user.id) : undefined;
+  return { user, allowed, data, promotionCsrf };
 }

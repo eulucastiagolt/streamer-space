@@ -2,6 +2,7 @@ import { linkReferral, prepareReferral, creditReferral } from './referrals.ts';
 import { createHash } from 'node:crypto';
 import { checkoutOrigin, proPlans, type ProPlan } from './pro-plans.ts';
 import { saveStripeCustomer, stripeCustomer } from './stripe-customers.ts';
+import { findPromotion, InvalidPromotion } from './stripe-promotions.ts';
 
 export function localBilling(url: URL, dev: boolean, env = process.env) {
   return dev && env.STREAMER_BILLING_SANDBOX === 'true' &&
@@ -17,7 +18,12 @@ function billingConfig(url: URL, dev: boolean, env: NodeJS.ProcessEnv) {
   const keyPattern = live ? /^(sk|rk)_live_[a-zA-Z0-9_]+$/ : /^(sk|rk)_test_[a-zA-Z0-9_]+$/;
   if (!key || !keyPattern.test(key) || !monthly || !annual ||
       !monthly.startsWith('price_') || !annual.startsWith('price_') || monthly === annual) return;
-  return { key, live, prices: { monthly, annual } };
+  const prefix = live ? 'STRIPE_LIVE_' : 'STRIPE_';
+  const legacy = {
+    monthly: env[prefix + 'LEGACY_MONTHLY_PRICE_ID'],
+    annual: env[prefix + 'LEGACY_ANNUAL_PRICE_ID'],
+  };
+  return { key, live, prices: { monthly, annual }, legacy };
 }
 
 export function billingAvailable(url: URL, dev: boolean, env = process.env) {
@@ -31,6 +37,7 @@ export function sellingPro(url: URL, dev: boolean, env = process.env) {
 
 type Price = {
   id: string;
+  product: string;
   livemode: boolean;
   active: boolean;
   currency: string;
@@ -56,6 +63,7 @@ type Session = {
   status: string;
   payment_status: string;
   amount_total: number | null;
+  amount_subtotal?: number | null;
   currency: string | null;
   customer: string | null;
   created: number;
@@ -73,12 +81,13 @@ export const billingReference = (account: string) =>
 const plans = ['monthly', 'annual'] as const;
 type Checkout = { url: string; id?: string };
 export class InvalidReferral extends Error {}
-const pending = new Map<string, { code?: string; plan: ProPlan; request: Promise<Checkout> }>();
+const pending = new Map<string, { code?: string; coupon?: string; plan: ProPlan; request: Promise<Checkout> }>();
+const legacyAmounts = { monthly: 2990, annual: 29900 };
 const date = (unix: number) => new Date(unix * 1000).toISOString();
 
-function matchesPrice(price: Price, plan: ProPlan, id: string, live: boolean) {
+function matchesPrice(price: Price, plan: ProPlan, id: string, live: boolean, amount: number = proPlans[plan].price) {
   return price.id === id && price.livemode === live && price.currency === 'brl' &&
-    price.unit_amount === proPlans[plan].price && price.recurring?.interval === proPlans[plan].interval &&
+    price.unit_amount === amount && price.recurring?.interval === proPlans[plan].interval &&
     price.recurring.interval_count === 1;
 }
 
@@ -91,7 +100,7 @@ function checkoutUrl(value: string | null) {
 export function stripeBilling(url: URL, dev: boolean, env = process.env) {
   const config = billingConfig(url, dev, env);
   if (!config) throw Error('Configure a Stripe');
-  const { key, live, prices } = config;
+  const { key, live, prices, legacy } = config;
 
   async function request<T>(path: string, method = 'GET', body?: URLSearchParams, idempotencyKey?: string): Promise<T> {
     const response = await fetch('https://api.stripe.com/v1/' + path, {
@@ -110,8 +119,13 @@ export function stripeBilling(url: URL, dev: boolean, env = process.env) {
     if (session.livemode !== live || session.mode !== 'subscription' ||
         !session.id.startsWith(live ? 'cs_live_' : 'cs_test_') || !session.client_reference_id ||
         !/^ss-[a-f0-9]{32}$/.test(session.client_reference_id) || session.currency !== 'brl') return;
-    return plans.find(plan => session.metadata?.streamer_price === prices[plan] &&
-      session.amount_total === proPlans[plan].price);
+    const id = session.metadata?.streamer_price;
+    const subtotal = session.amount_subtotal ?? session.amount_total;
+    const total = session.amount_total;
+    if (!id || subtotal === null || total === null || total < 0 || total > subtotal ||
+        (!session.metadata?.ss_promotion && total !== subtotal)) return;
+    return plans.find(plan => (id === prices[plan] && subtotal === proPlans[plan].price) ||
+      (id === legacy[plan] && subtotal === legacyAmounts[plan]));
   }
 
   function readSubscription(session: Session, plan: ProPlan) {
@@ -119,9 +133,13 @@ export function stripeBilling(url: URL, dev: boolean, env = process.env) {
     if (session.status !== 'complete' || !sub || typeof sub === 'string' || sub.livemode !== live ||
         !/^sub_[a-zA-Z0-9]+$/.test(sub.id) || sub.items?.has_more !== false || sub.items.data.length !== 1) return;
     const [item] = sub.items.data;
-    if (item.quantity !== 1 || !matchesPrice(item.price, plan, prices[plan], live)) return;
+    const id = session.metadata!.streamer_price;
+    const amount = id === prices[plan] ? proPlans[plan].price : legacyAmounts[plan];
+    if (item.quantity !== 1 || !matchesPrice(item.price, plan, id, live, amount)) return;
     return {
       id: sub.id,
+      amount,
+      promotion: session.metadata?.ss_promotion,
       status: sub.status,
       currentPeriodEnd: date(item.current_period_end),
       canceledAt: sub.status === 'canceled' && sub.canceled_at ? date(sub.canceled_at) : undefined,
@@ -159,7 +177,7 @@ export function stripeBilling(url: URL, dev: boolean, env = process.env) {
     return customer.id;
   }
 
-  async function createCheckout(plan: ProPlan, reference: string, back: string, customer?: string, previous?: string, replace?: string, campaign?: string) {
+  async function createCheckout(plan: ProPlan, reference: string, back: string, customer?: string, previous?: string, replace?: string, campaign?: string, promotion?: string) {
     const id = prices[plan];
     const price = await request<Price>('prices/' + encodeURIComponent(id));
     if (!price.active || !matchesPrice(price, plan, id, live)) throw Error('Preço da Stripe inválido');
@@ -181,9 +199,14 @@ export function stripeBilling(url: URL, dev: boolean, env = process.env) {
       cancel_url: back,
     });
     if (campaign) body.set('metadata[ss_campaign]', campaign);
+    if (promotion) {
+      body.set('metadata[ss_promotion]', promotion);
+      body.set('discounts[0][promotion_code]', promotion);
+    }
     if (customer) body.set('customer', customer);
     const session = await request<Session>('checkout/sessions', 'POST', body, reference + '-' + (previous ?? 'first'));
-    if (checkoutPlan(session) !== plan || session.client_reference_id !== reference ||
+    if (checkoutPlan(session) !== plan || session.metadata?.streamer_price !== id ||
+        session.metadata?.ss_promotion !== promotion || session.client_reference_id !== reference ||
         (customer && session.customer !== customer) || session.success_url !== back ||
         session.status !== 'open') throw Error('Checkout da Stripe inválido');
     return { url: checkoutUrl(session.url), id: session.id };
@@ -200,7 +223,7 @@ export function stripeBilling(url: URL, dev: boolean, env = process.env) {
     }
   }
 
-  return { live, sessions, createCustomer, createCheckout, cancelSubscription };
+  return { live, prices, request, sessions, createCustomer, createCheckout, cancelSubscription };
 }
 
 export function billing(url: URL, dev: boolean, account: string, env = process.env) {
@@ -235,6 +258,8 @@ export function billing(url: URL, dev: boolean, account: string, env = process.e
       plans: planStates,
       open: open && {
         id: open.session.id, plan: open.plan,
+        price: open.session.metadata?.streamer_price,
+        promotion: open.session.metadata?.ss_promotion,
         url: open.session.success_url === back ? checkoutUrl(open.session.url) : undefined,
       },
       blocked,
@@ -249,35 +274,39 @@ export function billing(url: URL, dev: boolean, account: string, env = process.e
     };
   }
 
-  async function start(plan: ProPlan, code?: string): Promise<Checkout> {
+  async function start(plan: ProPlan, code?: string, coupon?: string): Promise<Checkout> {
     const state = await status();
     if (code && (state.active || state.blocked || state.open || state.previouslyPaid ||
         !await linkReferral(account, code, true))) throw new InvalidReferral();
     if (state.active) return { url: back };
     if (state.blocked) throw Error('Assinatura pendente');
+    const promotion = coupon ? await findPromotion(stripe, coupon) : undefined;
     if (state.open) {
       if (!state.open.url) throw Error('Já existe um checkout aberto em outro endereço');
-      if (state.open.plan === plan) return { url: state.open.url, id: state.open.id };
+      if (state.open.price === stripe.prices[plan] && state.open.promotion === promotion) {
+        return { url: state.open.url, id: state.open.id };
+      }
     }
     const customer = stripe.live && !state.customer
       ? await saveStripeCustomer(account, await stripe.createCustomer(reference), env)
       : state.customer;
     const campaign = !state.previouslyPaid && env.STREAMER_ACCOUNTS_DATABASE_URL
       ? await prepareReferral(account, env) : undefined;
-    return stripe.createCheckout(plan, reference, back, customer, state.previous, state.open?.id, campaign);
+    return stripe.createCheckout(plan, reference, back, customer, state.previous, state.open?.id, campaign, promotion);
   }
 
-  async function checkoutDetails(plan: ProPlan, code?: string) {
+  async function checkoutDetails(plan: ProPlan, code?: string, coupon?: string) {
     if (!sellingPro(url, dev, env)) throw Error('Checkout indisponível');
     const requestKey = (stripe.live ? 'live-' : 'test-') + reference;
     const current = pending.get(requestKey);
     if (current) {
       if (current.code !== code) throw new InvalidReferral();
+      if (current.coupon !== coupon) throw new InvalidPromotion();
       if (current.plan !== plan) throw Error('Já existe um checkout em preparação');
       return current.request;
     }
-    const request = start(plan, code).finally(() => pending.delete(requestKey));
-    pending.set(requestKey, { plan, code, request });
+    const request = start(plan, code, coupon).finally(() => pending.delete(requestKey));
+    pending.set(requestKey, { plan, code, coupon, request });
     return request;
   }
 

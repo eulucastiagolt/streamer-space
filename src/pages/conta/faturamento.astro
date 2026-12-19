@@ -2,9 +2,18 @@
 import AccountPage from '../../components/AccountPage.astro';
 
 import { loadAccountPage } from '../../lib/account-page';
+import { promotionCode, promotionCookie } from '../../lib/promotion-code';
 
 export const prerender = false;
 const section = 'faturamento';
 const data = await loadAccountPage(Astro, section);
+const fromLink = promotionCode(Astro.url.searchParams.get('cupom'));
+if (fromLink) {
+  Astro.cookies.set(promotionCookie, fromLink, {
+    path: '/conta/faturamento/', httpOnly: true, sameSite: 'lax',
+    secure: Astro.url.protocol === 'https:', maxAge: 86400,
+  });
+}
+const subscriptionCoupon = fromLink ?? promotionCode(Astro.cookies.get(promotionCookie)?.value);
 ---
-<AccountPage section={section} {...data} />
+<AccountPage section={section} {...data} subscriptionCoupon={subscriptionCoupon} />

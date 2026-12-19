@@ -32,7 +32,7 @@ test('mesmo JWT acompanha ativação e cancelamento e isola o sandbox', async t 
     const open = status === 'open';
     return Response.json({ has_more: false, data: [{
       id: 'cs_test_order', livemode: false, client_reference_id: billingReference(id),
-      mode: 'subscription', metadata: { streamer_price: 'price_month' }, amount_total: 2990, currency: 'brl',
+      mode: 'subscription', metadata: { streamer_price: 'price_month' }, amount_total: 4990, currency: 'brl',
       status: open ? 'open' : 'complete', payment_status: open ? 'unpaid' : 'paid',
       url: 'https://checkout.stripe.com/c/pay/test', success_url: url.origin + '/conta/faturamento/',
       subscription: open ? null : {
@@ -40,7 +40,7 @@ test('mesmo JWT acompanha ativação e cancelamento e isola o sandbox', async t 
         items: { has_more: false, data: [{
           quantity: 1, current_period_end: 1830297600,
           price: {
-            id: 'price_month', livemode: false, currency: 'brl', unit_amount: 2990,
+            id: 'price_month', livemode: false, currency: 'brl', unit_amount: 4990,
             recurring: { interval: 'month', interval_count: 1 },
           },
         }] },

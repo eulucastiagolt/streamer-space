@@ -11,7 +11,7 @@ import type { loadAccountPage } from '../lib/account-page';
 import { billing, billingAvailable, sellingPro } from '../lib/billing';
 import { proPlans } from '../lib/pro-plans';
 import { benefit, isAdmin } from '../lib/partnerships';
-import { formToken, privacyStaff } from '../lib/privacy';
+import { privacyStaff } from '../lib/privacy';
 import { syncAgencyIdentity } from '../lib/agencies';
 
 
@@ -20,8 +20,11 @@ import { referralCookie, referralInfo } from '../lib/referrals';
 const tabIcons = { perfil: 'users', seguranca: 'settings', dispositivos: 'monitor', afiliados: 'gift', faturamento: 'bolt' } as const;
 const tabs = { perfil: 'Perfil', seguranca: 'Privacidade e segurança', dispositivos: 'Dispositivos', afiliados: 'Indicações', faturamento: 'Plano e faturamento' } as const;
 type Tab = keyof typeof tabs;
-type Props = { section: Tab } & Awaited<ReturnType<typeof loadAccountPage>>;
-const { section: tab, account, profile, loginUnavailable } = Astro.props;
+type Props = Awaited<ReturnType<typeof loadAccountPage>> & (
+  | { section: 'perfil'; profileCsrf: string }
+  | { section: Exclude<Tab, 'perfil'>; profileCsrf?: never }
+) & { subscriptionCoupon?: string };
+const { section: tab, account, profile, loginUnavailable, profileCsrf, subscriptionCoupon } = Astro.props;
 const live = account && tab === 'perfil' ? await readLive(account.id).catch(() => null) : null;
 const feedback = {
   'tiktok-salvo': 'Perfil da live atualizado.',
@@ -39,7 +42,6 @@ const loginError = Astro.url.searchParams.get('erro') === 'login';
 const name = profile?.display_name || account?.name || 'Minha conta';
 const initials = name.trim().split(/\s+/u).slice(0, 2).map(word => Array.from(word)[0]).join('').toLocaleUpperCase('pt-BR');
 const home = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/`;
-const profileCsrf = account && tab === 'perfil' ? await formToken(Astro.session, 'profile-edit-' + account.id) : '';
 const endpoint = `${home}api/account/profile`;
 const sandbox = import.meta.env.DEV;
 const billingEnabled = billingAvailable(Astro.url, sandbox);
@@ -161,6 +163,7 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
               </div>}
 
               {billingEnabled && Astro.url.searchParams.get('erro') === 'checkout' && <p role="alert">Não foi possível abrir o checkout. Tente novamente.</p>}
+              {Astro.url.searchParams.get('erro') === 'cupom' && <p role="alert">Cupom de assinatura indisponível. Confira o código ou deixe o campo em branco.</p>}
               {unavailable && <p role="alert">Não foi possível confirmar a assinatura. Atualize a situação em instantes.</p>}
               {state?.blocked && !active && <p role="status">Já existe uma assinatura em aberto. Confira a situação na Stripe.</p>}
               {state?.open && !state.open.url && <p role="status">Retome o checkout no endereço em que ele foi aberto.</p>}
@@ -182,8 +185,8 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
                         {active ? <span role="status">Ativo</span>
                           : annual && <span>Economize {money(savings)}/ano</span>}
                       </div>
-                      <div class="price"><strong>{money(annual && !active ? offer.price / 12 : offer.price)}</strong> / {active && annual ? 'ano' : 'mês'}</div>
-                      <p>{active && annual ? 'Cobrança anual' : annual ? money(offer.price) + ' por ano' : 'Cobrança mensal'}</p>
+                      <div class="price"><strong>{money(active ? subscription?.amount ?? offer.price : annual ? offer.price / 12 : offer.price)}</strong> / {active && annual ? 'ano' : 'mês'}</div>
+                      <p>{active && annual ? 'Cobrança anual' : annual ? money(offer.price) + ' por ano' : 'Cobrança mensal'}{active && subscription?.promotion && ' · Preço antes do desconto'}</p>
                       {active && periodDate && <p>Fim do período atual em <time datetime={periodEnd}>{periodDate}</time></p>}
                       {subscription?.cancelsAtPeriodEnd && <p>Renovação cancelada.</p>}
                       {subscription && !subscription.cancelsAtPeriodEnd && (
@@ -204,6 +207,7 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
                       {canSubscribe && !active && state && !state.blocked && (!state.open || state.open.url) && (
                         <form action={home + 'api/account/subscribe'} method="post" data-subscribe>
                           <input type="hidden" name="plan" value={plan} />
+                          <label class="subscription-coupon">Cupom de assinatura <input name="coupon" value={subscriptionCoupon} maxlength="40" autocomplete="off" /></label>
                           {checkoutEmailEnabled() && <label class="checkout-opt-in"><input type="checkbox" name="recovery" value="yes" /> Aceito receber um lembrete por e-mail se não concluir a assinatura.</label>}
                           <button class={annual ? 'account-signup' : 'account-login'} type="submit">
                             {pending ? 'Retomar checkout' : state.open ? 'Trocar para ' + offer.name : (sandbox ? 'Testar ' : 'Assinar ') + offer.name} <span aria-hidden="true">→</span>
@@ -255,6 +259,7 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
           <span><Icon name="users" size={40} /></span>
         </div>
         <h1 id="account-title">Minha conta</h1>
+        {subscriptionCoupon && <p>Entre para usar o cupom de assinatura <strong>{subscriptionCoupon}</strong>.</p>}
         {Astro.cookies.has(referralCookie) ? <p>Você recebeu uma indicação. Guardamos o código neste navegador por 90 dias. Entre com o Google para vinculá-lo à sua conta.</p> :
           <p>Entre para editar seu perfil, gerenciar seus dados e acompanhar seu plano.</p>}
         <button class="account-signup" type="button" data-login aria-haspopup="dialog" aria-controls="login-dialog">
@@ -405,6 +410,8 @@ const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : ([
   .price strong { color: var(--text); font: 700 2rem/1.3 var(--font-display); letter-spacing: -.05em; }
   .offer p { margin: .25rem 0 0; }
   .offer form { margin-top: auto; padding-top: 1.2rem; }
+  .subscription-coupon { display: grid; gap: .35rem; margin-bottom: .75rem; }
+  .subscription-coupon input { min-width: 0; width: 100%; padding: .5rem .75rem; border: var(--card-border); border-radius: 9px; background: var(--surface); color: var(--text); font: inherit; }
   .offer button { width: 100%; gap: .55rem; border-color: #ffffff23; }
   .cancel-notice { grid-column: 1 / -1; }
   .cancel-plan { margin-top: 1rem; border-top: 1px solid #ffffff1c; padding-top: .9rem; }

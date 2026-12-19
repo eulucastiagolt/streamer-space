@@ -4,7 +4,8 @@ import AdminShell from './AdminShell.astro';
 import { adminBilling } from '../lib/admin-billing';
 import { neon } from '@neondatabase/serverless';
 import { accountId, webAccountIssuer } from '../lib/streamer-account';
-import { billingAvailable } from '../lib/billing';
+import { billingAvailable, stripeBilling } from '../lib/billing';
+import { listPromotions } from '../lib/stripe-promotions';
 import SiteLayout from '../layouts/SiteLayout.astro';
 import Icon from './Icon.astro';
 import { kinds, terms } from '../lib/partnerships';
@@ -20,6 +21,11 @@ const { section = 'resumo', dashboard } = Astro.props;
 const { formPage, partnerId } = Astro.props;
 const widgets = ['Agora','Assinaturas e pagamentos','Atividade','Atalhos'];
 const coupon = section === 'cupons';
+const couponBilling = coupon && dashboard.data && billingAvailable(Astro.url, import.meta.env.DEV);
+const promotions = couponBilling && !formPage
+  ? await listPromotions(stripeBilling(Astro.url, import.meta.env.DEV)).catch(() => null) : undefined;
+const promotionResult = Astro.url.searchParams.get('assinatura');
+const promotionEndpoint = '/api/admin/subscription-coupons';
 const viewTitle = adminSections[section];
 const { user, allowed, data } = dashboard;
 const { benefits, partners, passes, grants, audit, accounts: profiles } = data ?? {benefits:[],partners:[],passes:[],grants:[],audit:[],accounts:[]};
@@ -80,6 +86,8 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
       <div><b>Blocos do painel</b>{widgets.map((label,i)=><label><input type="checkbox" checked data-box={i}/>{label}</label>)}</div>
     </details>}</Fragment>
     <Fragment slot="action">{!formPage && !partnerId && createLabels[section] && <a class="primary-button" href={adminPath(section)+"cadastro/"}>+ {createLabels[section]}</a>}</Fragment>
+    {coupon && promotionResult === 'ok' && <p role="status">Cupom de assinatura atualizado no Stripe.</p>}
+    {coupon && promotionResult === 'erro' && <p role="alert">Não foi possível atualizar o cupom de assinatura. Confira os dados e tente novamente.</p>}
     {formPage || partnerId ? <section class="editor">
       <a href={adminPath(section)}>← Voltar a {viewTitle}</a>
       {action==='erro' && <p role="alert">Não foi possível salvar. Confira os dados.</p>}
@@ -117,6 +125,24 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
           <button class="primary-button">Cadastrar benefício</button>
         </form>}
         {section==='convites' && !registered && <p role="status">Não foi possível consultar as contas cadastradas. Os parceiros disponíveis ainda podem ser selecionados.</p>}
+        {coupon && <>
+          <h2>Desconto na assinatura</h2>
+          <p>O desconto vale para os planos mensal e anual. A duração segue o ciclo de cobrança do plano escolhido.</p>
+          {couponBilling ? <form method="post" action={promotionEndpoint} data-session-form>
+            <input type="hidden" name="csrf" value={dashboard.promotionCsrf}/>
+            <input type="hidden" name="action" value="create"/>
+            <label>Streamer ou campanha<input name="name" required maxlength="40"/></label>
+            <label>Código<input name="code" required pattern="[A-Za-z0-9]{3,40}" maxlength="40" title="De 3 a 40 letras ou números"/></label>
+            <label>Desconto (%)<input type="number" name="percent" required min="1" max="99"/></label>
+            <label>Aplicar em<select name="duration" required>
+              <option value="once">Primeira cobrança</option>
+              <option value="forever">Todas as cobranças</option>
+            </select></label>
+            <button class="primary-button">Cadastrar no Stripe</button>
+            <p role="status" data-session-feedback></p>
+          </form> : <p>Stripe indisponível neste ambiente.</p>}
+          <h2>Cupom de acesso Pro</h2>
+        </>}
         {(coupon || section==='convites') && <>{coupon && !benefits.length ? <a href={adminPath('beneficios')}>Cadastre um benefício para começar →</a> : !coupon && !partners.length && !registered?.length ? <p role="status">Nenhum destinatário disponível.</p> :
         <form method="post" action={endpoint} data-session-form>
           <input type="hidden" name="action" value={coupon?'coupon':'invite'}/>
@@ -242,7 +268,7 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
       <div class="ledger-head"><span>Conta e plano</span><span>Valor e data</span><span>Situação</span><span>Ações</span></div>
       {items.map((r,i)=><div class="row ledger" data-state={r.state} data-group={r.plan} data-key={r.account}>
         <div><b>{r.name}</b><p>{r.plan} · {r.kind}</p></div>
-        <div><b>{money(r.amount)}</b><p>{r.label} · {billingDate(r.date)}</p></div>
+        <div><b>{money(r.amount)}</b>{r.kind === 'Assinatura' && <p>Preço base</p>}<p>{r.label} · {billingDate(r.date)}</p></div>
         <span class="badge">{r.state}</span>
         <button class="account-login record-trigger" type="button" aria-haspopup="dialog" aria-label={'Detalhes de '+r.name+' · '+r.plan}>Detalhes</button>
         <dialog class="record" aria-labelledby={'record-'+title+i}>
@@ -253,7 +279,7 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
           <dl>
             <dt>Conta</dt><dd>{r.name}</dd>
             <dt>Plano</dt><dd>{r.plan}</dd>
-            <dt>Valor</dt><dd>{money(r.amount)}</dd>
+            <dt>{r.kind === 'Assinatura' ? 'Preço base' : 'Valor'}</dt><dd>{money(r.amount)}</dd>
             <dt>Situação</dt><dd class="badge">{r.state}</dd>
             <dt>{r.label}</dt><dd>{billingDate(r.date)}</dd>
             <dt>ID do registro</dt><dd><code>{r.id}</code></dd>
@@ -287,10 +313,30 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
 
       {benefits.map(b=><div class="row"><b>{b.name}</b><span>Pro · {terms.get(b.days)}</span><a href={adminPath("cupons", { benefit: b.id })}>Criar cupom</a></div>)}
     </section>}
+    {coupon && <section>
+      <h2>Descontos na assinatura</h2>
+      {!promotions ? <p>Cupons do Stripe indisponíveis.</p> : !promotions.length ? <p>Nenhum desconto cadastrado.</p> : promotions.map(item => {
+        const link = new URL('/conta/faturamento/', origin);
+        link.searchParams.set('cupom', item.code);
+        return <div class="row" data-state={item.active ? 'Ativo' : 'Inativo'} data-group={item.metadata.ss_name}>
+          <div><b>{item.code}</b><p>{item.metadata.ss_name} · {item.metadata.ss_percent}% · {item.metadata.ss_duration === 'forever' ? 'Todas as cobranças' : 'Primeira cobrança'}</p></div>
+          {item.active ? <>
+            <label>Link do cupom<input readonly value={link.href}/></label>
+            <form method="post" action={promotionEndpoint} data-session-form>
+              <input type="hidden" name="csrf" value={dashboard.promotionCsrf}/>
+              <input type="hidden" name="action" value="disable"/>
+              <input type="hidden" name="id" value={item.id}/>
+              <button class="account-login">Desativar</button>
+              <p role="status" data-session-feedback></p>
+            </form>
+          </> : <span>Inativo</span>}
+        </div>;
+      })}
+    </section>}
     {['Cupom','Convite'].filter(kind=>section===(kind==='Cupom'?'cupons':'convites')).map(kind=>{
       const coupon = kind==='Cupom';
       return <section id={coupon?'Cupons':'Convites'}>
-        <h2>{coupon?'Cupons':'Convites'}</h2>
+        <h2>{coupon?'Cupons de acesso Pro':'Convites'}</h2>
         <p>{coupon?'Cada conta pode usar o mesmo cupom uma vez.':'Cada link permite um resgate. Convites para contas só podem ser resgatados pelo destinatário. Nos convites de parceiro, você também pode restringir por e-mail.'}</p>
 
         {passes.filter(c=>c.kind===kind).map(c=><div class="row" data-state={c.status} data-group={c.name}>

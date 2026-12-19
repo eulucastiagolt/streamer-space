@@ -58,6 +58,14 @@ for (const form of document.querySelectorAll<HTMLFormElement>('form[data-subscri
         return;
       }
       if (response.status === 422) {
+        const { error } = await response.json();
+        if (error === 'invalid_coupon') {
+          modal?.close();
+          form.querySelector<HTMLElement>('[role="status"]')!.textContent =
+            'Cupom de assinatura indisponível. Confira o código ou deixe o campo em branco.';
+          form.querySelector<HTMLInputElement>('[name="coupon"]')?.focus();
+          return;
+        }
         status.textContent = 'Não foi possível aplicar a indicação. Confira o código de um amigo ou continue sem código.';
         input?.select();
         return;
