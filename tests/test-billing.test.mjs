@@ -253,3 +253,52 @@ test('reconhece assinantes que permanecem no preço antigo', async t => {
   assert.equal((await client.status()).plans.find(item => item.plan === 'annual').active.amount, 29900);
   assert.equal(await client.checkout('annual'), back);
 });
+
+test('congela a regra do parceiro na assinatura e não remunera a própria conta', async t=>{
+  const previous=process.env.STREAMER_BENEFITS_DATABASE_URL;
+  process.env.STREAMER_BENEFITS_DATABASE_URL='postgres://test:test@db.example.test/test';
+  t.after(()=>{
+    if (previous===undefined) delete process.env.STREAMER_BENEFITS_DATABASE_URL;
+    else process.env.STREAMER_BENEFITS_DATABASE_URL=previous;
+  });
+  const partner='11111111-1111-1111-1111-111111111111';
+  const promotion='promo_partner';
+  let owner='partner';
+  const bodies=[];
+  t.mock.method(globalThis,'fetch',async(input,options)=>{
+    const target=new URL(input);
+    if(target.hostname!=='api.stripe.com') {
+      assert.deepEqual(JSON.parse(options.body).params,[partner]);
+      return Response.json({fields:['id','account_id','commission_bps','commission_recurring'].map((name,i)=>({
+        name,dataTypeID:[25,25,23,16][i],
+      })),rows:[[partner,owner,'1250','t']]});
+    }
+    if(target.pathname==='/v1/promotion_codes') return Response.json({has_more:false,data:[{
+      id:promotion,code:'PARCEIRO',active:true,expires_at:null,max_redemptions:null,times_redeemed:0,
+      metadata:{ss_subscription_coupon:'1',ss_partner:partner},
+    }]});
+    if(target.pathname==='/v1/prices/price_year') return Response.json(price);
+    assert.equal(target.pathname,'/v1/checkout/sessions');
+    if(options.method==='GET') return Response.json({data:[],has_more:false});
+    bodies.push(options.body);
+    return Response.json({...session,metadata:{...session.metadata,ss_promotion:promotion}});
+  });
+  const subscriber=billing(url,true,'user',env);
+  await subscriber.checkoutDetails('annual',undefined,'PARCEIRO');
+  owner='user';
+  await subscriber.checkoutDetails('annual',undefined,'PARCEIRO');
+  assert.equal(bodies[0].get('subscription_data[metadata][ss_partner]'),partner);
+  assert.equal(bodies[0].get('subscription_data[metadata][ss_bps]'),'1250');
+  assert.equal(bodies[0].get('subscription_data[metadata][ss_frequency]'),'recurring');
+  assert.equal(bodies[1].has('subscription_data[metadata][ss_partner]'),false);
+});
+
+test('identifica quando o Stripe Connect ainda não foi habilitado pela plataforma', async t=>{
+  const {stripeBilling,ConnectNotEnabled}=await import('../src/lib/billing.ts');
+  const stripe=stripeBilling(url,true,env);
+  t.mock.method(globalThis,'fetch',async()=>Response.json({
+    error:{message:"You can only create new accounts if you've signed up for Connect"}
+  },{status:400}));
+  await assert.rejects(stripe.request('accounts','POST'),ConnectNotEnabled);
+  await assert.rejects(stripe.request('account_links','POST'),/Falha na consulta/);
+});

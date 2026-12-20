@@ -76,17 +76,31 @@ export async function change(user: User, data: FormData) {
   } else if (action === 'partner' || action === 'editPartner') {
     const name = get('name'), kind = get('kind'), cap = action==='partner' ? 1 : Number(get('capacity'));
     if (!name || name.length>80 || !kinds.includes(kind) || !Number.isInteger(cap) || cap<1 || cap>10000) invalid();
+    const account = get('account') || null;
+    const frequency = get('frequency') || 'first';
+    if (!['first','recurring'].includes(frequency)) invalid();
+    const recurring = frequency === 'recurring';
+    const rate = get('commission') || '10';
+    const bps = Math.round(Number(rate)*100);
+    if (!/^\d{1,3}(\.\d{1,2})?$/.test(rate) || bps>10000) invalid();
+    if (account) {
+      const issuer = webAccountIssuer();
+      if (!issuer || !/^[a-f0-9]{64}$/.test(account)) throw Error('Conta inválida');
+      const users = await neon(process.env.STREAMER_ACCOUNTS_DATABASE_URL!)`SELECT id FROM neon_auth."user"`;
+      if (!users.some(u=>accountId(issuer,u.id)===account)) invalid();
+    }
     const id=get('id'), benefit=get('benefit')||null, coupon=get('coupon')||null;
     if ((benefit && !uuid.test(benefit)) || (coupon && !uuid.test(coupon))) invalid();
     if(action==='editPartner' && !uuid.test(id)) invalid();
     statement = action==='editPartner' ? sql`WITH changed AS (
-      UPDATE ss_partners p SET name=${name},kind=${kind},capacity=${cap}, benefit=${benefit}, coupon=${coupon}
+      UPDATE ss_partners p SET account_id=${account},commission_recurring=${recurring},commission_bps=${bps},name=${name},kind=${kind},capacity=${cap}, benefit=${benefit}, coupon=${coupon}
       WHERE (${coupon}::uuid IS NULL OR EXISTS (SELECT FROM ss_passes WHERE id=${coupon} AND kind='Cupom' AND to_jsonb(ss_passes)->>'archived_at' IS NULL))
+      AND (p.account_id IS NULL OR p.account_id=${account})
       AND p.id=${id} AND ${cap} >= (SELECT count(*) FROM ss_grants g JOIN ss_passes c ON c.id=g.pass
         WHERE c.partner=p.id AND g.revoked_at IS NULL AND (g.ends_at IS NULL OR g.ends_at>now()))
       RETURNING id)
       INSERT INTO ss_audit(actor,action,target) SELECT ${actor},'Parceiro atualizado',id FROM changed RETURNING target`
-      : sql`WITH added AS (INSERT INTO ss_partners(name,kind,capacity) VALUES(${name},${kind},${cap}) RETURNING id)
+      : sql`WITH added AS (INSERT INTO ss_partners(name,kind,capacity,account_id,commission_bps,commission_recurring) VALUES(${name},${kind},${cap},${account},${bps},${recurring}) RETURNING id)
       INSERT INTO ss_audit(actor,action,target) SELECT ${actor},'Parceiro criado',id FROM added RETURNING target`;
   } else if (action === 'grant') {
     const partner = get('partner'), recipient = get('account'), days = Number(get('days'));

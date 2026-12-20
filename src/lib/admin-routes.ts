@@ -22,7 +22,7 @@ export const createLabels: Partial<Record<AdminSection,string>> = {
 
 export function adminPath(section: AdminSection, options: Record<string, string | undefined> = {}) {
   const path = section === 'resumo' ? '/admin/' : '/admin/' + section + '/';
-  const create = (section==='cupons' && options.benefit) ||
+  const create = (section==='cupons' && (options.benefit || options.partner)) ||
     ((section==='convites' || section==='beneficiarios') && options.partner);
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(options)) if (value) params.set(key, value);

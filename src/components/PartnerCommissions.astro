@@ -1,0 +1,27 @@
+---
+import { neon } from '@neondatabase/serverless';
+interface Props { partner:string; admin?:boolean }
+const { partner,admin } = Astro.props;
+const sql = neon(process.env.STREAMER_BENEFITS_DATABASE_URL!);
+const rows = await sql`SELECT created_at,invoice,bps,amount,state,transfer FROM ss_partner_commissions
+  WHERE partner=${partner} AND live=${!import.meta.env.DEV}
+  ORDER BY created_at DESC LIMIT 30`.catch(()=>null);
+const labels:Record<string,string> = {pending:'Pendente',paid:'Transferida ao Stripe',review:'Em revisão',skipped:'Sem saldo para repasse'};
+const currency = new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
+---
+<div class="commissions">
+  <h3>Últimas comissões</h3>
+  {!rows ? <p role="alert">Não foi possível consultar os repasses.</p> : !rows.length ? <p>Nenhuma comissão registrada.</p> :
+    rows.map(row=><div>
+      <time>{new Date(row.created_at).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})}</time>
+      <span>{row.bps/100}%</span>
+      <b>{row.amount===null ? 'A calcular' : currency.format(row.amount/100)}</b>
+      <span>{labels[row.state]}</span>
+      {admin && <small>{row.invoice} {row.transfer}</small>}
+    </div>)}
+</div>
+<style>
+  .commissions { display:grid; gap:.8rem; min-width:0 }
+  .commissions div { display:flex; align-items:center; flex-wrap:wrap; gap:1rem; padding-top:.8rem; border-top:1px solid var(--line) }
+  small { overflow-wrap:anywhere; color:var(--muted) }
+</style>

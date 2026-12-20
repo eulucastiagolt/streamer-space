@@ -1,10 +1,11 @@
+import { partnerForAccount } from './partner-program';
 import { referralParam } from './referral-link';
 import { captureReferral, rememberReferral } from './referrals';
 import type { AstroGlobal } from 'astro';
 import { currentWebAccount } from './streamer-web-login';
 import { getProfile } from './streamer-profile';
 
-export async function loadAccountPage(Astro: Pick<AstroGlobal, 'cookies' | 'session' | 'url' | 'response'>, tab: 'perfil' | 'seguranca' | 'dispositivos' | 'afiliados' | 'faturamento') {
+export async function loadAccountPage(Astro: Pick<AstroGlobal, 'cookies' | 'session' | 'url' | 'response'>, tab: 'perfil' | 'seguranca' | 'dispositivos' | 'afiliados' | 'parceiros' | 'faturamento') {
   Astro.response.headers.set('Cache-Control', 'private, no-store');
   Astro.response.headers.set('X-Robots-Tag', 'noindex');
   let account: Awaited<ReturnType<typeof currentWebAccount>> = null;
@@ -28,5 +29,6 @@ export async function loadAccountPage(Astro: Pick<AstroGlobal, 'cookies' | 'sess
     }
   }
 
-  return { account, profile, loginUnavailable };
+  const partner = account?.emailVerified ? await partnerForAccount(account.id,!import.meta.env.DEV).catch(()=>undefined) : null;
+  return { account, profile, loginUnavailable, partner };
 }

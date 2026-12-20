@@ -1,4 +1,6 @@
 ---
+import PartnerCommissions from './PartnerCommissions.astro';
+import PromotionFields from './PromotionFields.astro';
 import AdminAccess from './AdminAccess.astro';
 import AdminShell from './AdminShell.astro';
 import { adminBilling } from '../lib/admin-billing';
@@ -44,7 +46,7 @@ async function registeredAccounts() {
   }).sort((a,b) => a.display_name.localeCompare(b.display_name,'pt-BR'));
 }
 const financial = ['pagamentos','assinaturas','atrasos','renovacoes'].includes(section);
-const usesAccountDirectory = financial || section === 'contas' || (formPage && (section === 'beneficiarios' || section === 'convites'));
+const usesAccountDirectory = financial || section === 'contas' || (formPage && (section === 'beneficiarios' || section === 'convites' || section === 'parceiros'));
 const registered = data && usesAccountDirectory ? await registeredAccounts().catch(() => null) : null;
 const accounts = registered ?? profiles;
 const invite = data && section==='convites' && !formPage ? await Astro.session?.get('partnerInvite') as { owner:string; secret:string } | undefined : undefined;
@@ -89,6 +91,7 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
     <Fragment slot="action">{!formPage && !partnerId && createLabels[section] && <a class="primary-button" href={adminPath(section)+"cadastro/"}>+ {createLabels[section]}</a>}</Fragment>
     {coupon && promotionResult === 'ok' && <p role="status">Cupom de assinatura atualizado no Stripe.</p>}
     {coupon && promotionResult === 'erro' && <p role="alert">Não foi possível atualizar o cupom de assinatura. Confira os dados e tente novamente.</p>}
+    {formPage && section==='parceiros' && <p>{registered ? 'Confira a conta antes de salvar. O vínculo é permanente e dá acesso ao Programa de parceiros.' : 'Diretório de contas indisponível. Tente novamente para vincular uma conta.'}</p>}
     {formPage || partnerId ? <section class="editor">
       <a href={adminPath(section)}>← Voltar a {viewTitle}</a>
       {action==='erro' && <p role="alert">Não foi possível salvar. Confira os dados.</p>}
@@ -101,12 +104,25 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
             <label>Categoria<select name="kind">{kinds.map(k=><option selected={k===p.kind}>{k}</option>)}</select></label>
             <label>Benefício<select name="benefit"><option value="">Sem benefício</option>{benefits.map(b=><option value={b.id} selected={p.benefit===b.id}>{b.name} · Pro {terms.get(b.days)}</option>)}</select></label>
             <label>Cupom<select name="coupon"><option value="">Sem cupom</option>{passes.filter(c=>c.kind==='Cupom' && (c.status==='Ativo'||p.coupon===c.id)).map(c=><option value={c.id} selected={p.coupon===c.id}>{c.label} · {c.name}</option>)}</select></label>
+            {p.account_id ? <label>Conta vinculada<input readonly value={(accounts.find(a=>a.id===p.account_id)?.display_name ?? 'Conta')+' · '+p.account_id.slice(0,12)}/><input type="hidden" name="account" value={p.account_id}/></label> :
+              <label>Conta do parceiro<select name="account">
+                <option value="">Sem vínculo</option>
+                {registered?.map(a=><option value={a.id}>{a.display_name} · {a.id.slice(0,12)}</option>)}
+              </select></label>}
+            <label>Comissão (%)<input name="commission" type="number" min="0" max="100" step="0.01" required value={p.commission_bps/100}/></label>
+            <label>Comissão sobre o líquido<select name="frequency" required>
+              <option value="first">Primeira cobrança</option>
+              <option value="recurring" selected={p?.commission_recurring}>Primeira cobrança e renovações</option>
+            </select></label>
             <label>Licenças Pro<input required name="capacity" type="number" min={Math.max(1,p.used)} max="10000" value={p.capacity}/></label>
             <button class="primary-button">Salvar alterações</button>
           </form> : <>
           <p>{p.kind} · {p.used} de {p.capacity} licenças em uso</p>
           <p>Benefício · {benefits.find(b=>b.id===p.benefit)?.name ?? 'Nenhum'}</p>
           <p>Cupom · {passes.find(c=>c.id===p.coupon)?.label ?? 'Nenhum'}</p>
+          <PartnerCommissions partner={p.id} admin/>
+          <p>Comissão · {p.commission_bps/100}% do líquido · {p.commission_recurring ? "Com renovações" : "Primeira cobrança"}</p>
+          <a class="primary-button" href={adminPath('cupons',{partner:p.id})}>Criar cupom</a>
           <a href={adminPath('parceiros')+p.id+'/editar/'}>Editar cadastro</a>
           <a href={adminPath('beneficiarios',{ team:p.name })}>Ver equipe</a>
         </>}
@@ -117,6 +133,15 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
         <input type="hidden" name="action" value="partner"/>
         <label>Nome<input name="name" required maxlength="80" placeholder="Nome do parceiro"/></label>
         <label>Categoria<select name="kind">{kinds.map(k=><option>{k}</option>)}</select></label>
+        <label>Conta do parceiro<select name="account">
+          <option value="">Sem vínculo</option>
+          {registered?.map(a=><option value={a.id}>{a.display_name} · {a.id.slice(0,12)}</option>)}
+        </select></label>
+        <label>Comissão (%)<input name="commission" type="number" min="0" max="100" step="0.01" required value="10"/></label>
+        <label>Comissão sobre o líquido<select name="frequency" required>
+          <option value="first">Primeira cobrança</option>
+          <option value="recurring">Primeira cobrança e renovações</option>
+        </select></label>
         <button class="primary-button">Cadastrar</button>
       </form></>}
         {section==='beneficios' && <form method="post" action={endpoint} data-session-form>
@@ -132,14 +157,12 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
           {couponBilling ? <form method="post" action={promotionEndpoint} data-session-form>
             <input type="hidden" name="csrf" value={dashboard.promotionCsrf}/>
             <input type="hidden" name="action" value="create"/>
-            <label>Streamer ou campanha<input name="name" required maxlength="40"/></label>
-            <label>Código<input name="code" required pattern="[A-Za-z0-9]{3,40}" maxlength="40" title="De 3 a 40 letras ou números"/></label>
-            <label>Desconto (%)<input type="number" name="percent" required min="1" max="99"/></label>
-            <label>Limite de resgates<input type="number" name="uses" min="1" max="999999" placeholder="Sem limite"/></label>
-            <label>Aplicar em<select name="duration" required>
-              <option value="once">Primeira cobrança</option>
-              <option value="forever">Todas as cobranças</option>
+            <label>Parceiro<select name="partner" required={!!invitePartner}>
+              <option value="">Sem parceiro</option>
+              {partners.map(row=><option value={row.id} selected={row.id===invitePartner}>{row.name} · {row.commission_bps/100}%{!row.account_id && " · Sem conta vinculada"}</option>)}
             </select></label>
+            {invitePartner && !partners.find(row=>row.id===invitePartner)?.account_id && <p>Vincule uma conta no cadastro do parceiro antes de divulgar o cupom. Compras sem vínculo não geram comissão.</p>}
+            <PromotionFields/>
             <button class="primary-button">Cadastrar no Stripe</button>
             <p role="status" data-session-feedback></p>
           </form> : <p>Stripe indisponível neste ambiente.</p>}
@@ -301,6 +324,9 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
         <b>{p.name}</b><span>{p.kind}</span><span>{p.used} de {p.capacity} em uso</span>
         <progress value={p.used} max={p.capacity} aria-label={p.name}/>
         {p.used<p.capacity && <a href={adminPath('beneficiarios', { partner: p.id })}>Conceder Pro</a>}
+        {!p.account_id && <span>Vincule uma conta para gerar comissões</span>}
+        <span>Comissão · {p.commission_bps/100}% do líquido · {p.commission_recurring ? "Com renovações" : "Primeira cobrança"}</span>
+        <a class="primary-button" href={adminPath('cupons',{partner:p.id})}>Criar cupom</a>
         <a href={adminPath("convites", { partner: p.id })}>Criar convite</a>
         {p.coupon && <a href={adminPath("cupons", { query: passes.find(c=>c.id===p.coupon)?.label })}>Cupom · {passes.find(c=>c.id===p.coupon)?.label}</a>}
         {p.benefit && <span>Benefício · {benefits.find(b=>b.id===p.benefit)?.name}</span>}
@@ -320,16 +346,20 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
       {!promotions ? <p>Cupons do Stripe indisponíveis.</p> : !promotions.length ? <p>Nenhum desconto cadastrado.</p> : promotions.map(item =>
         <div class="row" data-state={item.active ? 'Ativo' : 'Inativo'} data-group={item.metadata.ss_name}>
           <div><b>{item.code}</b><p>{item.metadata.ss_name} · {item.metadata.ss_percent}% · {item.metadata.ss_duration === 'forever' ? 'Todas as cobranças' : 'Primeira cobrança'}</p></div>
-          <span>{item.active ? 'Ativo' : 'Inativo'} · Resgates: {item.times_redeemed}{item.max_redemptions ? ' de '+item.max_redemptions : ' (sem limite)'}</span>
+          {item.metadata.ss_partner && <span>Parceiro · {partners.find(row=>row.id===item.metadata.ss_partner)?.name}</span>}
+          <span>{item.active ? 'Ativo' : 'Inativo'} · Resgates: {item.used}{item.limit ? ' de '+item.limit : ' (sem limite)'}</span>
           {item.active ? <>
             <details class="edit">
-              <summary>Editar nome</summary>
+              <summary>Editar cupom</summary>
+              <p>As mudanças valem para novos resgates. Se alterar o código, o link anterior deixará de aplicar o desconto.</p>
               <form method="post" action={promotionEndpoint} data-session-form>
                 <input type="hidden" name="csrf" value={dashboard.promotionCsrf}/>
-                <input type="hidden" name="action" value="rename"/>
+                <input type="hidden" name="action" value="edit"/>
                 <input type="hidden" name="id" value={item.id}/>
-                <label>Nome interno da campanha<input name="name" value={item.metadata.ss_name} required maxlength="40"/></label>
-                <button class="primary-button">Salvar</button>
+                {!item.metadata.ss_partner && <label>Parceiro<select name="partner"><option value="">Sem parceiro</option>{partners.map(row=><option value={row.id}>{row.name} · {row.commission_bps/100}%{!row.account_id && " · Sem conta vinculada"}</option>)}</select></label>}
+                <PromotionFields item={item}/>
+                <button class="primary-button">Salvar alterações</button>
+                <p role="status" data-session-feedback></p>
               </form>
             </details>
             <label>Link do cupom<input readonly value={promotionLink(origin, item.code)}/></label>
@@ -556,6 +586,7 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
   [data-state="Pago"] .badge,[data-state="Ativa"] .badge { color:var(--green); }
   summary { cursor:pointer; color:var(--accent-hover); }
   .edit[open] { width:100%; }
+  .edit summary + p { margin-top:1rem; }
   .edit form { margin-top:1rem; }
   button:disabled { opacity:.5; cursor:default; }
   :is(section,form,label,details) { min-width:0; }
@@ -569,10 +600,10 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
   section { padding:clamp(1rem,3vw,1.6rem); border:1px solid var(--line); border-radius:var(--card-radius); background:var(--surface); }
   section { display:grid; gap:1rem; scroll-margin-top:6rem; }
   form { display:grid; gap:1rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr)); align-items:end; }
-  p,label { color:var(--muted); font-size:.9rem; }
+  p,label,form :global(.promotion-field) { color:var(--muted); font-size:.9rem; }
   strong { display:block; color:var(--text); font-size:2rem; }
-  label { display:grid; gap:.45rem; }
-  input,select { padding:.75rem; min-width:0; width:100%; color:var(--text); border:1px solid var(--line); border-radius:9px; background:var(--panel); font:inherit; }
+  label,form :global(.promotion-field) { min-width:0; display:grid; gap:.45rem; }
+  input,select,form :global(.promotion-field :is(input,select)) { padding:.75rem; min-width:0; width:100%; color:var(--text); border:1px solid var(--line); border-radius:9px; background:var(--panel); font:inherit; }
   button { cursor:pointer; }
   .row { justify-content:space-between; padding-top:1rem; border-top:1px solid var(--line); }
   progress { accent-color:var(--accent); }

@@ -2,7 +2,8 @@ import { linkReferral, prepareReferral, creditReferral } from './referrals.ts';
 import { createHash } from 'node:crypto';
 import { checkoutOrigin, proPlans, type ProPlan } from './pro-plans.ts';
 import { saveStripeCustomer, stripeCustomer } from './stripe-customers.ts';
-import { findPromotion, InvalidPromotion } from './stripe-promotions.ts';
+import { partnerById } from './partner-program.ts';
+import { eligiblePromotion, InvalidPromotion } from './stripe-promotions.ts';
 
 export function localBilling(url: URL, dev: boolean, env = process.env) {
   return dev && env.STREAMER_BILLING_SANDBOX === 'true' &&
@@ -97,21 +98,31 @@ function checkoutUrl(value: string | null) {
   return value;
 }
 
+export class ConnectNotEnabled extends Error {}
+
 export function stripeBilling(url: URL, dev: boolean, env = process.env) {
   const config = billingConfig(url, dev, env);
   if (!config) throw Error('Configure a Stripe');
   const { key, live, prices, legacy } = config;
 
-  async function request<T>(path: string, method = 'GET', body?: URLSearchParams, idempotencyKey?: string): Promise<T> {
-    const response = await fetch('https://api.stripe.com/v1/' + path, {
-      method, body, redirect: 'error', signal: AbortSignal.timeout(8000),
+  async function request<T>(path: string, method = 'GET', body?: URLSearchParams | Record<string, unknown>, idempotencyKey?: string): Promise<T> {
+    const v2 = path.startsWith('v2/core/');
+    const response = await fetch('https://api.stripe.com/' + (v2 ? path : 'v1/' + path), {
+      method, body: body instanceof URLSearchParams ? body : JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(8000),
       headers: {
         Authorization: 'Bearer ' + key,
-        'Stripe-Version': '2026-11-18.endive',
+        'Stripe-Version': v2 ? '2026-12-16.endive' : '2026-11-18.endive',
+        ...(v2 ? { 'Content-Type': 'application/json' } : {}),
         ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
       },
     });
-    if (!response.ok) throw Error('Falha na consulta à Stripe');
+    if (!response.ok) {
+      if ((path === 'accounts' || path === 'v2/core/accounts') && method === 'POST' && response.status === 400) {
+        const body = await response.json().catch(() => null);
+        if (body?.error?.message?.includes("signed up for Connect")) throw new ConnectNotEnabled();
+      }
+      throw Error('Falha na consulta à Stripe');
+    }
     return response.json();
   }
 
@@ -177,7 +188,7 @@ export function stripeBilling(url: URL, dev: boolean, env = process.env) {
     return customer.id;
   }
 
-  async function createCheckout(plan: ProPlan, reference: string, back: string, customer?: string, previous?: string, replace?: string, campaign?: string, promotion?: string) {
+  async function createCheckout(plan: ProPlan, reference: string, back: string, customer?: string, previous?: string, replace?: string, campaign?: string, promotion?: string, commission?: { partner:string; bps:number; recurring:boolean }) {
     const id = prices[plan];
     const price = await request<Price>('prices/' + encodeURIComponent(id));
     if (!price.active || !matchesPrice(price, plan, id, live)) throw Error('Preço da Stripe inválido');
@@ -199,6 +210,12 @@ export function stripeBilling(url: URL, dev: boolean, env = process.env) {
       cancel_url: back,
     });
     if (campaign) body.set('metadata[ss_campaign]', campaign);
+    if (commission && promotion) {
+      body.set('subscription_data[metadata][ss_partner]',commission.partner);
+      body.set('subscription_data[metadata][ss_bps]',String(commission.bps));
+      body.set('subscription_data[metadata][ss_frequency]',commission.recurring ? 'recurring' : 'first');
+      body.set('subscription_data[metadata][ss_promotion]',promotion);
+    }
     if (promotion) {
       body.set('metadata[ss_promotion]', promotion);
       body.set('discounts[0][promotion_code]', promotion);
@@ -280,7 +297,8 @@ export function billing(url: URL, dev: boolean, account: string, env = process.e
         !await linkReferral(account, code, true))) throw new InvalidReferral();
     if (state.active) return { url: back };
     if (state.blocked) throw Error('Assinatura pendente');
-    const promotion = coupon ? await findPromotion(stripe, coupon) : undefined;
+    const offer = coupon ? await eligiblePromotion(stripe, coupon) : undefined;
+    const promotion = offer?.id;
     if (state.open) {
       if (!state.open.url) throw Error('Já existe um checkout aberto em outro endereço');
       if (state.open.price === stripe.prices[plan] && state.open.promotion === promotion) {
@@ -292,7 +310,10 @@ export function billing(url: URL, dev: boolean, account: string, env = process.e
       : state.customer;
     const campaign = !state.previouslyPaid && env.STREAMER_ACCOUNTS_DATABASE_URL
       ? await prepareReferral(account, env) : undefined;
-    return stripe.createCheckout(plan, reference, back, customer, state.previous, state.open?.id, campaign, promotion);
+    const partner = offer?.metadata.ss_partner ? await partnerById(offer.metadata.ss_partner) : null;
+    const commission = partner?.account_id && partner.account_id !== account && partner.commission_bps > 0
+      ? { partner:partner.id, bps:partner.commission_bps, recurring:partner.commission_recurring } : undefined;
+    return stripe.createCheckout(plan, reference, back, customer, state.previous, state.open?.id, campaign, promotion, commission);
   }
 
   async function checkoutDetails(plan: ProPlan, code?: string, coupon?: string) {

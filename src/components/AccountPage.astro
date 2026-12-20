@@ -21,8 +21,8 @@ import { syncAgencyIdentity } from '../lib/agencies';
 
 
 import { referralCookie, referralInfo } from '../lib/referrals';
-const tabIcons = { perfil: 'users', seguranca: 'settings', dispositivos: 'monitor', afiliados: 'gift', faturamento: 'bolt' } as const;
-const tabs = { perfil: 'Perfil', seguranca: 'Privacidade e segurança', dispositivos: 'Dispositivos', afiliados: 'Indicações', faturamento: 'Plano e faturamento' } as const;
+const tabIcons = { perfil: 'users', seguranca: 'settings', dispositivos: 'monitor', afiliados: 'gift', parceiros: 'groups', faturamento: 'bolt' } as const;
+const tabs = { perfil: 'Perfil', seguranca: 'Privacidade e segurança', dispositivos: 'Dispositivos', afiliados: 'Indicações', parceiros: 'Programa de parceiros', faturamento: 'Plano e faturamento' } as const;
 type Tab = keyof typeof tabs;
 type Props = Awaited<ReturnType<typeof loadAccountPage>> & (
   | { section: 'perfil'; profileCsrf: string }
@@ -100,7 +100,7 @@ const referralDraft = Astro.url.searchParams.get('indicacao') ?? '';
             <div><strong>{name}</strong><span>Plano {planName}</span></div>
           </div>
           <nav aria-label="Configurações da conta">
-            {Object.entries(tabs).map(([key, label]) => (
+            {Object.entries(tabs).filter(([key])=>key!=='parceiros' || Astro.props.partner).map(([key, label]) => (
               <a href={`${home}conta/${key}/`} aria-current={tab === key ? 'page' : undefined}><Icon name={tabIcons[key as Tab]} size={18} />{label}</a>
             ))}
             {await isAdmin(account) && <>
@@ -143,7 +143,7 @@ const referralDraft = Astro.url.searchParams.get('indicacao') ?? '';
               </section>
             </>
           ) : <p role="alert">Não foi possível acessar o perfil. Recarregue a página para tentar novamente.</p>)}
-          {(tab === 'afiliados' || tab === 'dispositivos' || tab === 'seguranca') && <slot />}
+          {(tab === 'parceiros' || tab === 'afiliados' || tab === 'dispositivos' || tab === 'seguranca') && <slot />}
           {tab === 'faturamento' && (
             <section class="billing" aria-labelledby={grant ? 'benefit-title' : 'plan-title'}>
               {partnerships && grant !== null && <div class="partner-benefit">

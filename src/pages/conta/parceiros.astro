@@ -1,0 +1,106 @@
+---
+import PartnerCommissions from '../../components/PartnerCommissions.astro';
+import AccountPage from '../../components/AccountPage.astro';
+import { loadAccountPage } from '../../lib/account-page';
+import { billingAvailable, stripeBilling } from '../../lib/billing';
+import { connectReady } from '../../lib/partner-program';
+import { listPromotions } from '../../lib/stripe-promotions';
+import { promotionLink } from '../../lib/promotion-code';
+import { formToken } from '../../lib/privacy';
+import { siteOrigin } from '../../lib/desktop-origin';
+import { isAdmin } from '../../lib/partnerships';
+import { confirmationPath } from '../../lib/login-return';
+
+export const prerender = false;
+const data = await loadAccountPage(Astro,'parceiros');
+const { partner,account } = data;
+const dev = import.meta.env.DEV;
+const stripe = partner && billingAvailable(Astro.url,dev) ? stripeBilling(Astro.url,dev) : null;
+const [offers,ready] = partner && stripe ? await Promise.all([
+  listPromotions(stripe).then(rows=>rows.filter(r=>r.active && r.metadata.ss_partner===partner.id)).catch(()=>null),
+  connectReady(stripe,partner).catch(()=>null),
+]) : [null,null];
+const csrf = partner && account && await formToken(Astro.session,'partner-'+account.id);
+const configured = !!(dev ? process.env.STRIPE_PARTNER_WEBHOOK_SECRET : process.env.STRIPE_LIVE_PARTNER_WEBHOOK_SECRET);
+const status = Astro.url.searchParams.get('cadastro');
+const blocked = status==='connect' && partner && !partner.stripe_id;
+const admin = blocked && await isAdmin(account);
+const origin = dev ? Astro.url.origin : siteOrigin;
+if (account && !partner) Astro.response.status = partner===null ? 403 : 503;
+---
+<AccountPage section="parceiros" {...data}>
+  {!partner ? <p role="alert">{partner===null ? 'Esta conta não está vinculada a um parceiro.' : 'Não foi possível consultar o programa. Tente novamente.'}</p> :
+    <div class="program">
+      <section>
+        <h3>{partner.name}</h3>
+        <strong>{(partner.commission_bps/100).toLocaleString('pt-BR')}% de comissão</strong>
+        <p>Sobre o valor líquido após as taxas do Stripe, {partner.commission_recurring ? 'na primeira cobrança e nas renovações pagas' : 'apenas na primeira cobrança paga'} de cada nova assinatura com seu cupom. Assinaturas próprias não geram comissão.</p>
+        {status==='erro' && <p role="alert">Não foi possível abrir o cadastro no Stripe. Tente novamente.</p>}
+        {status==='expirado' && <p role="status">O link expirou. Continue o cadastro para gerar outro.</p>}
+        {!configured && !blocked && <p role="status">Os repasses aguardam a configuração de pagamentos pela equipe.</p>}
+        {blocked ? <div role="alert">
+          <strong>Cadastro temporariamente indisponível</strong>
+          <p>A equipe do Streamer Space precisa ativar o Stripe Connect para liberar o cadastro de parceiros.</p>
+          {admin && <a class="primary-button" href="https://dashboard.stripe.com/connect" target="_blank" rel="noopener noreferrer">Configurar Stripe Connect ↗</a>}
+          <a href="/conta/parceiros/">Voltar ao programa</a>
+        </div> : ready===null ? <p role="alert">Stripe indisponível. Tente novamente mais tarde.</p> :
+          ready ? <p role="status">Conta verificada pelo Stripe.</p> :
+          <>
+            <p>{partner.stripe_id ? 'O Stripe ainda não liberou os repasses. Confira se há dados pendentes.' : 'Conclua o cadastro no Stripe para receber os repasses.'}</p>
+            {status==='login' ? <a class="primary-button" href={confirmationPath('/conta/parceiros/')}>Confirmar acesso</a> :
+              <form method="post" action="/api/account/partner-connect">
+                <input type="hidden" name="csrf" value={csrf}/>
+                <button class="primary-button">{partner.stripe_id ? 'Continuar cadastro no Stripe' : 'Participar da comissão'}</button>
+              </form>}
+          </>}
+      </section>
+      <h3>Seus cupons</h3>
+      {!offers ? <p role="alert">Não foi possível consultar seus cupons.</p> : !offers.length ? <p>Nenhum cupom ativo.</p> :
+        offers.map(item=><section>
+          <h4>{item.code} · {item.metadata.ss_percent}% de desconto</h4>
+          <p>Resgates: {item.used}{item.limit ? ' de '+item.limit : ''}</p>
+          <div class="copy-field">
+            <label>Código do cupom<input type="text" readonly value={item.code}/></label>
+            <button type="button" class="primary-button" data-copy-offer="Cupom copiado" aria-live="polite">Copiar cupom</button>
+          </div>
+          <div class="copy-field">
+            <label>Link do cupom<input type="text" readonly value={promotionLink(origin,item.code)}/></label>
+            <button type="button" class="primary-button" data-copy-offer="Link copiado" aria-live="polite">Copiar link</button>
+          </div>
+        </section>)}
+      <PartnerCommissions partner={partner.id}/>
+    </div>}
+</AccountPage>
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy-offer]')) {
+    const label = button.textContent;
+    let timer: number;
+    button.addEventListener('click',async()=>{
+      const input = button.closest('.copy-field')!.querySelector('input')!;
+      try {
+        await navigator.clipboard.writeText(input.value);
+        button.textContent=button.dataset.copyOffer!;
+      } catch {
+        input.select();
+        button.textContent='Copie o texto selecionado';
+      }
+      clearTimeout(timer);
+      timer=window.setTimeout(()=>{ button.textContent=label; },2200);
+    });
+  }
+</script>
+<style>
+  div[role="alert"] { display:grid; gap:.8rem; padding:1rem; border:1px solid var(--accent); border-radius:8px }
+  div[role="alert"] strong { font-size:1rem }
+  .program,section,label { display:grid; gap:1rem; min-width:0; overflow-wrap:anywhere; grid-template-columns:minmax(0,1fr) }
+  .copy-field { display:flex; flex-wrap:wrap; align-items:end; gap:.75rem }
+  .copy-field label { flex:1 1 18rem; gap:.5rem }
+  .copy-field button { min-width:min(100%,10rem) }
+  section { padding:1.25rem; background:var(--surface); border:var(--card-border); border-radius:var(--card-radius) }
+  p { color:var(--muted); margin:0 }
+  strong { color:var(--accent); font-size:1.45rem }
+  input { min-width:0; background:var(--panel); color:var(--text); padding:.8rem; font:inherit; border:var(--card-border); border-radius:8px }
+  .primary-button { justify-self:start; cursor:pointer; border:0; font-family:inherit; transition:background-color 160ms }
+  .primary-button:focus-visible { outline:2px solid var(--accent-hover); outline-offset:4px }
+  @media (max-width:480px) { .primary-button { width:100% } }
+</style>

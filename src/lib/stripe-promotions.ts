@@ -1,4 +1,5 @@
-import { createHash } from 'node:crypto';
+import { partnerById } from './partner-program.ts';
+import { createHash, randomUUID } from 'node:crypto';
 import type { stripeBilling } from './billing.ts';
 import { promotionCode } from './promotion-code.ts';
 
@@ -34,13 +35,22 @@ async function* promotions(stripe: Stripe, filters: Record<string, string> = {})
   }
 }
 
+function totals(row: Promotion) {
+  const prior = Number(row.metadata.ss_prior_uses ?? 0);
+  if (!Number.isSafeInteger(prior) || prior < 0) throw new InvalidPromotion();
+  return {
+    used: prior + row.times_redeemed,
+    limit: row.max_redemptions === null ? null : prior + row.max_redemptions,
+  };
+}
+
 export async function listPromotions(stripe: Stripe) {
   const rows = [];
-  for await (const row of promotions(stripe)) if (managed(row) && row.metadata.ss_archived !== '1') rows.push(row);
+  for await (const row of promotions(stripe)) if (managed(row) && row.metadata.ss_archived !== '1') rows.push({ ...row, ...totals(row) });
   return rows;
 }
 
-async function eligiblePromotion(stripe: Stripe, code: string) {
+export async function eligiblePromotion(stripe: Stripe, code: string) {
   if (promotionCode(code) !== code) throw new InvalidPromotion();
   for await (const row of promotions(stripe, { code, active: 'true' })) {
     if (managed(row) && row.metadata.ss_archived !== '1' && row.active && !row.customer && row.code.toUpperCase() === code &&
@@ -65,7 +75,14 @@ export async function promotionDiscount(stripe: Stripe, code: string): Promise<S
       (duration === 'once' || duration === 'forever')) return { percent, duration };
 }
 
-export async function createPromotion(stripe: Stripe, form: URLSearchParams) {
+async function currentPromotion(stripe: Stripe, id: unknown) {
+  if (typeof id !== 'string' || !/^promo_[a-zA-Z0-9]+$/.test(id)) throw new InvalidPromotion();
+  const row = await stripe.request<Promotion>('promotion_codes/' + id);
+  if (!managed(row) || row.metadata.ss_archived === '1') throw new InvalidPromotion();
+  return row;
+}
+
+export async function savePromotion(stripe: Stripe, form: URLSearchParams, action: 'create' | 'edit') {
   const code = promotionCode(form.get('code'));
   const name = String(form.get('name') ?? '').trim();
   const percent = Number(form.get('percent'));
@@ -75,16 +92,31 @@ export async function createPromotion(stripe: Stripe, form: URLSearchParams) {
   if (!code || !name || name.length > 40 || !Number.isInteger(percent) || percent < 1 || percent > 99 ||
       (duration !== 'once' && duration !== 'forever')) throw new InvalidPromotion();
 
+  const total = limit ? Number(limit) : null;
+  const old = action === 'edit' ? await currentPromotion(stripe, form.get('id')) : null;
+  const partner = old?.metadata.ss_partner || form.get('partner') || undefined;
+  if (partner && (!await partnerById(partner) || (form.get('partner') && form.get('partner') !== partner))) throw new InvalidPromotion();
+  if (old) {
+    if (!old.active || old.customer || old.expires_at !== null || (total !== null && total <= totals(old).used)) {
+      throw new InvalidPromotion();
+    }
+    if (partner === old.metadata.ss_partner && old.code.toUpperCase() === code && old.metadata.ss_percent === String(percent) &&
+        old.metadata.ss_duration === duration && totals(old).limit === total) {
+      if (old.metadata.ss_name !== name) await updatePromotion(stripe, old.id, 'rename', name);
+      return;
+    }
+  }
+
   for await (const row of promotions(stripe, { code, active: 'true' })) {
-    if (row.customer) continue;
-    if (managed(row) && row.metadata.ss_name === name && row.metadata.ss_percent === String(percent) &&
-        row.metadata.ss_duration === duration && row.max_redemptions === (limit ? Number(limit) : null)) return;
+    if (row.id === old?.id) continue;
+    if (!old && !row.customer && managed(row) && row.metadata.ss_partner === partner && row.metadata.ss_name === name && row.metadata.ss_percent === String(percent) &&
+        row.metadata.ss_duration === duration && totals(row).limit === total) return;
     throw new InvalidPromotion();
   }
 
   const products = [...new Set(await Promise.all(Object.values(stripe.prices).map(async id => {
     const price = await stripe.request<{ product: string }>('prices/' + encodeURIComponent(id));
-    if (!/^prod_[a-zA-Z0-9]+$/.test(price.product)) throw Error('Produto Stripe inválido');
+    if (!/^prod_[a-zA-Z0-9_-]+$/.test(price.product)) throw Error('Produto Stripe inválido');
     return price.product;
   })))].sort();
   const id = 'ss_' + createHash('sha256').update(JSON.stringify([code, name, percent, duration, products])).digest('hex').slice(0, 32);
@@ -94,23 +126,55 @@ export async function createPromotion(stripe: Stripe, form: URLSearchParams) {
     const previous = await stripe.request<{ id: string; valid: boolean }>('coupons/' + id);
     if (previous.id !== id || !previous.valid) throw error;
   });
-  await stripe.request('promotion_codes', 'POST', new URLSearchParams({
+  const body = new URLSearchParams({
     code,
-    ...(limit ? { max_redemptions: limit } : {}),
     'promotion[type]': 'coupon',
     'promotion[coupon]': id,
     'metadata[ss_subscription_coupon]': '1',
     'metadata[ss_name]': name,
     'metadata[ss_percent]': String(percent),
     'metadata[ss_duration]': duration,
-  }));
+  });
+  if (partner) body.set('metadata[ss_partner]',partner);
+  if (!old) {
+    if (limit) body.set('max_redemptions', limit);
+    await stripe.request('promotion_codes', 'POST', body);
+    return;
+  }
+
+  const path = 'promotion_codes/' + old.id;
+  const revision = randomUUID();
+  let stopped: Promotion;
+  try {
+    stopped = await stripe.request<Promotion>(path, 'POST', new URLSearchParams({
+      active: 'false', 'metadata[ss_revision]': revision,
+    }), 'stop-' + old.id + '-' + (old.metadata.ss_revision ?? 'initial'));
+  } catch (error) {
+    stopped = await currentPromotion(stripe, old.id);
+    if (stopped.active || stopped.metadata.ss_revision !== revision) throw error;
+  }
+  try {
+    const { used } = totals(stopped);
+    if (total !== null) {
+      if (total <= used) throw new InvalidPromotion();
+      body.set('max_redemptions', String(total - used));
+    }
+    body.set('metadata[ss_prior_uses]', String(used));
+    body.set('metadata[ss_replaces]', old.id);
+    await stripe.request('promotion_codes', 'POST', body, 'replace-' + revision);
+  } catch (error) {
+    for await (const row of promotions(stripe, { code, active: 'true' })) {
+      if (managed(row) && row.metadata.ss_replaces === old.id) return updatePromotion(stripe, old.id, 'archive');
+    }
+    await stripe.request(path, 'POST', new URLSearchParams({ active: 'true' }));
+    throw error;
+  }
+  await updatePromotion(stripe, old.id, 'archive');
 }
 
 export async function updatePromotion(stripe: Stripe, id: unknown, action: 'disable' | 'rename' | 'archive', name = '') {
-  if (typeof id !== 'string' || !/^promo_[a-zA-Z0-9]+$/.test(id)) throw new InvalidPromotion();
-  const path = 'promotion_codes/' + id;
-  const row = await stripe.request<Promotion>(path);
-  if (!managed(row) || row.metadata.ss_archived === '1') throw new InvalidPromotion();
+  const row = await currentPromotion(stripe, id);
+  const path = 'promotion_codes/' + row.id;
   const body = new URLSearchParams();
   if (action === 'archive') {
     if (row.active) throw new InvalidPromotion();

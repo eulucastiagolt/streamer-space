@@ -1,3 +1,4 @@
+import { planRules } from '../src/lib/plan-rules.ts';
 import { deviceDatabase, deviceResponse } from './device-fixture.mjs';
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
@@ -361,7 +362,7 @@ test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 65000 }, 
   assert.equal(credentials.status, 200);
   const profile = await credentials.json();
   assert.equal(profile.account.id, anaId);
-  assert.deepEqual(profile, { account: { id: anaId, expiresAt: profile.account.expiresAt, plan: 'free', partnership: null } });
+  assert.deepEqual(profile, { account: { id: anaId, expiresAt: profile.account.expiresAt, plan: 'free', planRules: planRules.free, email: null, createdAt: null, partnership: null } });
   assert.ok(Number.isSafeInteger(profile.account.expiresAt) && profile.account.expiresAt > Date.now());
   assert.equal((await web('/api/v1/account/me')).status, 401);
   assert.equal((await web('/api/v1/account/me', { headers: { Authorization: 'Bearer e30.e30.e30' } })).status, 401);
@@ -408,7 +409,7 @@ test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 65000 }, 
       method:'POST', headers:{Origin:site,...headers},
       body:new URLSearchParams({action:'create',scope:'admin',isAdmin:'true',id:anaId}),
     });
-    assert.equal((await post({Authorization:'Bearer '+anaDesktop})).status,endpoint.endsWith('agencies') ? 403 : 401);
+    assert.equal((await post({Authorization:'Bearer '+anaDesktop})).status,401);
     assert.equal((await post({Cookie:authenticatedCookie})).status,403);
   }
   assert.match(signedInAccount, /Baixar aplicativo/);
@@ -431,20 +432,22 @@ test('fontes Kick e área de conta pelo adaptador Netlify', { timeout: 65000 }, 
   assert.equal((await action('avatar')).status, 400);
   assert.equal((await action('remover-avatar')).status, 400);
   assert.equal((await action('nome', { origin: 'https://example.test' })).status, 403);
-  assert.match((await action('nome', { body: new URLSearchParams({ nome: '' }) })).headers.get('location'), /nome-invalido/);
+  assert.equal((await action('nome', { body: new URLSearchParams({ nome: '' }) })).status, 403);
   const planPage = await web('/conta/faturamento/', { headers: { Cookie: authenticatedCookie } });
   assert.equal(planPage.status, 200);
   const billingPage = await planPage.text();
   assert.doesNotMatch(billingPage, /Forma de pagamento|billing-details|Modo de teste/);
   assert.match(billingPage, /Pro mensal/);
   assert.match(billingPage, /Pro anual/);
-  assert.match(billingPage, /59,80\/ano/);
+  assert.match(billingPage, /99,80\/ano/);
   assert.doesNotMatch(billingPage, /Ativo em teste|Retomar checkout/);
   assert.equal((await action('senha')).status, 400);
 
   if (liveProfile) {
+    const csrf = signedInAccount.match(/acao=nome"[^>]*>\s*<input[^>]*name="csrf" value="([^"]+)"/)[1];
+    assert.match((await action('nome', { body: new URLSearchParams({ csrf, nome: '' }) })).headers.get('location'), /nome-invalido/);
     const name = 'Perfil teste ' + Date.now();
-    assert.match((await action('nome', { body: new URLSearchParams({ nome: name }) })).headers.get('location'), /perfil-salvo/);
+    assert.match((await action('nome', { body: new URLSearchParams({ csrf, nome: name }) })).headers.get('location'), /perfil-salvo/);
     const ownPage = await web('/conta/perfil/', { headers: { Cookie: authenticatedCookie } });
     assert.match(await ownPage.text(), new RegExp(name));
 
