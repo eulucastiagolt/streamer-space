@@ -6,7 +6,7 @@ const common = {
 // Plan eligibility only. Clients must also check version and provider availability.
 export const planRules = {
   free: {
-    ...common, screens: 3, activeScreens: 3, scenes: 2, giftCounters: 2, activeActions: 7, activeEvents: 7,
+    ...common, screens: 3, activeScreens: 3, scenes: 0, giftCounters: 2, activeActions: 7, activeEvents: 7,
     soundAlerts: 7, chatbotCommands: 7, interactionsPerModGame: 5,
     accountsPerPlatform: 1, presetsPerAccount: 3, presetScope: 'current',
     multiChatCss: false, premiumOverlays: false, lottie: false, video: false,

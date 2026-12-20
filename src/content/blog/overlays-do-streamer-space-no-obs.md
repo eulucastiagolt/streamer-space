@@ -6,11 +6,11 @@ cover: guia/imagens/widgets-obs.png
 audio: blog/audio/overlays-do-streamer-space-no-obs.mp3
 ---
 
-Você pode colocar um widget em uma cena do OBS ou montar várias camadas no Streamer Space e inserir o conjunto como uma única fonte.
+Você pode colocar um widget em uma cena do OBS. Com o Streamer Space Pro, também pode reunir várias camadas em uma cena no aplicativo e inserir o conjunto como uma única fonte.
 
 ## Adicione a fonte de navegador
 
-1. Personalize um widget ou monte uma cena no [estúdio do Streamer Space](../../#estudio).
+1. No [estúdio do Streamer Space](../../#estudio), personalize um widget ou, com Pro, monte uma cena.
 2. Copie a URL gerada pelo aplicativo.
 3. Na cena desejada do OBS, adicione uma fonte do tipo **Navegador** e cole a URL.
 4. Ajuste o tamanho e a posição da fonte na prévia da transmissão.

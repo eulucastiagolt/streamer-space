@@ -15,7 +15,7 @@ test('account-wide presets and application scope', () => {
 });
 test('limits and Pro eligibility', () => {
   for (const [key, value] of Object.entries({
-    screens: 3, activeScreens: 3, scenes: 2, soundAlerts: 7, chatbotCommands: 7, interactionsPerModGame: 5,
+    screens: 3, activeScreens: 3, scenes: 0, soundAlerts: 7, chatbotCommands: 7, interactionsPerModGame: 5,
   })) {
     assert.equal(free[key], value);
     assert.equal(pro[key], 'unlimited');

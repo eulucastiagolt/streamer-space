@@ -160,7 +160,7 @@ const referralDraft = Astro.url.searchParams.get('indicacao') ?? '';
                   <h3 id="plan-title">Plano atual</h3>
                   <strong>{freePlan.name}</strong>
                 </div>
-                <p>Até {limits.screens} telas cadastradas e ativas<br />Até {limits.scenes} cenas<br />Até {limits.activeActions} ações ativas e {limits.activeEvents} eventos ativos</p>
+                <p>Até {limits.screens} telas cadastradas e ativas<br />Até {limits.activeActions} ações ativas e {limits.activeEvents} eventos ativos</p>
                 <a class="account-login" href={home + 'planos/comparar/'}>Comparar planos <span aria-hidden="true">→</span></a>
               </div>}
 
@@ -260,7 +260,8 @@ const referralDraft = Astro.url.searchParams.get('indicacao') ?? '';
                 <input type="checkbox" form="subscribe-form" name="recovery" value="yes" /> Aceito receber um lembrete por e-mail se não concluir a assinatura.
               </label>}
               {!unavailable && <ul class="benefits" aria-label="Benefícios do Pro">
-                <li>Telas, cenas, ações e eventos ilimitados</li>
+                <li>Editor de cenas para OBS com cenas ilimitadas</li>
+                <li>Telas, ações e eventos ilimitados</li>
                 <li>Chat TTS com Cadu e Faber</li>
                 <li>Alertas sonoros e comandos do chatbot ilimitados</li>
               </ul>}
