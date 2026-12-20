@@ -7,6 +7,7 @@ type Stripe = ReturnType<typeof stripeBilling>;
 const db = () => neon(process.env.STREAMER_BENEFITS_DATABASE_URL!);
 type Invoice = {
   id:string; status:string; livemode:boolean; billing_reason:string; amount_paid:number; currency:string;
+  status_transitions?:{paid_at?:number|null};
   parent?:{ subscription_details?:{ metadata?:Record<string,string> } };
 };
 type Charge = {
@@ -48,7 +49,10 @@ export async function recordCommission(stripe:Stripe, type:string, object:{id:st
   const rule = invoiceCommission(invoice);
   if (!rule || invoice.livemode!==stripe.live) return;
   await sql`INSERT INTO ss_partner_commissions(live,invoice,partner,bps)
-    VALUES(${stripe.live},${invoice.id},${rule.partner},${rule.bps}) ON CONFLICT DO NOTHING`;
+    SELECT ${stripe.live},${invoice.id},id,${rule.bps} FROM ss_partners
+    WHERE id=${rule.partner} AND (program_ended_at IS NULL OR
+      to_timestamp(${invoice.status_transitions?.paid_at ?? null}::double precision) < date_trunc('second',program_ended_at))
+    ON CONFLICT DO NOTHING`;
 }
 
 export function commissionAmount(net:number,bps:number) {

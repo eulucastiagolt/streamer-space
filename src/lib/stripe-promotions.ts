@@ -95,7 +95,7 @@ export async function savePromotion(stripe: Stripe, form: URLSearchParams, actio
   const total = limit ? Number(limit) : null;
   const old = action === 'edit' ? await currentPromotion(stripe, form.get('id')) : null;
   const partner = old?.metadata.ss_partner || form.get('partner') || undefined;
-  if (partner && (!await partnerById(partner) || (form.get('partner') && form.get('partner') !== partner))) throw new InvalidPromotion();
+  if (partner && ((!old?.metadata.ss_partner && !await partnerById(partner)) || (form.get('partner') && form.get('partner') !== partner))) throw new InvalidPromotion();
   if (old) {
     if (!old.active || old.customer || old.expires_at !== null || (total !== null && total <= totals(old).used)) {
       throw new InvalidPromotion();

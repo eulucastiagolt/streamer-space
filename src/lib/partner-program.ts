@@ -9,13 +9,13 @@ export async function partnerForAccount(account: string, live: boolean) {
   if (!process.env.STREAMER_BENEFITS_DATABASE_URL) return null;
   const [row] = await db()`SELECT p.id,p.name,p.commission_bps,p.commission_recurring,c.stripe_id FROM ss_partners p
     LEFT JOIN ss_partner_connect c ON c.partner=p.id AND c.live=${live}
-    WHERE p.account_id=${account}`;
+    WHERE p.account_id=${account} AND p.program_ended_at IS NULL`;
   return (row as Partner | undefined) ?? null;
 }
 
 export async function partnerById(id: string) {
   if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id)) return null;
-  const [row] = await db()`SELECT id,account_id,commission_bps,commission_recurring FROM ss_partners WHERE id=${id}`;
+  const [row] = await db()`SELECT id,account_id,commission_bps,commission_recurring FROM ss_partners WHERE id=${id} AND program_ended_at IS NULL`;
   return row;
 }
 
@@ -41,7 +41,7 @@ export async function onboarding(stripe: Stripe, account: string, origin: string
     }, 'partner-br-v2-'+partner.id);
     const sql = db();
     await sql`INSERT INTO ss_partner_connect(partner,live,stripe_id)
-      SELECT id,${stripe.live},${created.id} FROM ss_partners WHERE id=${partner.id} AND account_id=${account}
+      SELECT id,${stripe.live},${created.id} FROM ss_partners WHERE id=${partner.id} AND account_id=${account} AND program_ended_at IS NULL
       ON CONFLICT (partner,live) DO NOTHING`;
     id = (await partnerForAccount(account,stripe.live))?.stripe_id ?? null;
   }

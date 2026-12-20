@@ -50,7 +50,7 @@ export const POST: APIRoute = async context => {
   const redeem = form.get('action') === 'redeem';
   if (!redeem && !await isAdmin(user)) return new Response(null, { status: 403 });
   const sections = new Map<string, AdminSection>([
-    ['benefit','beneficios'],['partner','parceiros'],['editPartner','parceiros'],['coupon','cupons'],
+    ['benefit','beneficios'],['partner','parceiros'],['editPartner','parceiros'],['endPartnerProgram','parceiros'],['coupon','cupons'],
     ['invite','convites'],['grant','beneficiarios'],['revoke','beneficiarios'],
     ['editCoupon','cupons'],['deleteCoupon','cupons'],['archiveCoupon','cupons'],
     ['disable', form.get('section') === 'convites' ? 'convites' : 'cupons'],

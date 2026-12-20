@@ -73,6 +73,13 @@ export async function change(user: User, data: FormData) {
     if (!name || name.length>80 || !get('days') || !terms.has(days)) invalid();
     statement=sql`WITH added AS (INSERT INTO ss_benefits(name,days) VALUES(${name},${days}) RETURNING id)
       INSERT INTO ss_audit(actor,action,target) SELECT ${actor},'Benefício criado',id FROM added RETURNING target`;
+  } else if (action === 'endPartnerProgram') {
+    if (get('confirm') !== 'yes' || !uuid.test(get('id'))) invalid();
+    statement=sql`WITH ended AS (
+      UPDATE ss_partners SET program_ended_at=clock_timestamp()
+      WHERE id=${get('id')} AND account_id IS NOT NULL AND program_ended_at IS NULL RETURNING id
+    ) INSERT INTO ss_audit(actor,action,target)
+      SELECT ${actor},'Participação no programa encerrada',id FROM ended RETURNING target`;
   } else if (action === 'partner' || action === 'editPartner') {
     const name = get('name'), kind = get('kind'), cap = action==='partner' ? 1 : Number(get('capacity'));
     if (!name || name.length>80 || !kinds.includes(kind) || !Number.isInteger(cap) || cap<1 || cap>10000) invalid();
@@ -93,7 +100,9 @@ export async function change(user: User, data: FormData) {
     if ((benefit && !uuid.test(benefit)) || (coupon && !uuid.test(coupon))) invalid();
     if(action==='editPartner' && !uuid.test(id)) invalid();
     statement = action==='editPartner' ? sql`WITH changed AS (
-      UPDATE ss_partners p SET account_id=${account},commission_recurring=${recurring},commission_bps=${bps},name=${name},kind=${kind},capacity=${cap}, benefit=${benefit}, coupon=${coupon}
+      UPDATE ss_partners p SET account_id=${account},
+      commission_recurring=CASE WHEN program_ended_at IS NULL THEN ${recurring}::boolean ELSE commission_recurring END,
+      commission_bps=CASE WHEN program_ended_at IS NULL THEN ${bps}::integer ELSE commission_bps END,name=${name},kind=${kind},capacity=${cap}, benefit=${benefit}, coupon=${coupon}
       WHERE (${coupon}::uuid IS NULL OR EXISTS (SELECT FROM ss_passes WHERE id=${coupon} AND kind='Cupom' AND to_jsonb(ss_passes)->>'archived_at' IS NULL))
       AND (p.account_id IS NULL OR p.account_id=${account})
       AND p.id=${id} AND ${cap} >= (SELECT count(*) FROM ss_grants g JOIN ss_passes c ON c.id=g.pass

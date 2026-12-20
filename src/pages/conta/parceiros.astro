@@ -29,7 +29,7 @@ const origin = dev ? Astro.url.origin : siteOrigin;
 if (account && !partner) Astro.response.status = partner===null ? 403 : 503;
 ---
 <AccountPage section="parceiros" {...data}>
-  {!partner ? <p role="alert">{partner===null ? 'Esta conta não está vinculada a um parceiro.' : 'Não foi possível consultar o programa. Tente novamente.'}</p> :
+  {!partner ? <p role="alert">{partner===null ? 'Esta conta não tem participação ativa no programa.' : 'Não foi possível consultar o programa. Tente novamente.'}</p> :
     <div class="program">
       <section>
         <h3>{partner.name}</h3>

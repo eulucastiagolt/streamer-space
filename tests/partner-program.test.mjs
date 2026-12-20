@@ -4,7 +4,8 @@ import { createHmac } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
 import { signedEvent, invoiceCommission, commissionAmount, recordCommission, pendingCommissions, settleCommission } from '../src/lib/partner-commissions.ts';
-import { onboarding, partnerForAccount } from '../src/lib/partner-program.ts';
+import { change } from '../src/lib/partnerships.ts';
+import { onboarding, partnerById, partnerForAccount } from '../src/lib/partner-program.ts';
 
 const partner='11111111-1111-1111-1111-111111111111';
 const metadata={ss_partner:partner,ss_frequency:'first',ss_bps:'1000',ss_promotion:'promo_x'};
@@ -37,14 +38,18 @@ test('cadastro e repasse único após verificação, com isolamento por ambiente
   });
   process.env.STREAMER_BENEFITS_DATABASE_URL='postgres://test:test@db.example.test/test';
   t.mock.method(globalThis,'fetch',async (_,init)=>{
-    const {query,params}=JSON.parse(init.body);
-    const result=await db.query(query,params);
-    return Response.json({fields:result.fields,rows:result.rows.map(row=>result.fields.map(({name})=>{
-      const v=row[name];
-      return v===null ? null : v===true ? 't' : v===false ? 'f' : String(v);
-    }))});
+    const payload=JSON.parse(init.body);
+    const execute=async ({query,params})=>{
+      if(query.includes('pg_advisory_xact_lock')) return {fields:[],rows:[]};
+      const result=await db.query(query,params);
+      return {fields:result.fields,rows:result.rows.map(row=>result.fields.map(({name})=>{
+        const v=row[name];
+        return v===null ? null : v===true ? 't' : v===false ? 'f' : String(v);
+      }))};
+    };
+    return Response.json(payload.queries ? {results:await Promise.all(payload.queries.map(execute))} : await execute(payload));
   });
-  for (const name of ['003-partnerships','032-partner-program','032-partner-program']) {
+  for (const name of ['003-partnerships','032-partner-program','033-end-partner-program','033-end-partner-program']) {
     await db.exec(await readFile(new URL('../db/migrations/'+name+'.sql',import.meta.url),'utf8'));
   }
   const account='a'.repeat(64);
@@ -81,6 +86,20 @@ test('cadastro e repasse único após verificação, com isolamento por ambiente
   assert.equal((await partnerForAccount(account,true)).stripe_id,null);
   assert.equal((await pendingCommissions(false)).length,1);
   const run=()=>settleCommission(stripe,'in_x');
+  await db.exec("CREATE TABLE ss_admins(account_id text)");
+  const admin={id:'b'.repeat(64),emailVerified:true};
+  const form=new FormData();
+  form.set('action','endPartnerProgram');
+  form.set('id',partner);
+  await assert.rejects(change(admin,form),/Acesso negado/);
+  await db.query('INSERT INTO ss_admins VALUES ($1)',[admin.id]);
+  await assert.rejects(change(admin,form),/Dados inválidos/);
+  form.set('confirm','yes');
+  await change(admin,form);
+  await assert.rejects(change(admin,form),/Indisponível/);
+  assert.equal(await partnerForAccount(account,false),null);
+  assert.equal(await partnerById(partner),undefined);
+  await assert.rejects(onboarding(stripe,account,'https://example.org','partner@example.org'),/Parceiro não encontrado/);
   await run();
   assert.equal(transfers.length,0);
   ready=true;
@@ -94,4 +113,11 @@ test('cadastro e repasse único após verificação, com isolamento por ambiente
   assert.equal(transfers.length,1);
   await recordCommission(stripe,'charge.refunded',{id:'ch_x'});
   assert.equal(await state(),'review');
+  for (const [id,paid_at] of [['in_before',100],['in_after',Math.ceil(Date.now()/1000)+60]]) {
+    const renewal={...invoice,id,status_transitions:{paid_at},billing_reason:'subscription_cycle',
+      parent:{subscription_details:{metadata:{...metadata,ss_frequency:'recurring'}}}};
+    await recordCommission({live:false,request:async()=>renewal},'invoice.paid',renewal);
+  }
+  assert.deepEqual((await db.query('SELECT invoice FROM ss_partner_commissions ORDER BY invoice')).rows,
+    [{invoice:'in_before'},{invoice:'in_x'}]);
 });
