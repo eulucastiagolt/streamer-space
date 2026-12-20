@@ -40,13 +40,13 @@ export async function overview(user: User) {
     sql`SELECT p.*, count(g.id)::int used FROM ss_partners p LEFT JOIN ss_passes c ON c.partner=p.id
         LEFT JOIN ss_grants g ON g.pass=c.id AND g.revoked_at IS NULL AND (g.ends_at IS NULL OR g.ends_at>now())
         GROUP BY p.id ORDER BY p.created_at DESC`,
-    sql`SELECT c.id,c.kind,c.label,c.email,c.notes,c.days,c.max_uses,c.expires_at,to_jsonb(c)->>'recipient_account_id' recipient_account_id,a.display_name recipient_name,
+    sql`SELECT c.id,c.benefit,c.kind,c.label,c.email,c.notes,c.days,c.max_uses,c.expires_at,to_jsonb(c)->>'recipient_account_id' recipient_account_id,a.display_name recipient_name,
         coalesce(b.name,p.name,CASE WHEN to_jsonb(c)->>'recipient_account_id' IS NOT NULL THEN 'Convite' END) name,count(g.id)::int uses,
         CASE WHEN c.disabled_at IS NOT NULL THEN 'Desativado' WHEN count(g.id)>=c.max_uses THEN 'Esgotado'
         WHEN c.expires_at<=now() THEN 'Expirado' ELSE 'Ativo' END status
         FROM ss_passes c LEFT JOIN ss_benefits b ON b.id=c.benefit LEFT JOIN ss_partners p ON p.id=c.partner LEFT JOIN ss_grants g ON g.pass=c.id
         LEFT JOIN streamer_accounts a ON a.id=(to_jsonb(c)->>'recipient_account_id')
-        WHERE c.label <> 'Concessão direta'
+        WHERE c.label <> 'Concessão direta' AND to_jsonb(c)->>'archived_at' IS NULL
         GROUP BY c.id,p.name,b.name,a.display_name ORDER BY c.created_at DESC`,
     sql`SELECT g.*,coalesce(p.name,b.name,CASE WHEN to_jsonb(c)->>'recipient_account_id' IS NOT NULL THEN 'Convite' END) name,c.label,a.display_name,CASE WHEN g.revoked_at IS NOT NULL THEN 'Revogado'
         WHEN g.ends_at<=now() THEN 'Expirado' ELSE 'Ativo' END status
@@ -81,7 +81,7 @@ export async function change(user: User, data: FormData) {
     if(action==='editPartner' && !uuid.test(id)) invalid();
     statement = action==='editPartner' ? sql`WITH changed AS (
       UPDATE ss_partners p SET name=${name},kind=${kind},capacity=${cap}, benefit=${benefit}, coupon=${coupon}
-      WHERE (${coupon}::uuid IS NULL OR EXISTS (SELECT FROM ss_passes WHERE id=${coupon} AND kind='Cupom'))
+      WHERE (${coupon}::uuid IS NULL OR EXISTS (SELECT FROM ss_passes WHERE id=${coupon} AND kind='Cupom' AND to_jsonb(ss_passes)->>'archived_at' IS NULL))
       AND p.id=${id} AND ${cap} >= (SELECT count(*) FROM ss_grants g JOIN ss_passes c ON c.id=g.pass
         WHERE c.partner=p.id AND g.revoked_at IS NULL AND (g.ends_at IS NULL OR g.ends_at>now()))
       RETURNING id)
@@ -109,18 +109,19 @@ export async function change(user: User, data: FormData) {
       INSERT INTO ss_grants(pass,account_id,ends_at)
       SELECT id,${recipient},CASE WHEN days>0 THEN now()+days*interval '1 day' END FROM reserved RETURNING id
     ) INSERT INTO ss_audit(actor,action,target) SELECT ${actor},'Pro concedido',id FROM added RETURNING target`;
-  } else if (action === 'coupon' || action === 'invite') {
+  } else if (action === 'coupon' || action === 'editCoupon' || action === 'invite') {
+    const editing = action === 'editCoupon';
     const invite = action === 'invite';
     const destination = get('recipient');
     const legacyPartner = get('partner');
     const partner = invite ? (destination.startsWith('partner:') ? destination.slice(8) : destination ? '' : legacyPartner) : '';
     const recipient = invite && destination.startsWith('account:') ? destination.slice(8) : '';
     const email = get('email').toLowerCase(), notes = get('notes');
-    const benefit = get('benefit'), days = Number(get('days')), uses = invite ? 1 : Number(get('uses')), validity = Number(get('validity'));
+    const benefit = get('benefit'), days = Number(get('days')), uses = invite ? 1 : Number(get('uses')), validity = editing && !get('validity') ? null : Number(get('validity'));
     const code = invite ? randomBytes(24).toString('hex') : get('code').toUpperCase();
     if ((invite ? (destination && legacyPartner) || (!uuid.test(partner) && !/^[a-f0-9]{64}$/.test(recipient)) ||
         !get('days') || !terms.has(days) : !uuid.test(benefit)) || !Number.isInteger(uses) || uses<1 || uses>10000 ||
-        !Number.isInteger(validity) || validity<1 || validity>365 || notes.length>250 ||
+        (validity !== null && (!Number.isInteger(validity) || validity<1 || validity>365)) || notes.length>250 ||
         (email && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length>254)) ||
         (!invite && !/^[A-Z0-9-]{6,40}$/.test(code))) invalid();
     if (recipient) {
@@ -131,7 +132,18 @@ export async function change(user: User, data: FormData) {
     }
     if (invite) secret = code;
     // Use the explicit column for account invitations so writes fail closed before migration.
-    const added = recipient
+    if (editing && !uuid.test(get('id'))) invalid();
+    const added = editing
+      ? sql`UPDATE ss_passes c SET label=${code}, digest=${hash(code)}, benefit=b.id, days=b.days,
+          email=${email||null}, notes=${notes}, max_uses=${uses},
+          expires_at=coalesce(now()+${validity}::int*interval '1 day',c.expires_at)
+          FROM ss_benefits b WHERE b.id=${benefit} AND c.id=${get('id')} AND c.kind='Cupom'
+          AND c.archived_at IS NULL AND c.disabled_at IS NULL AND c.expires_at>now()
+          AND (SELECT count(*) FROM ss_grants WHERE pass=c.id)<c.max_uses
+          AND (SELECT count(*) FROM ss_grants WHERE pass=c.id)<=${uses}
+          AND ((c.label=${code} AND c.benefit=b.id) OR NOT EXISTS (SELECT FROM ss_grants WHERE pass=c.id))
+          RETURNING c.id`
+      : recipient
       ? sql`INSERT INTO ss_passes(benefit,partner,recipient_account_id,kind,digest,label,email,notes,days,max_uses,expires_at)
           VALUES(null,null,${recipient},'Convite',${hash(code)},${'Convite '+code.slice(-6)},
             ${email||null},${notes},${days},${uses},now()+${validity}::int*interval '1 day') RETURNING id`
@@ -139,7 +151,7 @@ export async function change(user: User, data: FormData) {
           VALUES(${invite?null:benefit},${partner||null},${invite?'Convite':'Cupom'},${hash(code)},${invite?'Convite '+code.slice(-6):code},
             ${email||null},${notes},${invite?days:sql`(SELECT days FROM ss_benefits WHERE id=${benefit})`},${uses},now()+${validity}::int*interval '1 day') RETURNING id`;
     statement = sql`WITH added AS (${added})
-      INSERT INTO ss_audit(actor,action,target) SELECT ${actor},${invite?'Convite criado':'Cupom criado'},id FROM added RETURNING target`;
+      INSERT INTO ss_audit(actor,action,target) SELECT ${actor},${editing?'Cupom editado':invite?'Convite criado':'Cupom criado'},id FROM added RETURNING target`;
   } else if (action === 'redeem') {
     if (!/^[a-z0-9-]{6,48}$/i.test(get('code'))) invalid();
     const email = user.emailVerified ? user.email?.trim().toLowerCase() : null;
@@ -157,6 +169,19 @@ export async function change(user: User, data: FormData) {
         AND g.revoked_at IS NULL AND (g.ends_at IS NULL OR g.ends_at>now()))<p.capacity)
       ON CONFLICT DO NOTHING RETURNING id)
       INSERT INTO ss_audit(actor,action,target) SELECT ${actor},'Pro ativado',id FROM added RETURNING target`;
+  } else if (action === 'deleteCoupon' || action === 'archiveCoupon') {
+    const id = get('id');
+    if (!uuid.test(id) || get('confirm') !== 'yes') invalid();
+    const archive = action === 'archiveCoupon';
+    const mutation = archive
+      ? sql`UPDATE ss_passes SET archived_at=now(), disabled_at=coalesce(disabled_at,now())`
+      : sql`DELETE FROM ss_passes`;
+    statement = sql`WITH changed AS (
+        ${mutation} WHERE id=${id} AND kind='Cupom' AND archived_at IS NULL
+        AND (disabled_at IS NOT NULL OR expires_at<=now() OR max_uses<=(SELECT count(*) FROM ss_grants WHERE pass=${id}))
+        AND EXISTS (SELECT FROM ss_grants WHERE pass=${id})=${archive} RETURNING id
+      ), detached AS (UPDATE ss_partners SET coupon=NULL WHERE coupon IN (SELECT id FROM changed))
+      INSERT INTO ss_audit(actor,action,target) SELECT ${actor},${archive?'Cupom arquivado':'Cupom excluído'},id FROM changed RETURNING target`;
   } else if (action === 'disable' || action === 'revoke') {
     const id = get('id');
     if (!uuid.test(id) || get('confirm') !== 'yes') invalid();

@@ -135,6 +135,7 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
             <label>Streamer ou campanha<input name="name" required maxlength="40"/></label>
             <label>Código<input name="code" required pattern="[A-Za-z0-9]{3,40}" maxlength="40" title="De 3 a 40 letras ou números"/></label>
             <label>Desconto (%)<input type="number" name="percent" required min="1" max="99"/></label>
+            <label>Limite de resgates<input type="number" name="uses" min="1" max="999999" placeholder="Sem limite"/></label>
             <label>Aplicar em<select name="duration" required>
               <option value="once">Primeira cobrança</option>
               <option value="forever">Todas as cobranças</option>
@@ -319,7 +320,18 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
       {!promotions ? <p>Cupons do Stripe indisponíveis.</p> : !promotions.length ? <p>Nenhum desconto cadastrado.</p> : promotions.map(item =>
         <div class="row" data-state={item.active ? 'Ativo' : 'Inativo'} data-group={item.metadata.ss_name}>
           <div><b>{item.code}</b><p>{item.metadata.ss_name} · {item.metadata.ss_percent}% · {item.metadata.ss_duration === 'forever' ? 'Todas as cobranças' : 'Primeira cobrança'}</p></div>
+          <span>{item.active ? 'Ativo' : 'Inativo'} · Resgates: {item.times_redeemed}{item.max_redemptions ? ' de '+item.max_redemptions : ' (sem limite)'}</span>
           {item.active ? <>
+            <details class="edit">
+              <summary>Editar nome</summary>
+              <form method="post" action={promotionEndpoint} data-session-form>
+                <input type="hidden" name="csrf" value={dashboard.promotionCsrf}/>
+                <input type="hidden" name="action" value="rename"/>
+                <input type="hidden" name="id" value={item.id}/>
+                <label>Nome interno da campanha<input name="name" value={item.metadata.ss_name} required maxlength="40"/></label>
+                <button class="primary-button">Salvar</button>
+              </form>
+            </details>
             <label>Link do cupom<input readonly value={promotionLink(origin, item.code)}/></label>
             <form method="post" action={promotionEndpoint} data-session-form>
               <input type="hidden" name="csrf" value={dashboard.promotionCsrf}/>
@@ -328,7 +340,12 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
               <button class="account-login">Desativar</button>
               <p role="status" data-session-feedback></p>
             </form>
-          </> : <span>Inativo</span>}
+          </> : <form method="post" action={promotionEndpoint} data-session-form data-confirm="Ocultar este código da lista? O histórico permanece no Stripe.">
+            <input type="hidden" name="csrf" value={dashboard.promotionCsrf}/>
+            <input type="hidden" name="action" value="archive"/>
+            <input type="hidden" name="id" value={item.id}/>
+            <button class="account-login">Arquivar</button>
+          </form>}
         </div>
       )}
     </section>}
@@ -340,7 +357,28 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
 
         {passes.filter(c=>c.kind===kind).map(c=><div class="row" data-state={c.status} data-group={c.name}>
           <div><b>{c.label}</b><p>{c.name} · Pro {terms.get(c.days)}</p>{c.recipient_account_id && <p>Conta: {c.recipient_name || c.recipient_account_id.slice(0,12)}</p>}{c.email && <p>{c.email}</p>}{c.notes && <p>{c.notes}</p>}</div>
-          <div>{c.status} · {c.uses}/{c.max_uses}<p>Prazo até {date(c.expires_at)}</p></div>
+          <div>{c.status} · Resgates: {c.uses} de {c.max_uses}<p>Prazo até {date(c.expires_at)}</p></div>
+          {coupon && c.status==='Ativo' && <details class="edit">
+            <summary>Editar cupom</summary>
+            <form method="post" action={endpoint} data-session-form>
+              <input type="hidden" name="action" value="editCoupon"/>
+              <input type="hidden" name="id" value={c.id}/>
+              <label>Código<input name="code" required readonly={c.uses>0} value={c.label} pattern="[a-zA-Z0-9\-]{6,40}"/></label>
+              {c.uses>0 ? <input type="hidden" name="benefit" value={c.benefit}/> :
+                <label>Benefício<select required name="benefit">{benefits.map(b=><option selected={b.id===c.benefit} value={b.id}>{b.name} · Pro {terms.get(b.days)}</option>)}</select></label>}
+              <label>Limite de resgates<input type="number" name="uses" required min={Math.max(1,c.uses)} max="10000" value={c.max_uses}/></label>
+              <label>Novo prazo em dias a partir de hoje<input type="number" name="validity" min="1" max="365" placeholder="Manter prazo atual"/></label>
+              <label>E-mail autorizado<input type="email" name="email" maxlength="254" value={c.email}/></label>
+              <label>Observação interna<input name="notes" maxlength="250" value={c.notes}/></label>
+              <button class="primary-button">Salvar alterações</button>
+            </form>
+          </details>}
+          {coupon && c.status!=='Ativo' && <form method="post" action={endpoint} data-session-form
+            data-confirm={(c.uses ? 'Arquivar o cupom e preservar os resgates?' : 'Excluir definitivamente o cupom sem resgates?')+' Os vínculos com parceiros serão removidos.'}>
+            <input type="hidden" name="action" value={c.uses?'archiveCoupon':'deleteCoupon'}/>
+            <input type="hidden" name="id" value={c.id}/>
+            <button class="account-login" name="confirm" value="yes">{c.uses?'Arquivar':'Excluir'}</button>
+          </form>}
           {c.status==='Ativo' && <form method="post" action={endpoint} data-session-form data-confirm="Bloquear novos resgates? Os benefícios já concedidos continuam válidos.">
             <input type="hidden" name="action" value="disable"/><input type="hidden" name="section" value={coupon ? "cupons" : "convites"}/><input type="hidden" name="id" value={c.id}/>
             <button class="account-login" name="confirm" value="yes">Desativar</button>

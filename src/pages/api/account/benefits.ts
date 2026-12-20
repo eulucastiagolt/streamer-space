@@ -52,6 +52,7 @@ export const POST: APIRoute = async context => {
   const sections = new Map<string, AdminSection>([
     ['benefit','beneficios'],['partner','parceiros'],['editPartner','parceiros'],['coupon','cupons'],
     ['invite','convites'],['grant','beneficiarios'],['revoke','beneficiarios'],
+    ['editCoupon','cupons'],['deleteCoupon','cupons'],['archiveCoupon','cupons'],
     ['disable', form.get('section') === 'convites' ? 'convites' : 'cupons'],
   ]);
   const section = sections.get(String(form.get('action'))) ?? 'resumo';

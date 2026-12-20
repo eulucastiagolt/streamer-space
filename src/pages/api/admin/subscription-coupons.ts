@@ -4,7 +4,7 @@ import { currentWebAccount, sameWebOrigin } from '../../../lib/streamer-web-logi
 import { isAdmin } from '../../../lib/partnerships';
 import { protectedForm } from '../../../lib/privacy';
 import { formError, formRedirect, formSessionError } from '../../../lib/form-response';
-import { createPromotion, disablePromotion, InvalidPromotion } from '../../../lib/stripe-promotions';
+import { createPromotion, updatePromotion, InvalidPromotion } from '../../../lib/stripe-promotions';
 
 export const prerender = false;
 
@@ -20,11 +20,11 @@ export const POST: APIRoute = async context => {
   const form = await protectedForm(context, 'subscription-coupons-' + user.id);
   if (!form) return formError(403);
   const action = form.get('action');
-  if (action !== 'create' && action !== 'disable') return formError(400);
+  if (action !== 'create' && action !== 'disable' && action !== 'rename' && action !== 'archive') return formError(400);
   try {
     const stripe = stripeBilling(url, dev);
     if (action === 'create') await createPromotion(stripe, form);
-    else await disablePromotion(stripe, form.get('id'));
+    else await updatePromotion(stripe, form.get('id'), action, form.get('name') ?? '');
     return formRedirect(context, '/admin/cupons/?assinatura=ok');
   } catch (error) {
     const back = action === 'create' ? '/admin/cupons/cadastro/' : '/admin/cupons/';

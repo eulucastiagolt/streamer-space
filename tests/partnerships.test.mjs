@@ -62,7 +62,11 @@ test('concorrência, cotas, revogação e convites em base de teste',{skip:proce
     const {id:reward}=await run('benefit',{name:code,days:90});
     await assert.rejects(run('coupon',{...common,code,uses:1}),/Dados inválidos/);
     const coupon=await run('coupon',{benefit:reward,code,uses:1,validity:30,days:0});
+    const remove={id:coupon.id,confirm:'yes'};
+    await assert.rejects(run('deleteCoupon',remove));
+    await run('editCoupon',{id:coupon.id,benefit:reward,code,uses:1,notes:'Teste'});
     const listing=await overview(admin);
+    assert.equal(listing.passes.find(p=>p.id===coupon.id).notes,'Teste');
     assert.equal(listing.passes.find(p=>p.id===coupon.id).days,90);
     await run('editPartner',{id:partner,name:code,kind:'Streamer',capacity:1,benefit:reward,coupon:coupon.id});
     const linked=(await overview(admin)).partners.find(p=>p.id===partner);
@@ -81,6 +85,18 @@ test('concorrência, cotas, revogação e convites em base de teste',{skip:proce
     await assert.rejects(redeem(first,code));
     await run('disable',{id:coupon.id,confirm:'yes'});
     await assert.rejects(redeem(c,code));
+    await assert.rejects(run('deleteCoupon',remove));
+    await run('archiveCoupon',remove);
+    const archived=await overview(admin);
+    assert.ok(!archived.passes.some(p=>p.id===coupon.id));
+    assert.ok(archived.grants.some(g=>g.id===grant.id));
+    assert.equal(archived.partners.find(p=>p.id===partner).coupon,null);
+    const spare=await run('coupon',{benefit:reward,code:code+'2',uses:1,validity:30});
+    const unused={id:spare.id,confirm:'yes'};
+    await run('disable',unused);
+    await assert.rejects(run('archiveCoupon',unused));
+    await run('deleteCoupon',unused);
+    assert.equal((await sql`SELECT id FROM ss_passes WHERE id=${spare.id}`).length,0);
     const {secret}=await run('invite',{...common,days:0,email:c.email});
     await assert.rejects(redeem({...c,emailVerified:false},secret));
     await assert.rejects(redeem({...c,email:'different@example.org'},secret));
@@ -93,8 +109,8 @@ test('concorrência, cotas, revogação e convites em base de teste',{skip:proce
       sql`DELETE FROM ss_admins WHERE account_id=${admin.id}`,
       sql`DELETE FROM ss_audit WHERE actor IN (${admin.id},${a.id},${b.id},${c.id})`,
       sql`UPDATE ss_partners SET coupon=NULL WHERE id=${partner}`,
-      sql`DELETE FROM ss_grants WHERE pass IN (SELECT id FROM ss_passes WHERE partner=${partner} OR label=${code.toUpperCase()})`,
-      sql`DELETE FROM ss_passes WHERE partner=${partner} OR label=${code.toUpperCase()}`,
+      sql`DELETE FROM ss_grants WHERE pass IN (SELECT id FROM ss_passes WHERE partner=${partner} OR label IN (${code.toUpperCase()},${code.toUpperCase()+'2'}))`,
+      sql`DELETE FROM ss_passes WHERE partner=${partner} OR label IN (${code.toUpperCase()},${code.toUpperCase()+'2'})`,
       sql`DELETE FROM ss_partners WHERE id=${partner}`,
       sql`DELETE FROM ss_benefits WHERE name=${code}`
     ]);
