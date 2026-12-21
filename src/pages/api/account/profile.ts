@@ -32,7 +32,7 @@ export const POST: APIRoute = async context => {
     if (action === 'tiktok') {
       const revision = form.get('revision');
       const { status } = await saveLive(account.id, context.url, form.get('username'),
-        typeof revision === 'string' && /^\d+$/.test(revision) ? Number(revision) : null);
+        typeof revision === 'string' && /^\d+$/.test(revision) ? Number(revision) : null, form.get('confirmEarningsReset') === 'true');
       return back(status === 200 ? 'tiktok-salvo' : 'tiktok-' + status);
     }
     const value = form?.get('nome');

@@ -1,0 +1,62 @@
+import { z } from 'zod';
+import { deviceDb } from './device-sessions.ts';
+
+const entry = z.object({
+  sessionId: z.string().regex(/^[A-Za-z0-9_.:-]{1,128}$/),
+  date: z.string().date().refine(value => !value.startsWith('0000')),
+  coins: z.number().int().positive().max(2147483647),
+  microsPerCoin: z.number().int().positive().max(1000000),
+});
+
+const batch = z.object({
+  username: z.string().trim().regex(/^@?[\w.-]{1,64}$/).regex(/[a-z0-9_]/i)
+    .transform(value => value.replace(/^@/, '').toLowerCase()),
+  revision: z.number().int().positive().max(2147483647),
+  entries: z.array(entry).max(100),
+});
+
+export async function syncEarnings(id: string, input: unknown, now = Date.now()) {
+  const date = new Date(now - 3 * 3600000).toISOString().slice(0, 10);
+  const parsed = batch.safeParse(input);
+  if (!parsed.success || parsed.data.entries.some(item => item.date > date))
+    return { status: 422, body: { error: { code: 'invalid_earnings' } } };
+
+  const { username, revision, entries } = parsed.data;
+  const unique = new Map<string, z.infer<typeof entry>>();
+  for (const item of entries) {
+    const key = item.date + item.sessionId;
+    const existing = unique.get(key);
+    if (existing) existing.coins = Math.max(existing.coins, item.coins);
+    else unique.set(key, item);
+  }
+
+  const sql = deviceDb();
+  const totals = sql`WITH amounts AS (
+      SELECT day, coins::bigint * micros_per_coin AS micros FROM ss_tiktok_earnings
+      WHERE account_id=${id} AND revision=${revision}
+        AND day BETWEEN ${date.slice(0, 4) + '-01-01'} AND ${date}
+    )
+    SELECT
+      div(coalesce(sum(micros) FILTER (WHERE day=${date}),0)+5000,10000) AS daily,
+      div(coalesce(sum(micros) FILTER (WHERE day>=${date.slice(0, 7) + '-01'}),0)+5000,10000) AS monthly,
+      div(coalesce(sum(micros),0)+5000,10000) AS yearly
+    FROM amounts HAVING EXISTS (
+      SELECT FROM ss_tiktok_live WHERE account_id=${id} AND username=${username} AND revision=${revision}
+    )`;
+  const [row] = entries.length === 0 ? await totals : (await sql.transaction([
+    sql`SELECT revision FROM ss_tiktok_live WHERE account_id=${id} FOR UPDATE`,
+    sql`INSERT INTO ss_tiktok_earnings AS e
+      (account_id, revision, session_id, day, coins, micros_per_coin)
+      SELECT p.account_id, p.revision, x."sessionId", x.date, x.coins, x."microsPerCoin"
+      FROM ss_tiktok_live p CROSS JOIN jsonb_to_recordset(${JSON.stringify([...unique.values()])}::jsonb)
+        AS x("sessionId" text, date date, coins integer, "microsPerCoin" integer)
+      WHERE p.account_id=${id} AND p.username=${username} AND p.revision=${revision}
+      ON CONFLICT (account_id, revision, session_id, day)
+      DO UPDATE SET coins=excluded.coins WHERE excluded.coins>e.coins`,
+    totals,
+  ]))[2];
+  if (!row) return { status: 409, body: { error: { code: 'profile_conflict' } } };
+  return { status: 200, body: {
+    date, dayCents: Number(row.daily), monthCents: Number(row.monthly), yearCents: Number(row.yearly),
+  } };
+}

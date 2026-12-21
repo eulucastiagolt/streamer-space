@@ -1,4 +1,5 @@
 ---
+import { syncEarnings } from '../lib/tiktok-earnings';
 import { readLive } from '../lib/tiktok-live';
 import { planRules } from '../lib/plan-rules';
 const limits = planRules.free;
@@ -30,6 +31,10 @@ type Props = Awaited<ReturnType<typeof loadAccountPage>> & (
 ) & { subscriptionCoupon?: string; subscriptionDiscount?: SubscriptionDiscount };
 const { section: tab, account, profile, loginUnavailable, profileCsrf, subscriptionCoupon, subscriptionDiscount } = Astro.props;
 const live = account && tab === 'perfil' ? await readLive(account.id).catch(() => null) : null;
+const report = account && live?.username
+  ? await syncEarnings(account.id, { ...live, entries: [] }).catch(() => null)
+  : null;
+const earnings = report && 'dayCents' in report.body ? report.body : null;
 const feedback = {
   'tiktok-salvo': 'Perfil da live atualizado.',
   'tiktok-409': 'O perfil mudou em outro dispositivo. Confira o @ atual e tente novamente.',
@@ -133,6 +138,7 @@ const referralDraft = Astro.url.searchParams.get('indicacao') ?? '';
                   <form class="profile-fields" method="post" action={endpoint + '?acao=tiktok'} data-session-form>
                     <input type="hidden" name="csrf" value={profileCsrf} />
                     <input type="hidden" name="revision" value={live.revision} />
+                    <input type="hidden" name="confirmEarningsReset" value="false" data-current-live={live.username} />
                     <label>Usuário do TikTok<input name="username" value={live.username ? '@' + live.username : ''} placeholder="@canal" maxlength="65" autocapitalize="none" required /></label>
                     <p>{active || grant ? 'Trocas ilimitadas no Pro.' : live.nextChangeAt ?
                       <>Próxima troca gratuita em <time data-live-date datetime={new Date(live.nextChangeAt * 1000).toISOString()}>{new Date(live.nextChangeAt * 1000).toUTCString()}</time>.</>
@@ -141,6 +147,21 @@ const referralDraft = Astro.url.searchParams.get('indicacao') ?? '';
                   </form>
                 ) : <p role="alert">Não foi possível consultar o perfil da live. Tente novamente.</p>}
               </section>
+              {live?.username && (
+                <section class="account-section" aria-labelledby="earnings-title">
+                  <h3 id="earnings-title">Ganhos estimados do TikTok</h3>
+                  {earnings ? (
+                    <>
+                      <dl class="earnings">
+                        <div><dt>Hoje</dt><dd>{money(earnings.dayCents)}</dd></div>
+                        <div><dt>Este mês</dt><dd>{money(earnings.monthCents)}</dd></div>
+                        <div><dt>Este ano</dt><dd>{money(earnings.yearCents)}</dd></div>
+                      </dl>
+                      <p>Estimativas enviadas pelo aplicativo para @{live.username}. Os períodos seguem o horário de Brasília.</p>
+                    </>
+                  ) : <p role="alert">Não foi possível consultar os ganhos. Recarregue a página para tentar novamente.</p>}
+                </section>
+              )}
             </>
           ) : <p role="alert">Não foi possível acessar o perfil. Recarregue a página para tentar novamente.</p>)}
           {(tab === 'parceiros' || tab === 'afiliados' || tab === 'dispositivos' || tab === 'seguranca') && <slot />}
@@ -309,6 +330,20 @@ const referralDraft = Astro.url.searchParams.get('indicacao') ?? '';
     couponInput.addEventListener('input', update);
     update();
   }
+  const reset = document.querySelector<HTMLInputElement>('input[data-current-live]');
+  if (reset?.form) {
+    const form = reset.form;
+    form.addEventListener('submit', event => {
+      reset.value = 'false';
+      const target = String(new FormData(form).get('username')).trim().replace(/^@/, '').toLowerCase();
+      if (target === reset.dataset.currentLive) return;
+      if (!window.confirm('Trocar o @ do TikTok apagará todo o histórico de ganhos estimados. Essa ação é irreversível. Confirmar a troca?')) {
+        event.preventDefault();
+        return;
+      }
+      reset.value = 'true';
+    });
+  }
   for (const time of document.querySelectorAll<HTMLTimeElement>('time[data-live-date]')) {
     time.textContent = new Date(time.dateTime).toLocaleString('pt-BR');
   }
@@ -415,6 +450,10 @@ const referralDraft = Astro.url.searchParams.get('indicacao') ?? '';
   .account-sidebar nav a:hover { background: #ffffff0d; color: var(--text); }
   .account-sidebar nav a[aria-current] { background: linear-gradient(110deg,#ff843c29,#ff843c0c); color: var(--accent-hover); box-shadow: inset 3px 0 var(--accent); }
   .account-sidebar > form { border-top: 1px solid var(--line); padding-top: 1rem; }
+  .earnings { display: grid; width: 100%; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .75rem; margin: 0; }
+  .earnings div { padding: 1rem; background: var(--panel); border: 1px solid var(--line); border-radius: 1rem; }
+  .earnings dt { color: var(--muted); font-size: .875rem; }
+  .earnings dd { margin: .4rem 0 0; font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .account-section { border-top: 1px solid var(--line); padding-top: 1.25rem; display: grid; justify-items: start; gap: 1rem; min-width: 0; }
   .avatar { position: relative; display: inline-grid; place-items: center; flex: none; width: 3rem; aspect-ratio: 1; overflow: hidden; border-radius: 50%; color: var(--text); font-weight: 700; }
   .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }

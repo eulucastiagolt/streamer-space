@@ -30,9 +30,9 @@ test('TikTok e sessões em duas contas temporárias no Neon dev', { skip: proces
   const call = async (session, path, status, body) => {
     const res = await handler(new Request('https://streamerspace.com.br/api/v1/account/'+path, {
       headers: {Authorization:'Bearer '+session.token,'Content-Type':'application/json'},
-      method: body ? 'PUT' : 'GET', body: JSON.stringify(body)
+      method: path.endsWith('/earnings') ? 'POST' : body ? 'PUT' : 'GET', body: JSON.stringify(body)
     }), { ip:'192.0.2.3' });
-    assert.equal(res.status,status,path);
+    assert.ok([status].flat().includes(res.status),path + " " + res.status);
     assert.equal(res.headers.get('cache-control'),'private, no-store');
     return res.json();
   };
@@ -51,15 +51,27 @@ test('TikTok e sessões em duas contas temporárias no Neon dev', { skip: proces
   assert.deepEqual((await call(second,'me',200)).account.tiktokLive,initial);
   assert.deepEqual(await call(first,'devices',200),{devices:[{name:'Notebook',current:false},{name:'PC',current:true}]});
   const now = Math.floor(Date.now()/1000);
-  const race = await Promise.all(['site','desktop'].map(name=>changeLive(a,name,1,'free',now)));
+  const path = 'tiktok-live/earnings';
+  const batch = {username:'canal',revision:1,entries:[]};
+  const {date} = await call(first,path,200,batch);
+  const upload = {...batch,entries:[{sessionId:'live',date,coins:100,microsPerCoin:28400}]};
+  assert.equal((await call(first,path,200,upload)).dayCents,284);
+  assert.deepEqual(await call(first,'tiktok-live',409,{username:'outro',revision:1}),initial);
+  assert.deepEqual(await call(first,'tiktok-live',409,{username:'outro',revision:1,confirmEarningsReset:false}),initial);
+  assert.equal((await call(first,path,200,batch)).dayCents,284);
+  const syncing = call(first,path,[200,409],upload);
+  const race = await Promise.all(['site','desktop'].map(name=>changeLive(a,name,1,'free',now,true)));
+  await syncing;
+  await call(first,path,409,upload);
+  assert.equal((await sql`select * from ss_tiktok_earnings where account_id=${a}`).length,0);
   assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);
   assert.deepEqual(race[0].body,race[1].body);
   const end = now+2592000;
   assert.equal(race[0].body.nextChangeAt,end);
-  assert.deepEqual(await call(second,'tiktok-live',429,{username:'novo',revision:2,plan:'pro'}),race[0].body);
-  assert.equal((await changeLive(a,'premium',2,'pro',now)).body.nextChangeAt,end);
-  assert.equal((await changeLive(a,'novo',3,'free',end-1)).status,429);
-  assert.equal((await changeLive(a,'novo',3,'free',end)).status,200);
+  assert.deepEqual(await call(second,'tiktok-live',429,{username:'novo',revision:2,plan:'pro',confirmEarningsReset:true}),race[0].body);
+  assert.equal((await changeLive(a,'premium',2,'pro',now,true)).body.nextChangeAt,end);
+  assert.equal((await changeLive(a,'novo',3,'free',end-1,true)).status,429);
+  assert.equal((await changeLive(a,'novo',3,'free',end,true)).status,200);
   assert.deepEqual(await readLive(b),empty);
   assert.deepEqual(await call(other,'devices',200),{devices:[{name:'Outro',current:true}]});
   await revokeDeviceSession(a,first.sid);
