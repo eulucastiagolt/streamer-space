@@ -49,7 +49,7 @@ test('cadastro e repasse único após verificação, com isolamento por ambiente
     };
     return Response.json(payload.queries ? {results:await Promise.all(payload.queries.map(execute))} : await execute(payload));
   });
-  for (const name of ['003-partnerships','032-partner-program','033-end-partner-program','033-end-partner-program']) {
+  for (const name of ['003-partnerships','032-partner-program','033-end-partner-program','034-reactivate-partner','034-reactivate-partner']) {
     await db.exec(await readFile(new URL('../db/migrations/'+name+'.sql',import.meta.url),'utf8'));
   }
   const account='a'.repeat(64);
@@ -113,11 +113,25 @@ test('cadastro e repasse único após verificação, com isolamento por ambiente
   assert.equal(transfers.length,1);
   await recordCommission(stripe,'charge.refunded',{id:'ch_x'});
   assert.equal(await state(),'review');
-  for (const [id,paid_at] of [['in_before',100],['in_after',Math.ceil(Date.now()/1000)+60]]) {
+  const notify=async(id,paid_at)=>{
     const renewal={...invoice,id,status_transitions:{paid_at},billing_reason:'subscription_cycle',
       parent:{subscription_details:{metadata:{...metadata,ss_frequency:'recurring'}}}};
     await recordCommission({live:false,request:async()=>renewal},'invoice.paid',renewal);
-  }
+  };
+  const now=Math.floor(Date.now()/1000);
+  await notify('in_before',100);
+  await notify('in_after',now+60);
+  await db.exec("UPDATE ss_partners SET program_ended_at=now()-interval '1 hour'");
+  form.set('action','reactivatePartner');
+  form.set('commission','101');
+  await assert.rejects(change(admin,form),/Dados inválidos/);
+  form.set('commission','12.5');
+  await change(admin,form);
+  await assert.rejects(change(admin,form),/Indisponível/);
+  assert.equal((await partnerForAccount(account,false)).stripe_id,'acct_x');
+  assert.equal((await partnerById(partner)).commission_bps,1250);
+  await notify('in_late',now-120);
+  await notify('in_resumed',now+60);
   assert.deepEqual((await db.query('SELECT invoice FROM ss_partner_commissions ORDER BY invoice')).rows,
-    [{invoice:'in_before'},{invoice:'in_x'}]);
+    [{invoice:'in_before'},{invoice:'in_resumed'},{invoice:'in_x'}]);
 });

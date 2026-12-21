@@ -68,11 +68,26 @@ export async function change(user: User, data: FormData) {
   let statement;
   let secret = '';
   const invalid = () => { throw Error('Dados inválidos'); };
+  function commissionRate() {
+    const rate = get('commission') || (action === 'reactivatePartner' ? '' : '10');
+    const bps = Math.round(Number(rate)*100);
+    if (!/^\d{1,3}(\.\d{1,2})?$/.test(rate) || bps>10000) invalid();
+    return bps;
+  }
   if (action === 'benefit') {
     const name=get('name'), days=Number(get('days'));
     if (!name || name.length>80 || !get('days') || !terms.has(days)) invalid();
     statement=sql`WITH added AS (INSERT INTO ss_benefits(name,days) VALUES(${name},${days}) RETURNING id)
       INSERT INTO ss_audit(actor,action,target) SELECT ${actor},'Benefício criado',id FROM added RETURNING target`;
+  } else if (action === 'reactivatePartner') {
+    if (!uuid.test(get('id'))) invalid();
+    statement=sql`WITH resumed AS (
+      UPDATE ss_partners SET commission_bps=${commissionRate()},
+        program_pauses=program_pauses + tstzmultirange(tstzrange(date_trunc('second',program_ended_at),clock_timestamp(),'[)')),
+        program_ended_at=NULL
+      WHERE id=${get('id')} AND account_id IS NOT NULL AND program_ended_at IS NOT NULL RETURNING id
+    ) INSERT INTO ss_audit(actor,action,target)
+      SELECT ${actor},'Participação no programa reativada',id FROM resumed RETURNING target`;
   } else if (action === 'endPartnerProgram') {
     if (get('confirm') !== 'yes' || !uuid.test(get('id'))) invalid();
     statement=sql`WITH ended AS (
@@ -87,9 +102,7 @@ export async function change(user: User, data: FormData) {
     const frequency = get('frequency') || 'first';
     if (!['first','recurring'].includes(frequency)) invalid();
     const recurring = frequency === 'recurring';
-    const rate = get('commission') || '10';
-    const bps = Math.round(Number(rate)*100);
-    if (!/^\d{1,3}(\.\d{1,2})?$/.test(rate) || bps>10000) invalid();
+    const bps = commissionRate();
     if (account) {
       const issuer = webAccountIssuer();
       if (!issuer || !/^[a-f0-9]{64}$/.test(account)) throw Error('Conta inválida');

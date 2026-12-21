@@ -109,7 +109,7 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
                 <option value="">Sem vínculo</option>
                 {registered?.map(a=><option value={a.id}>{a.display_name} · {a.id.slice(0,12)}</option>)}
               </select></label>}
-            {p.program_ended_at ? <p>Participação encerrada</p> : <>
+            {p.program_ended_at ? <p>Participação inativa</p> : <>
             <label>Comissão (%)<input name="commission" type="number" min="0" max="100" step="0.01" required value={p.commission_bps/100}/></label>
             <label>Comissão sobre o líquido<select name="frequency" required>
               <option value="first">Primeira cobrança</option>
@@ -122,7 +122,16 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
           <p>Benefício · {benefits.find(b=>b.id===p.benefit)?.name ?? 'Nenhum'}</p>
           <p>Cupom · {passes.find(c=>c.id===p.coupon)?.label ?? 'Nenhum'}</p>
           <PartnerCommissions partner={p.id} admin/>
-          {p.program_ended_at ? <p>Participação encerrada em {new Date(p.program_ended_at).toLocaleDateString('pt-BR')}</p> : <>
+          {p.program_ended_at ? <>
+            <p>Participação inativa desde {new Date(p.program_ended_at).toLocaleDateString('pt-BR')}</p>
+            <form id="reativar" method="post" action={endpoint} data-session-form>
+              <input type="hidden" name="action" value="reactivatePartner"/>
+              <input type="hidden" name="id" value={p.id}/>
+              <label>Comissão em novas assinaturas (%)<input name="commission" type="number" min="0" max="100" step="0.01" required value={p.commission_bps/100}/></label>
+              <p>O acesso será restaurado. Assinaturas anteriores mantêm as regras originais. Pagamentos do período inativo não geram comissão.</p>
+              <button class="primary-button">Reativar parceria</button>
+            </form>
+          </> : <>
           <p>Comissão · {p.commission_bps/100}% do líquido · {p.commission_recurring ? "Com renovações" : "Primeira cobrança"}</p>
           <a class="primary-button" href={adminPath('cupons',{partner:p.id})}>Criar cupom</a>
           {p.account_id && <details class="edit">
@@ -131,7 +140,7 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
             <form method="post" action={endpoint} data-session-form>
               <input type="hidden" name="action" value="endPartnerProgram"/>
               <input type="hidden" name="id" value={p.id}/>
-              <label><input type="checkbox" name="confirm" value="yes" required/> Entendo que a remoção é definitiva pelo painel.</label>
+              <label><input type="checkbox" name="confirm" value="yes" required/> Confirmo a remoção. Posso reativar a parceria depois.</label>
               <button type="submit">Confirmar remoção</button>
             </form>
           </details>}
@@ -338,7 +347,7 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
         <progress value={p.used} max={p.capacity} aria-label={p.name}/>
         {p.used<p.capacity && <a href={adminPath('beneficiarios', { partner: p.id })}>Conceder Pro</a>}
         {!p.account_id && <span>Vincule uma conta para gerar comissões</span>}
-        {p.program_ended_at ? <span>Participação encerrada</span> : <>
+        {p.program_ended_at ? <a href={adminPath('parceiros')+p.id+'/#reativar'}>Reativar parceria</a> : <>
         <span>Comissão · {p.commission_bps/100}% do líquido · {p.commission_recurring ? "Com renovações" : "Primeira cobrança"}</span>
         <a class="primary-button" href={adminPath('cupons',{partner:p.id})}>Criar cupom</a>
         </>}

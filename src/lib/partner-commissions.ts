@@ -50,8 +50,9 @@ export async function recordCommission(stripe:Stripe, type:string, object:{id:st
   if (!rule || invoice.livemode!==stripe.live) return;
   await sql`INSERT INTO ss_partner_commissions(live,invoice,partner,bps)
     SELECT ${stripe.live},${invoice.id},id,${rule.bps} FROM ss_partners
-    WHERE id=${rule.partner} AND (program_ended_at IS NULL OR
-      to_timestamp(${invoice.status_transitions?.paid_at ?? null}::double precision) < date_trunc('second',program_ended_at))
+    CROSS JOIN (SELECT to_timestamp(${invoice.status_transitions?.paid_at ?? null}::double precision) AS paid_at) payment
+    WHERE id=${rule.partner} AND (program_ended_at IS NULL OR paid_at < date_trunc('second',program_ended_at))
+      AND (program_pauses='{}' OR NOT (program_pauses @> paid_at))
     ON CONFLICT DO NOTHING`;
 }
 
