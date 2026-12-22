@@ -1,4 +1,4 @@
-import { neon } from '@neondatabase/serverless';
+import { neon, NeonDbError } from '@neondatabase/serverless';
 import { createHash, randomBytes } from 'node:crypto';
 import { agencyBenefit } from './agencies.ts';
 import { accountId, webAccountIssuer } from './streamer-account.ts';
@@ -59,6 +59,28 @@ export async function overview(user: User) {
   return { benefits, partners, passes, grants, audit, accounts: accounts as {id:string; display_name:string}[] };
 }
 
+export function partnerFailure(error: unknown) {
+  if (error instanceof NeonDbError) {
+    const code = /^[0-9A-Z]{5}$/.test(error.code ?? '') ? error.code : undefined;
+    if (code === '23505') {
+      return { status: 409, reason: error.constraint === 'ss_partners_account_id_key' ? 'account_linked' : 'duplicate' };
+    }
+    if (code === '23503') return { status: 409, reason: 'missing_reference' };
+    if (code === '23514') return { status: 422, reason: 'constraint_violation' };
+    return { status: 500, reason: 'database', code };
+  }
+  if (error instanceof Error) {
+    switch (error.message) {
+      case 'Conta inválida': return { status: 422, reason: 'invalid_account' };
+      case 'Dados inválidos': return { status: 422, reason: 'invalid_fields' };
+      case 'Indisponível': return { status: 409, reason: 'partner_update_conflict' };
+      case 'Acesso negado': return { status: 403, reason: 'access_denied' };
+      case 'Diretório de contas indisponível': return { status: 500, reason: 'directory_unavailable' };
+    }
+  }
+  return { status: 500, reason: 'unexpected' };
+}
+
 export async function change(user: User, data: FormData) {
   const get = (k: string) => String(data.get(k) ?? '').trim();
   const action = get('action');
@@ -105,9 +127,10 @@ export async function change(user: User, data: FormData) {
     const bps = commissionRate();
     if (account) {
       const issuer = webAccountIssuer();
-      if (!issuer || !/^[a-f0-9]{64}$/.test(account)) throw Error('Conta inválida');
+      if (!issuer || !process.env.STREAMER_ACCOUNTS_DATABASE_URL) throw Error('Diretório de contas indisponível');
+      if (!/^[a-f0-9]{64}$/.test(account)) throw Error('Conta inválida');
       const users = await neon(process.env.STREAMER_ACCOUNTS_DATABASE_URL!)`SELECT id FROM neon_auth."user"`;
-      if (!users.some(u=>accountId(issuer,u.id)===account)) invalid();
+      if (!users.some(u=>accountId(issuer,u.id)===account)) throw Error('Conta inválida');
     }
     const id=get('id'), benefit=get('benefit')||null, coupon=get('coupon')||null;
     if ((benefit && !uuid.test(benefit)) || (coupon && !uuid.test(coupon))) invalid();

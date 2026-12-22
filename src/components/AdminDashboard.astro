@@ -49,6 +49,7 @@ const financial = ['pagamentos','assinaturas','atrasos','renovacoes'].includes(s
 const usesAccountDirectory = financial || section === 'contas' || (formPage && (section === 'beneficiarios' || section === 'convites' || section === 'parceiros'));
 const registered = data && usesAccountDirectory ? await registeredAccounts().catch(() => null) : null;
 const accounts = registered ?? profiles;
+const linkedAccounts = new Set(partners.map(partner => partner.account_id));
 const invite = data && section==='convites' && !formPage ? await Astro.session?.get('partnerInvite') as { owner:string; secret:string } | undefined : undefined;
 if (invite) Astro.session?.delete('partnerInvite');
 const origin = import.meta.env.DEV ? Astro.url.origin : Astro.site?.origin ?? Astro.url.origin;
@@ -107,7 +108,7 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
             {p.account_id ? <label>Conta vinculada<input readonly value={(accounts.find(a=>a.id===p.account_id)?.display_name ?? 'Conta')+' · '+p.account_id.slice(0,12)}/><input type="hidden" name="account" value={p.account_id}/></label> :
               <label>Conta do parceiro<select name="account">
                 <option value="">Sem vínculo</option>
-                {registered?.map(a=><option value={a.id}>{a.display_name} · {a.id.slice(0,12)}</option>)}
+                {registered?.map(a=><option value={a.id} disabled={linkedAccounts.has(a.id)}>{a.display_name} · {a.id.slice(0,12)}{linkedAccounts.has(a.id) && " · Já vinculada"}</option>)}
               </select></label>}
             {p.program_ended_at ? <p>Participação inativa</p> : <>
             <label>Comissão (%)<input name="commission" type="number" min="0" max="100" step="0.01" required value={p.commission_bps/100}/></label>
@@ -157,7 +158,7 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
         <label>Categoria<select name="kind">{kinds.map(k=><option>{k}</option>)}</select></label>
         <label>Conta do parceiro<select name="account">
           <option value="">Sem vínculo</option>
-          {registered?.map(a=><option value={a.id}>{a.display_name} · {a.id.slice(0,12)}</option>)}
+          {registered?.map(a=><option value={a.id} disabled={linkedAccounts.has(a.id)}>{a.display_name} · {a.id.slice(0,12)}{linkedAccounts.has(a.id) && " · Já vinculada"}</option>)}
         </select></label>
         <label>Comissão (%)<input name="commission" type="number" min="0" max="100" step="0.01" required value="10"/></label>
         <label>Comissão sobre o líquido<select name="frequency" required>

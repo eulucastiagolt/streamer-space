@@ -2,8 +2,8 @@ import {recentLogin} from '../src/lib/recent-login.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
-import {neon} from '@neondatabase/serverless';
-import {change, benefit, overview, isAdmin} from '../src/lib/partnerships.ts';
+import {neon, NeonDbError} from '@neondatabase/serverless';
+import {partnerFailure, change, benefit, overview, isAdmin} from '../src/lib/partnerships.ts';
 
 test('alterações administrativas exigem login recente',()=>{
   const now=Date.now();
@@ -115,4 +115,15 @@ test('concorrência, cotas, revogação e convites em base de teste',{skip:proce
       sql`DELETE FROM ss_benefits WHERE name=${code}`
     ]);
   }
+});
+
+test('falhas de parceiros classificam conflitos, validação e falhas internas sem divulgar dados',()=>{
+  const error = Object.assign(new NeonDbError('dados internos'), {code:'23505', constraint:'ss_partners_account_id_key'});
+  assert.deepEqual(partnerFailure(error), {status:409,reason:'account_linked'});
+  assert.equal(partnerFailure(Error('Conta inválida')).status,422);
+  assert.equal(partnerFailure(Error('Dados inválidos')).status,422);
+  assert.equal(partnerFailure(Error('Indisponível')).status,409);
+  error.code='42501';
+  assert.deepEqual(partnerFailure(error), {status:500,reason:'database',code:'42501'});
+  assert.deepEqual(partnerFailure(Error('dados internos')), {status:500,reason:'unexpected'});
 });

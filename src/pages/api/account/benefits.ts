@@ -2,7 +2,7 @@ import { notifyEmailEvent } from '../../../lib/email-notifications';
 import { formError, formRedirect, formSessionError } from '../../../lib/form-response';
 import type { APIRoute } from 'astro';
 import { currentWebAccount, sameWebOrigin } from '../../../lib/streamer-web-login';
-import { change, isAdmin } from '../../../lib/partnerships';
+import { change, isAdmin, partnerFailure } from '../../../lib/partnerships';
 import { adminPath, type AdminSection } from '../../../lib/admin-routes';
 import { sellingPro, stripeBilling } from '../../../lib/billing';
 import { legacyPromotionCookie, promotionBillingPath, promotionCode, promotionCookie, rememberPromotion } from '../../../lib/promotion-code';
@@ -64,7 +64,17 @@ export const POST: APIRoute = async context => {
     if (redeem) await notifyEmailEvent(context.url, 'benefit.redeemed', user, id);
     if (secret) context.session!.set('partnerInvite', { owner: user.id, secret }, { ttl: 300 });
     return formRedirect(context, back('ok'));
-  } catch {
-    return formRedirect(context, back('erro'), 'Não foi possível concluir. Confira os dados e tente novamente.');
+  } catch (error) {
+    const action = form.get('action');
+    const message = 'Não foi possível concluir. Confira os dados e tente novamente.';
+    if (action === 'partner' || action === 'editPartner') {
+      const requestId = crypto.randomUUID();
+      const failure = partnerFailure(error);
+      console.error('[parceiros]', { requestId, action, ...failure });
+      const response = formError(failure.status, message);
+      response.headers.set('X-Request-ID', requestId);
+      return response;
+    }
+    return formRedirect(context, back('erro'), message);
   }
 };
