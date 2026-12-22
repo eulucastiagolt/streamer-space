@@ -24,8 +24,8 @@ const { section = 'resumo', dashboard } = Astro.props;
 const { formPage, partnerId } = Astro.props;
 const widgets = ['Agora','Assinaturas e pagamentos','Atividade','Atalhos'];
 const coupon = section === 'cupons';
-const couponBilling = coupon && dashboard.data && billingAvailable(Astro.url, import.meta.env.DEV);
-const promotions = couponBilling && !formPage
+const couponBilling = (coupon || partnerId) && dashboard.data && billingAvailable(Astro.url, import.meta.env.DEV);
+const promotions = couponBilling && (partnerId || !formPage)
   ? await listPromotions(stripeBilling(Astro.url, import.meta.env.DEV)).catch(() => null) : undefined;
 const promotionResult = Astro.url.searchParams.get('assinatura');
 const promotionEndpoint = '/api/admin/subscription-coupons';
@@ -33,6 +33,9 @@ const viewTitle = adminSections[section];
 const { user, allowed, data } = dashboard;
 const { benefits, partners, passes, grants, audit, accounts: profiles } = data ?? {benefits:[],partners:[],passes:[],grants:[],audit:[],accounts:[]};
 const p = partners.find(row=>row.id===partnerId);
+const activeDiscounts = promotions?.filter(item => item.active && !item.customer && item.expires_at === null);
+const availableDiscounts = activeDiscounts?.filter(item => !item.metadata.ss_partner);
+const linkedDiscounts = activeDiscounts?.filter(item => item.metadata.ss_partner === partnerId);
 async function registeredAccounts() {
   const issuer = webAccountIssuer();
   const connection = process.env.STREAMER_ACCOUNTS_DATABASE_URL;
@@ -90,9 +93,9 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
       <div><b>Blocos do painel</b>{widgets.map((label,i)=><label><input type="checkbox" checked data-box={i}/>{label}</label>)}</div>
     </details>}</Fragment>
     <Fragment slot="action">{!formPage && !partnerId && createLabels[section] && <a class="primary-button" href={adminPath(section)+"cadastro/"}>+ {createLabels[section]}</a>}</Fragment>
-    {coupon && promotionResult === 'ok' && <p role="status">Cupom de assinatura atualizado no Stripe.</p>}
+    {(coupon || partnerId) && promotionResult === 'ok' && <p role="status">Cupom de assinatura atualizado no Stripe.</p>}
     {coupon && promotionResult === 'erro' && <p role="alert">Não foi possível atualizar o cupom de assinatura. Confira os dados e tente novamente.</p>}
-    {formPage && section==='parceiros' && <p>{registered ? 'Confira a conta antes de salvar. A conta vinculada não pode ser trocada. Você pode encerrar a participação em Detalhes.' : 'Diretório de contas indisponível. Tente novamente para vincular uma conta.'}</p>}
+    {formPage && section==='parceiros' && <p>{registered ? 'Após salvar, a conta vinculada não poderá ser trocada.' : 'Diretório de contas indisponível. Tente novamente para vincular uma conta.'}</p>}
     {formPage || partnerId ? <section class="editor">
       <a href={adminPath(section)}>← Voltar a {viewTitle}</a>
       {action==='erro' && <p role="alert">Não foi possível salvar. Confira os dados.</p>}
@@ -104,7 +107,7 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
             <label>Nome<input required name="name" maxlength="80" value={p.name}/></label>
             <label>Categoria<select name="kind">{kinds.map(k=><option selected={k===p.kind}>{k}</option>)}</select></label>
             <label>Benefício<select name="benefit"><option value="">Sem benefício</option>{benefits.map(b=><option value={b.id} selected={p.benefit===b.id}>{b.name} · Pro {terms.get(b.days)}</option>)}</select></label>
-            <label>Cupom<select name="coupon"><option value="">Sem cupom</option>{passes.filter(c=>c.kind==='Cupom' && (c.status==='Ativo'||p.coupon===c.id)).map(c=><option value={c.id} selected={p.coupon===c.id}>{c.label} · {c.name}</option>)}</select></label>
+            <label>Cupom de acesso Pro<select name="coupon"><option value="">Sem cupom</option>{passes.filter(c=>c.kind==='Cupom' && (c.status==='Ativo'||p.coupon===c.id)).map(c=><option value={c.id} selected={p.coupon===c.id}>{c.label} · {c.name}</option>)}</select></label>
             {p.account_id ? <label>Conta vinculada<input readonly value={(accounts.find(a=>a.id===p.account_id)?.display_name ?? 'Conta')+' · '+p.account_id.slice(0,12)}/><input type="hidden" name="account" value={p.account_id}/></label> :
               <label>Conta do parceiro<select name="account">
                 <option value="">Sem vínculo</option>
@@ -121,7 +124,7 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
           </form> : <>
           <p>{p.kind} · {p.used} de {p.capacity} licenças em uso</p>
           <p>Benefício · {benefits.find(b=>b.id===p.benefit)?.name ?? 'Nenhum'}</p>
-          <p>Cupom · {passes.find(c=>c.id===p.coupon)?.label ?? 'Nenhum'}</p>
+          <p>Cupom de acesso Pro · {passes.find(c=>c.id===p.coupon)?.label ?? 'Nenhum'}</p>
           <PartnerCommissions partner={p.id} admin/>
           {p.program_ended_at ? <>
             <p>Participação inativa desde {new Date(p.program_ended_at).toLocaleDateString('pt-BR')}</p>
@@ -149,9 +152,32 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
           <a href={adminPath('parceiros')+p.id+'/editar/'}>Editar cadastro</a>
           <a href={adminPath('beneficiarios',{ team:p.name })}>Ver equipe</a>
         </>}
+        <div class="discounts">
+          <h3>Descontos na assinatura</h3>
+          {!promotions ? <p role="status">Cupons do Stripe indisponíveis.</p> : <>
+            {linkedDiscounts?.length ? linkedDiscounts.map(item =>
+              <p><b>{item.code}</b> · {item.metadata.ss_percent}% · {item.metadata.ss_duration === 'forever' ? 'Todas as cobranças' : 'Primeira cobrança'}</p>
+            ) : <p>Nenhum desconto ativo vinculado.</p>}
+            {formPage && !p.program_ended_at && <>
+              {!p.account_id && <p>Vincule uma conta antes de divulgar o cupom. Compras sem conta vinculada não geram comissão.</p>}
+              {availableDiscounts?.length ? <form method="post" action={promotionEndpoint} data-session-form>
+                <input type="hidden" name="csrf" value={dashboard.promotionCsrf}/>
+                <input type="hidden" name="action" value="link"/>
+                <input type="hidden" name="partner" value={p.id}/>
+                <label>Cupom disponível<select name="id" required>
+                  <option value="">Selecione um desconto</option>
+                  {availableDiscounts.map(item => <option value={item.id}>{item.code} · {item.metadata.ss_percent}% · {item.metadata.ss_name}</option>)}
+                </select></label>
+                <button class="primary-button">Vincular cupom</button>
+                <p role="status" data-session-feedback></p>
+              </form> : <p>Nenhum cupom ativo sem parceiro.</p>}
+              <a href={adminPath('cupons')+'cadastro/?partner='+p.id}>Criar desconto para este parceiro</a>
+            </>}
+          </>}
+        </div>
       </> : <p>Parceiro não encontrado.</p> : <>
         <h2>{createLabels[section]}</h2>
-        {section==='parceiros' && <><p>O cadastro não ativa o Pro. Configure as vagas em Editar cadastro e conceda o acesso em Beneficiários.</p>
+        {section==='parceiros' && <><p>Após cadastrar, você poderá vincular descontos de assinatura e configurar licenças Pro.</p>
       <form method="post" action={endpoint} data-session-form>
         <input type="hidden" name="action" value="partner"/>
         <label>Nome<input name="name" required maxlength="80" placeholder="Nome do parceiro"/></label>
@@ -569,6 +595,14 @@ const lists=[['Assinaturas',subscriptions],['Pagamentos',charges],['Atrasos',ove
 </script>
 <style>
   .editor form { grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr)); gap:1rem; }
+  .discounts { border-top:var(--card-border); padding-top:1.5rem; display:grid; gap:1rem; min-width:0; }
+  .discounts :is(h3,p) { margin:0; }
+  .editor .discounts form { grid-template-columns:minmax(0,1fr) auto; }
+  @media(max-width:40rem) { .editor .discounts form { grid-template-columns:1fr; } }
+  [data-session-feedback] { grid-column:1/-1; }
+  [data-session-feedback]:empty { display:none; }
+  .edit[open] { order:1; }
+  .edit form button { grid-column:1/-1; justify-self:start; }
   .editor button { border:0; align-self:end; }
   .invite-notice { grid-column:1 / -1; display:flex; align-items:flex-start; gap:.65rem; margin:0;
     padding:.65rem .8rem; border:1px solid var(--line); border-radius:9px;

@@ -82,7 +82,16 @@ async function currentPromotion(stripe: Stripe, id: unknown) {
   return row;
 }
 
-export async function savePromotion(stripe: Stripe, form: URLSearchParams, action: 'create' | 'edit') {
+export async function savePromotion(stripe: Stripe, form: URLSearchParams, action: 'create' | 'edit' | 'link') {
+  const old = action === 'create' ? null : await currentPromotion(stripe, form.get('id'));
+  if (action === 'link' && old) {
+    const partner = form.get('partner');
+    if (!partner || old.metadata.ss_partner) throw new InvalidPromotion();
+    form = new URLSearchParams({
+      partner, code: old.code, name: old.metadata.ss_name, percent: old.metadata.ss_percent,
+      duration: old.metadata.ss_duration, uses: String(totals(old).limit ?? ''),
+    });
+  }
   const code = promotionCode(form.get('code'));
   const name = String(form.get('name') ?? '').trim();
   const percent = Number(form.get('percent'));
@@ -93,7 +102,6 @@ export async function savePromotion(stripe: Stripe, form: URLSearchParams, actio
       (duration !== 'once' && duration !== 'forever')) throw new InvalidPromotion();
 
   const total = limit ? Number(limit) : null;
-  const old = action === 'edit' ? await currentPromotion(stripe, form.get('id')) : null;
   const partner = old?.metadata.ss_partner || form.get('partner') || undefined;
   if (partner && ((!old?.metadata.ss_partner && !await partnerById(partner)) || (form.get('partner') && form.get('partner') !== partner))) throw new InvalidPromotion();
   if (old) {

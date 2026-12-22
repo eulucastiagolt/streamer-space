@@ -15,7 +15,7 @@ export async function loadAdminDashboard(context: Pick<AstroGlobal, 'session' | 
     return null;
   }) : null;
   if (!data) context.response.status = allowed ? 503 : 403;
-  const promotionCsrf = user && data && section === 'cupons'
+  const promotionCsrf = user && data && (section === 'cupons' || section === 'parceiros')
     ? await formToken(context.session, 'subscription-coupons-' + user.id) : undefined;
   return { user, allowed, data, promotionCsrf };
 }

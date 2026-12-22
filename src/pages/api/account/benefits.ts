@@ -61,6 +61,7 @@ export const POST: APIRoute = async context => {
     : adminPath(section, { acao: result });
   try {
     const { secret, id } = await change(user, form);
+    if (form.get('action') === 'partner') return formRedirect(context, adminPath('parceiros') + id + '/editar/?acao=ok');
     if (redeem) await notifyEmailEvent(context.url, 'benefit.redeemed', user, id);
     if (secret) context.session!.set('partnerInvite', { owner: user.id, secret }, { ttl: 300 });
     return formRedirect(context, back('ok'));

@@ -149,3 +149,15 @@ test('edita desconto, duração, limite e código preservando resgates e recuper
   assert.equal(visible[0].code,'NOVO');
   await assert.rejects(findPromotion(stripe,'HANNIBAL'),InvalidPromotion);
 });
+
+test('vínculo pelo cadastro não transfere um desconto de outro parceiro', async () => {
+  const stripe = {
+    async request(path, method) {
+      assert.equal(path, 'promotion_codes/promo_1');
+      assert.equal(method, undefined);
+      return { active: true, metadata: { ss_subscription_coupon: '1', ss_partner: 'original' } };
+    },
+  };
+  const form = new URLSearchParams({ id: 'promo_1', partner: 'outro' });
+  await assert.rejects(savePromotion(stripe, form, 'link'), InvalidPromotion);
+});
