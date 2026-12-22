@@ -1,6 +1,15 @@
+import { earningsDetail } from '../src/lib/tiktok-earnings.ts';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
+test('Dólares sobre o total de diamantes do período', () => {
+  assert.equal(earningsDetail(0), 'US$ 0,00 · 0 diamantes');
+  assert.equal(earningsDetail(1), 'US$ 0,00 · 1 diamante');
+  assert.equal(earningsDetail(50), 'US$ 0,20 · 50 diamantes');
+  assert.equal(earningsDetail(100), 'US$ 0,39 · 100 diamantes');
+  assert.equal(earningsDetail(2672), 'US$ 10,42 · 2.672 diamantes');
+});
+
 test(
   'Ganhos do TikTok no PostgreSQL local e no handler Netlify',
   { skip: !process.env.PGLITE_MODULE },

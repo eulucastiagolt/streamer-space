@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import { deviceDb } from './device-sessions.ts';
 
+export const earningsDetail = (coins: number) => {
+  const dollars = (Math.round(coins * 39 / 100) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `US$ ${dollars} · ${coins.toLocaleString('pt-BR')} ${coins === 1 ? 'diamante' : 'diamantes'}`;
+};
+
 const entry = z.object({
   sessionId: z.string().regex(/^[A-Za-z0-9_.:-]{1,128}$/),
   date: z.string().date().refine(value => !value.startsWith('0000')),

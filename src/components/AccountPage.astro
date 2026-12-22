@@ -1,5 +1,5 @@
 ---
-import { syncEarnings } from '../lib/tiktok-earnings';
+import { earningsDetail, syncEarnings } from '../lib/tiktok-earnings';
 import { readLive } from '../lib/tiktok-live';
 import { planRules } from '../lib/plan-rules';
 const limits = planRules.free;
@@ -35,10 +35,6 @@ const report = account && live?.username
   ? await syncEarnings(account.id, { ...live, entries: [] }).catch(() => null)
   : null;
 const earnings = report && 'dayCents' in report.body ? report.body : null;
-const earningsDetail = (coins: number) => {
-  const dollars = (Math.ceil(coins / 2) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return `US$ ${dollars} · ${coins.toLocaleString('pt-BR')} ${coins === 1 ? 'diamante' : 'diamantes'}`;
-};
 const feedback = {
   'tiktok-salvo': 'Perfil da live atualizado.',
   'tiktok-409': 'O perfil mudou em outro dispositivo. Confira o @ atual e tente novamente.',
@@ -162,6 +158,7 @@ const referralDraft = Astro.url.searchParams.get('indicacao') ?? '';
                         <div><dt>Este ano</dt><dd>{money(earnings.yearCents)}<small>{earningsDetail(earnings.yearCoins)}</small></dd></div>
                       </dl>
                       <p>Estimativas enviadas pelo aplicativo para @{live.username}. Os períodos seguem o horário de Brasília.</p>
+                      <p>O valor pode variar conforme as missões. Confirme o total no painel do TikTok.</p>
                     </>
                   ) : <p role="alert">Não foi possível consultar os ganhos. Recarregue a página para tentar novamente.</p>}
                 </section>
