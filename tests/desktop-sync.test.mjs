@@ -59,11 +59,11 @@ test('TikTok e sessões em duas contas temporárias no Neon dev', { skip: proces
   assert.deepEqual(await call(first,'tiktok-live',409,{username:'outro',revision:1}),initial);
   assert.deepEqual(await call(first,'tiktok-live',409,{username:'outro',revision:1,confirmEarningsReset:false}),initial);
   assert.equal((await call(first,path,200,batch)).dayCents,284);
-  const current = {sessionId:'current',date,coins:100,microsPerCoin:22152};
+  const current = {sessionId:'current',date,coins:100,usdBrlMicros:5680000};
   const mixed = {...batch,entries:[current,{...current,sessionId:'live'}]};
   for (const request of [mixed,mixed,upload,batch]) {
     assert.deepEqual(await call(first,path,200,request),{
-      date,dayCents:506,monthCents:506,yearCents:506,dayCoins:200,monthCoins:200,yearCoins:200
+      date,usdMicrosPerCoin:3900,dayCents:506,monthCents:506,yearCents:506,dayCoins:200,monthCoins:200,yearCoins:200
     });
   }
   const syncing = call(first,path,[200,409],upload);

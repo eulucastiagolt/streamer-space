@@ -157,7 +157,7 @@ const referralDraft = Astro.url.searchParams.get('indicacao') ?? '';
                         <div><dt>Este mês</dt><dd>{money(earnings.monthCents)}<small>{earningsDetail(earnings.monthCoins)}</small></dd></div>
                         <div><dt>Este ano</dt><dd>{money(earnings.yearCents)}<small>{earningsDetail(earnings.yearCoins)}</small></dd></div>
                       </dl>
-                      <p>Estimativas enviadas pelo aplicativo para @{live.username}. Os períodos seguem o horário de Brasília.</p>
+                      <p>Estimativas de @{live.username} com o câmbio registrado em cada live. Os períodos seguem o horário de Brasília.</p>
                       <p>O valor pode variar conforme as missões. Confirme o total no painel do TikTok.</p>
                     </>
                   ) : <p role="alert">Não foi possível consultar os ganhos. Recarregue a página para tentar novamente.</p>}

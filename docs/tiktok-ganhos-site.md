@@ -1,34 +1,34 @@
-# Ganhos estimados do TikTok no desktop 1.128.6
+# Ganhos estimados do TikTok com câmbio histórico
 
-O desktop calcula o valor da live. O site soma os acumulados por conta e revisão em UTC−03. As estimativas vêm do dispositivo e servem apenas para exibição.
+## Integração do desktop
+
+Use a autenticação de dispositivo e a revisão do perfil atuais. Envie o acumulado de diamantes de cada sessão e dia de Brasília. Grave na fila local a primeira cotação disponível para esse dia em milionésimos de real por dólar. Com dólar a R$ 5,68, envie usdBrlMicros igual a 5680000. Preserve essa cotação em reenvios e reinícios. Ao atravessar a meia-noite, crie uma entrada para o novo dia. Não atribua a cotação de hoje a uma fila antiga.
 
 ```http
 POST /api/v1/account/tiktok-live/earnings HTTP/1.1
 Authorization: Bearer <token-do-dispositivo>
 Content-Type: application/json
 
-{"username":"canal","revision":2,"entries":[{"sessionId":"live-abc","date":"2026-12-21","coins":100,"microsPerCoin":22152}]}
+{"username":"canal","revision":2,"entries":[{"sessionId":"live-abc","date":"2026-12-21","coins":100,"usdBrlMicros":5680000}]}
 ```
 
-Com apenas esse lançamento em 21/12/2026, a resposta é
+Resposta para uma conta com apenas essa entrada em 21/12/2026
 
 ```json
-{"date":"2026-12-21","dayCents":222,"monthCents":222,"yearCents":222,"dayCoins":100,"monthCoins":100,"yearCoins":100}
+{"date":"2026-12-21","usdMicrosPerCoin":3900,"dayCents":222,"monthCents":222,"yearCents":222,"dayCoins":100,"monthCoins":100,"yearCoins":100}
 ```
 
-Os campos dayCoins, monthCoins e yearCoins somam as moedas dos presentes, incluindo o histórico já sincronizado.
+Use os campos de centavos de real diretamente no dia, mês e ano. O servidor calcula por sessão e dia `round(usdBrlMicros × usdMicrosPerCoin / 1000000)`, multiplica pelos diamantes, soma o período e arredonda a soma dividida por 10000. Todas as metades arredondam para cima. O câmbio fica fixo e a taxa em dólares por diamante é centralizada no site. Uma mudança nessa taxa recalcula as estimativas com câmbio conhecido.
 
-Envie entries vazio para consultar. São aceitos até 100 itens e 32 KiB por corpo, com 30 requisições por minuto por conta. Cada sessão aceita até 128 caracteres ASCII entre letras, dígitos e `_.:-`. Moedas e cotação são inteiros positivos de até 2.147.483.647 e 1.000.000, respectivamente. Reenvios preservam a primeira cotação e o maior acumulado por sessão e dia.
+Para os dólares, use `round(coins × usdMicrosPerCoin / 10000)` centavos sobre o total do período. Guarde a última taxa recebida para cálculo local da live, com padrão inicial de 3900. Mostre o aviso “O valor pode variar conforme as missões. Confirme o total no painel do TikTok.”
 
-Uma troca de perfil pelo PUT /api/v1/account/tiktok-live exige confirmação de perda do histórico. Por exemplo, envie `{"username":"novo","revision":2,"confirmEarningsReset":true}`. Em conflito, consulte o perfil vigente e descarte lotes de revisões anteriores.
+Para filas antigas sem câmbio identificado, mantenha microsPerCoin original. A API aceita esse campo legado em vez de usdBrlMicros. Se ambos vierem, usdBrlMicros prevalece na primeira gravação. Reenvios só aumentam a quantidade. Registros antigos sem câmbio separado preservam os reais originais. Não infira a taxa pela data da live ou pelo valor monetário.
 
-## Taxa por diamante
+Envie entries vazio para consultar. Limites de 100 entradas, 32 KiB, 30 solicitações por minuto e 1000 a 100000000 para usdBrlMicros inteiro. Em 409 confira a revisão antes de reenviar. Não use estimativas para pagamentos ou permissões.
 
-O site arredonda o total de centavos de dólar do período com `round(coins × 39 / 100)`. Com dólar a R$ 5,68, o app envia 22.152 micros por unidade. Cem diamantes equivalem a US$ 0,39 e R$ 2,22.
+## Publicação e reversão
 
-O banco e a fila do desktop não identificam a taxa original. Preserve os reais registrados, inclusive em reenvios. A data e o valor da cotação não comprovam a versão.
-
-Proposta para alinhar com o desktop antes de qualquer migração: incluir `usdMicrosPerCoin` por entrada, com 5000 ou 3900, persistido na origem junto à cotação e mantido em reenvios. Deixar ausente quando desconhecido. O servidor atual não persiste esse campo. Uma futura normalização deve preservar o original e aplicar `round(microsPerCoin × 39 / 50)` uma única vez apenas aos registros comprovados de 5000.
+Aplique 036 após 035 e antes do código novo. Para reverter, restaure o código anterior e execute o rollback 036. A coluna fica arquivada até a reaplicação da migração. O valor por diamante compatível com o código antigo continua preenchido.
 
 ## Validação local
 
@@ -39,7 +39,3 @@ PGLITE_MODULE=/tmp/ss-earn/node_modules/@electric-sql/pglite/dist/index.js TEST_
 ```
 
 O teste usa PostgreSQL em memória e simula a consulta de sessão ativa. O teste de concorrência com conexões independentes está em tests/desktop-sync.test.mjs e exige a branch Neon de desenvolvimento com a migração aplicada e TEST_PROFILE=yes.
-
-## Publicação
-
-Aplique a migração 035 antes da API em homologação. Valide o fluxo com o desktop, inclusive o aviso e o cancelamento. Depois aplique a migração em produção e publique a API e o aviso web antes de distribuir o desktop. Para reverter, restaure primeiro o código anterior. O rollback 035 exclui a tabela de ganhos e exige backup para recuperar o histórico.

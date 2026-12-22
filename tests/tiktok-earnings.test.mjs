@@ -17,7 +17,7 @@ test(
     const { PGlite } = await import(process.env.PGLITE_MODULE);
     const db = new PGlite();
     const file = (name) => readFileSync('db/' + name + '.sql', 'utf8');
-    const mig = file('migrations/035-tiktok-earnings');
+    const mig = file('migrations/035-tiktok-earnings') + file('migrations/036-tiktok-exchange');
     await db.exec(
       'create role streamer_accounts_runtime;' +
         file('migrations/028-tiktok-live') +
@@ -64,7 +64,7 @@ test(
     ];
     for (const batch of [entries, entries, [item], []])
       assert.deepEqual((await sync(a, batch)).body, {
-        date: item.date,
+        date: item.date, usdMicrosPerCoin: 3900,
         dayCents: 569,
         monthCents: 853,
         yearCents: 1137,
@@ -77,8 +77,15 @@ test(
     assert.equal(beforeMidnight.body.date, '2026-12-20');
     assert.equal(beforeMidnight.body.dayCoins, 100);
     assert.deepEqual((await sync(b)).body, {
-      date: item.date, dayCents: 0, monthCents: 0, yearCents: 0, dayCoins: 0, monthCoins: 0, yearCoins: 0,
+      date: item.date, usdMicrosPerCoin: 3900, dayCents: 0, monthCents: 0, yearCents: 0, dayCoins: 0, monthCoins: 0, yearCoins: 0,
     });
+    const modern = { sessionId: 'new', date: item.date, coins: 100, usdBrlMicros: 5680000 };
+    assert.equal((await sync(b, [modern])).body.dayCents, 222);
+    assert.equal((await sync(b, [{ ...modern, usdBrlMicros: 6000000, coins: 200 }])).body.dayCents, 443);
+    assert.equal((await sync(b, [{ ...modern, date: '2026-12-20', usdBrlMicros: 6000000 }])).body.monthCents, 677);
+    await db.exec('reset role;' + file('rollback/036-tiktok-exchange') + mig + 'set role streamer_accounts_runtime;');
+    assert.equal((await sync(b)).body.monthCents, 677);
+    await changeLive(b, 'other', 1, 'pro', undefined, true);
     assert.equal((await changeLive(a, 'novo', 1, 'pro')).status, 409);
     assert.equal((await changeLive(a, 'Canal', 1, 'pro')).body.revision, 1);
     assert.equal((await sync(a)).body.dayCents, 569);
@@ -125,7 +132,7 @@ test(
     await call(422, ['a'.repeat(33000)]);
     const { date } = await call(200);
     assert.deepEqual(await call(200, [{ ...item, date }]), {
-      date, dayCents: 284, monthCents: 284, yearCents: 284, dayCoins: 100, monthCoins: 100, yearCoins: 100,
+      date, usdMicrosPerCoin: 3900, dayCents: 284, monthCents: 284, yearCents: 284, dayCoins: 100, monthCoins: 100, yearCoins: 100,
     });
     for (let i = 4; i < 30; i++) await call(200);
     await call(429);
