@@ -35,6 +35,10 @@ const report = account && live?.username
   ? await syncEarnings(account.id, { ...live, entries: [] }).catch(() => null)
   : null;
 const earnings = report && 'dayCents' in report.body ? report.body : null;
+const earningsDetail = (coins: number) => {
+  const dollars = (Math.ceil(coins / 2) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `US$ ${dollars} · ${coins.toLocaleString('pt-BR')} ${coins === 1 ? 'diamante' : 'diamantes'}`;
+};
 const feedback = {
   'tiktok-salvo': 'Perfil da live atualizado.',
   'tiktok-409': 'O perfil mudou em outro dispositivo. Confira o @ atual e tente novamente.',
@@ -153,9 +157,9 @@ const referralDraft = Astro.url.searchParams.get('indicacao') ?? '';
                   {earnings ? (
                     <>
                       <dl class="earnings">
-                        <div><dt>Hoje</dt><dd>{money(earnings.dayCents)}</dd></div>
-                        <div><dt>Este mês</dt><dd>{money(earnings.monthCents)}</dd></div>
-                        <div><dt>Este ano</dt><dd>{money(earnings.yearCents)}</dd></div>
+                        <div><dt>Hoje</dt><dd>{money(earnings.dayCents)}<small>{earningsDetail(earnings.dayCoins)}</small></dd></div>
+                        <div><dt>Este mês</dt><dd>{money(earnings.monthCents)}<small>{earningsDetail(earnings.monthCoins)}</small></dd></div>
+                        <div><dt>Este ano</dt><dd>{money(earnings.yearCents)}<small>{earningsDetail(earnings.yearCoins)}</small></dd></div>
                       </dl>
                       <p>Estimativas enviadas pelo aplicativo para @{live.username}. Os períodos seguem o horário de Brasília.</p>
                     </>
@@ -450,9 +454,10 @@ const referralDraft = Astro.url.searchParams.get('indicacao') ?? '';
   .account-sidebar nav a:hover { background: #ffffff0d; color: var(--text); }
   .account-sidebar nav a[aria-current] { background: linear-gradient(110deg,#ff843c29,#ff843c0c); color: var(--accent-hover); box-shadow: inset 3px 0 var(--accent); }
   .account-sidebar > form { border-top: 1px solid var(--line); padding-top: 1rem; }
-  .earnings { display: grid; width: 100%; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .75rem; margin: 0; }
+  .earnings { display: grid; width: 100%; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: .75rem; margin: 0; }
   .earnings div { padding: 1rem; background: var(--panel); border: 1px solid var(--line); border-radius: 1rem; }
   .earnings dt { color: var(--muted); font-size: .875rem; }
+  .earnings small { display: block; margin-top: .3rem; color: var(--muted); font-size: .875rem; font-weight: 400; }
   .earnings dd { margin: .4rem 0 0; font-size: 1.25rem; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .account-section { border-top: 1px solid var(--line); padding-top: 1.25rem; display: grid; justify-items: start; gap: 1rem; min-width: 0; }
   .avatar { position: relative; display: inline-grid; place-items: center; flex: none; width: 3rem; aspect-ratio: 1; overflow: hidden; border-radius: 50%; color: var(--text); font-weight: 700; }
