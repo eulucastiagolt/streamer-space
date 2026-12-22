@@ -1,4 +1,4 @@
-# Ganhos estimados do TikTok no desktop 1.120.0
+# Ganhos estimados do TikTok no desktop 1.126.0
 
 O desktop calcula o valor da live. O site soma os acumulados por conta e revisão em UTC−03. As estimativas vêm do dispositivo e servem apenas para exibição.
 
@@ -13,8 +13,10 @@ Content-Type: application/json
 Com apenas esse lançamento em 21/12/2026, a resposta é
 
 ```json
-{"date":"2026-12-21","dayCents":284,"monthCents":284,"yearCents":284}
+{"date":"2026-12-21","dayCents":284,"monthCents":284,"yearCents":284,"dayCoins":100,"monthCoins":100,"yearCoins":100}
 ```
+
+Os campos dayCoins, monthCoins e yearCoins somam as moedas dos presentes, incluindo o histórico já sincronizado.
 
 Envie entries vazio para consultar. São aceitos até 100 itens e 32 KiB por corpo, com 30 requisições por minuto por conta. Cada sessão aceita até 128 caracteres ASCII entre letras, dígitos e `_.:-`. Moedas e cotação são inteiros positivos de até 2.147.483.647 e 1.000.000, respectivamente. Reenvios preservam a primeira cotação e o maior acumulado por sessão e dia.
 

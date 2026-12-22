@@ -32,14 +32,18 @@ export async function syncEarnings(id: string, input: unknown, now = Date.now())
 
   const sql = deviceDb();
   const totals = sql`WITH amounts AS (
-      SELECT day, coins::bigint * micros_per_coin AS micros FROM ss_tiktok_earnings
+      SELECT coins, day=${date} AS today, day>=${date.slice(0, 7) + '-01'} AS this_month,
+        coins::bigint * micros_per_coin AS micros FROM ss_tiktok_earnings
       WHERE account_id=${id} AND revision=${revision}
         AND day BETWEEN ${date.slice(0, 4) + '-01-01'} AND ${date}
     )
     SELECT
-      div(coalesce(sum(micros) FILTER (WHERE day=${date}),0)+5000,10000) AS daily,
-      div(coalesce(sum(micros) FILTER (WHERE day>=${date.slice(0, 7) + '-01'}),0)+5000,10000) AS monthly,
-      div(coalesce(sum(micros),0)+5000,10000) AS yearly
+      div(coalesce(sum(micros) FILTER (WHERE today),0)+5000,10000) AS daily,
+      div(coalesce(sum(micros) FILTER (WHERE this_month),0)+5000,10000) AS monthly,
+      div(coalesce(sum(micros),0)+5000,10000) AS yearly,
+      coalesce(sum(coins) FILTER (WHERE today),0) AS day_coins,
+      coalesce(sum(coins) FILTER (WHERE this_month),0) AS month_coins,
+      coalesce(sum(coins),0) AS year_coins
     FROM amounts HAVING EXISTS (
       SELECT FROM ss_tiktok_live WHERE account_id=${id} AND username=${username} AND revision=${revision}
     )`;
@@ -58,5 +62,6 @@ export async function syncEarnings(id: string, input: unknown, now = Date.now())
   if (!row) return { status: 409, body: { error: { code: 'profile_conflict' } } };
   return { status: 200, body: {
     date, dayCents: Number(row.daily), monthCents: Number(row.monthly), yearCents: Number(row.yearly),
+    dayCoins: Number(row.day_coins), monthCoins: Number(row.month_coins), yearCoins: Number(row.year_coins),
   } };
 }

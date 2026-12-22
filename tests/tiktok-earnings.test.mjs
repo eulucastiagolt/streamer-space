@@ -59,8 +59,17 @@ test(
         dayCents: 569,
         monthCents: 853,
         yearCents: 1137,
+        dayCoins: 300,
+        monthCoins: 400,
+        yearCoins: 500,
       });
-    assert.equal((await sync(b)).body.yearCents, 0);
+    const beforeMidnight = await syncEarnings(a, { username: 'canal', revision: 1, entries: [] },
+      Date.parse('2026-12-21T02:59:59Z'));
+    assert.equal(beforeMidnight.body.date, '2026-12-20');
+    assert.equal(beforeMidnight.body.dayCoins, 100);
+    assert.deepEqual((await sync(b)).body, {
+      date: item.date, dayCents: 0, monthCents: 0, yearCents: 0, dayCoins: 0, monthCoins: 0, yearCoins: 0,
+    });
     assert.equal((await changeLive(a, 'novo', 1, 'pro')).status, 409);
     assert.equal((await changeLive(a, 'Canal', 1, 'pro')).body.revision, 1);
     assert.equal((await sync(a)).body.dayCents, 569);
@@ -106,7 +115,9 @@ test(
     await call(422, Array(101).fill(item));
     await call(422, ['a'.repeat(33000)]);
     const { date } = await call(200);
-    assert.equal((await call(200, [{ ...item, date }])).dayCents, 284);
+    assert.deepEqual(await call(200, [{ ...item, date }]), {
+      date, dayCents: 284, monthCents: 284, yearCents: 284, dayCoins: 100, monthCoins: 100, yearCoins: 100,
+    });
     for (let i = 4; i < 30; i++) await call(200);
     await call(429);
   },
