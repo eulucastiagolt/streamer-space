@@ -1,0 +1,5 @@
+/o/*
+  Referrer-Policy: no-referrer
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+  Content-Security-Policy: default-src 'none'; frame-src http://127.0.0.1:38741; connect-src http://127.0.0.1:38741; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
