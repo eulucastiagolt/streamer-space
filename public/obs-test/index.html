@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; frame-src http://127.0.0.1:38741; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Streamer Space · Teste de conexão local</title>
+<style>
+body{margin:0;background:transparent;color:white;font:600 22px system-ui}
+output{display:inline-block;background:#181824;padding:14px 20px;border-radius:12px;margin:16px;border-left:6px solid #efbe53}
+output[data-ok]{border-color:#4ade80}
+</style>
+<output aria-live="polite">Página carregada · aguardando o aplicativo</output>
+<iframe hidden title="Verificação do aplicativo" referrerpolicy="no-referrer"></iframe>
+<script>
+const frame = document.querySelector('iframe')
+const statusLine = document.querySelector('output')
+const local = 'http://127.0.0.1:38741'
+let timer
+function check() {
+  frame.src = local + '/overlay-ready.html'
+  timer = setTimeout(() => {
+    statusLine.removeAttribute('data-ok')
+    statusLine.textContent = 'Sem resposta local · verifique o aplicativo e as permissões'
+    check()
+  }, 4000)
+}
+window.addEventListener('message', event => {
+  if (event.origin !== local || event.source !== frame.contentWindow || event.data !== 'streamer-space:ready') return
+  clearTimeout(timer)
+  statusLine.dataset.ok = ''
+  statusLine.textContent = 'Streamer Space · conexão local confirmada'
+  timer = setTimeout(check, 5000)
+})
+check()
+</script>
+</html>
