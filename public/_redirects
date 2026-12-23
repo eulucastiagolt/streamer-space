@@ -1,1 +1,2 @@
 /o/:id /local-chat/index.html 200
+/local/:id /local-overlay/index.html 200
