@@ -298,7 +298,7 @@ export async function overlayApi(request: Request) {
       slot: link.slot,
       url: link.nonce
         ? live +
-          '/o/' +
+          '/p2p/' +
           link.id +
           '#' +
           secret(link as { id: string; nonce: string })

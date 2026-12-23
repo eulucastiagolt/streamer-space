@@ -1,10 +1,10 @@
 # Chat P2P v1 para o desktop 1.150.0
 
-Homologação local. Não distribuir links nem enviar tokens reais antes de validar a publicação. Ver [ativação e custos](overlays-homologacao.md).
+Use a URL devolvida pela API sem reconstruir o caminho. /o/ permanece reservado ao chat local. Ver [ativação e custos](overlays-homologacao.md).
 
 - Origem de chatLinks em `https://live.streamerspace.com.br`, sem barra final.
 - Sinalização em `https://live.streamerspace.com.br/api/v1/overlays/signal`.
-- Fonte em `https://live.streamerspace.com.br/o/<id>#<segredo>`.
+- Fonte em `https://live.streamerspace.com.br/p2p/<id>#<segredo>`.
 - Usar o JWT de acesso de dispositivo do site (15 min, sessão ativa). Nunca enviar o token do servidor local, refresh token ou JWT para a fonte. Não registrar cabeçalhos, tickets, URLs completas, frames ou SDP. Não usar query strings.
 
 ## Identidade e API
@@ -21,7 +21,7 @@ Enviar `Authorization: Bearer <JWT>` em todas as operações HTTPS, sem corpo. U
 Exemplos de PUT ativo, lista e PUT após revogação, respectivamente. POST devolve a estrutura do primeiro com outro fragmento. Valores fictícios.
 
 ```json
-{"id":"148ab7de-e9e6-4742-981b-0552c2d04725","slot":"chat-principal","url":"https://live.streamerspace.com.br/o/148ab7de-e9e6-4742-981b-0552c2d04725#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+{"id":"148ab7de-e9e6-4742-981b-0552c2d04725","slot":"chat-principal","url":"https://live.streamerspace.com.br/p2p/148ab7de-e9e6-4742-981b-0552c2d04725#aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
 [{"id":"148ab7de-e9e6-4742-981b-0552c2d04725","slot":"chat-principal","active":1}]
 {"id":"148ab7de-e9e6-4742-981b-0552c2d04725","slot":"chat-principal","url":null}
 ```

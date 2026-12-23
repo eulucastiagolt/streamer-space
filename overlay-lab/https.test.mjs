@@ -20,7 +20,7 @@ registerHooks({
     }
   },
 })
-const { GET } = await import('../src/pages/o/[id].ts')
+const { GET } = await import('../src/pages/p2p/[id].ts')
 
 test('HTTPS, sessão desktop e PostgreSQL local', async (t) => {
   const db = new PGlite()
@@ -82,6 +82,7 @@ test('HTTPS, sessão desktop e PostgreSQL local', async (t) => {
     return result.json()
   }
   const { id, url } = await recover()
+  assert.equal(new URL(url).pathname, "/p2p/" + id)
   const credential = '/' + id + '/credential'
   assert.equal((await recover(await login('a'))).url, url)
   assert.deepEqual(await (await api('GET', B)).json(), [])
