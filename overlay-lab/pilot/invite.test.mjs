@@ -16,6 +16,7 @@ test("Overlay recusa link incompleto e aceita novo convite na mesma aba", async 
     "/teste-chat/receiver.js": "../receiver.js",
     "/teste-chat/teste.css": "../../public/teste-chat/teste.css",
     "/local-overlay/overlay.css": "../../public/local-overlay/overlay.css",
+    "/teste-overlay/fonte.css": "../../public/teste-overlay/fonte.css",
   };
   if (process.env.PUBLIC_TEST !== "yes")
     await page.route(origin + "/**", (r) =>

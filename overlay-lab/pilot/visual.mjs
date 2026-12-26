@@ -64,26 +64,43 @@ export async function mount(page, link) {
 
 export async function transmit(source, publisher, signal) {
   const original = source.url()
-  let last,
-    next = 0
-  while (!signal.aborted) {
-    const count = await publisher.evaluate(() => app.peers.size)
-    if (count) {
-      if (source.url() !== original) throw Error('A fonte mudou de endereço.')
-      const image = await source.screenshot({
-        omitBackground: true,
-        timeout: 5000,
-      })
-      if (source.url() !== original) throw Error('A fonte mudou de endereço.')
-      if (Date.now() >= next || !last?.equals(image)) {
-        await publisher.evaluate(
-          (bytes) => app.frame(bytes),
-          new Uint8Array(image),
-        )
-        next = Date.now() + 1000
-        last = image
+  const session = await source.context().newCDPSession(source)
+  let latest, failure, last
+  const capture = ({ data, sessionId }) => {
+    latest = data
+    session.send('Page.screencastFrameAck', { sessionId }).catch((error) => {
+      failure = error
+    })
+  }
+  session.on('Page.screencastFrame', capture)
+  try {
+    await session.send('Emulation.setDefaultBackgroundColorOverride', {
+      color: { r: 0, g: 0, b: 0, a: 0 },
+    })
+    await session.send('Page.startScreencast', {
+      format: 'png',
+      everyNthFrame: 1,
+    })
+    let next = 0
+    while (!signal.aborted) {
+      if (failure || source.isClosed() || source.url() !== original)
+        throw Error('A fonte foi encerrada ou mudou de endereço.')
+      const start = performance.now()
+      if (latest && (latest !== last || start >= next)) {
+        last = latest
+        await publisher.evaluate((data) => {
+          if (!app.peers.size) return
+          const raw = atob(data)
+          const bytes = new Uint8Array(raw.length)
+          for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i)
+          app.frame(bytes)
+        }, last)
+        next = start + 1000
       }
+      await wait(Math.max(0, 1000 / 30 - (performance.now() - start)))
     }
-    await wait(count ? 80 : 300)
+  } finally {
+    session.off('Page.screencastFrame', capture)
+    await session.detach().catch(() => {})
   }
 }

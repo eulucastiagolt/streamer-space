@@ -1,0 +1,4 @@
+canvas#overlay {
+  object-fit: contain;
+  object-position: top center;
+}
