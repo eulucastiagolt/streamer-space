@@ -43,14 +43,27 @@ test("Overlay recusa link incompleto e aceita novo convite na mesma aba", async 
     "ss-v1",
     grant,
   ]);
-  assert.equal(await page.locator("section").isVisible(), false);
+  await page.getByText("Conectando", { exact: true }).waitFor();
+  assert.equal(await page.locator("form").isVisible(), false);
   assert.equal(
     await page.evaluate(() => getComputedStyle(document.body).backgroundColor),
     "rgba(0, 0, 0, 0)",
   );
+  await page.evaluate(() =>
+    sockets[0].onmessage({ data: JSON.stringify({ type: "ready" }) }),
+  );
+  await page.getByText("Aguardando aplicativo").waitFor();
   await page.evaluate(() => sockets[0].onclose({ code: 4003 }));
   await page.getByText(/Sessão encerrada/).waitFor();
   await page.goto(prefix + encodeURIComponent(code));
   await page.waitForFunction(() => sockets.length === 2);
-  assert.equal(await page.locator("section").isVisible(), false);
+  await page.evaluate(() => {
+    location.hash =
+      crypto.randomUUID() + ":" + "c".repeat(64) + "." + "d".repeat(64);
+  });
+  await page.waitForFunction(
+    () => sockets.length === 1 && sockets[0].protocols[1].startsWith("ccc"),
+  );
+  await page.getByText("Conectando", { exact: true }).waitFor();
+  assert.equal(await page.locator("form").isVisible(), false);
 });

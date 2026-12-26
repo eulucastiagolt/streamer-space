@@ -15,7 +15,7 @@ let delay = 500,
   frame;
 const canvas = visual && document.querySelector("canvas");
 const ctx = canvas && canvas.getContext("2d");
-function frames(channel) {
+function frames(channel, firstFrame) {
   channel.binaryType = "arraybuffer";
   let parts = [],
     size = 0,
@@ -48,6 +48,10 @@ function frames(channel) {
       if (channel.onmessage && channel.readyState === "open") {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(image, 0, 0);
+        if (firstFrame) {
+          firstFrame();
+          firstFrame = null;
+        }
       }
       image.close();
     } catch {
@@ -176,6 +180,7 @@ async function connect(room, grant) {
     iceServers,
     timeout,
     lease = Date.now(),
+    reachedPeer = false,
     connected = false,
     done = false;
   function clear() {
@@ -197,10 +202,13 @@ async function connect(room, grant) {
     clear();
     ws.close();
     if (singleUse) {
-      if (!visual || !connected) document.querySelector("form").hidden = false;
-      if (visual && !connected)
-        document.querySelector("section").hidden = false;
-      chatStatus("Sessão encerrada ou convite expirado. Gere outro convite.");
+      document.querySelector("form").hidden = false;
+      if (visual) document.querySelector("section").hidden = false;
+      chatStatus(
+        visual && reachedPeer && !connected
+          ? "Não foi possível receber a imagem. Confira se os dois computadores estão na mesma rede e gere outro convite."
+          : "Sessão encerrada ou convite expirado. Gere outro convite.",
+      );
     } else if (permanent) chatStatus("Conexão encerrada");
     else reconnect();
   }
@@ -235,6 +243,7 @@ async function connect(room, grant) {
     if (m.type === "revoked") return retry(true);
     if (m.type === "peer") {
       clear();
+      reachedPeer = true;
       chatStatus("Conectando ao aplicativo");
       const { peerId, sessionId } = m;
       const pending = [];
@@ -263,12 +272,20 @@ async function connect(room, grant) {
         c.onclose = () => {
           if (p === pc) retry();
         };
-        if (visual) frames(c);
+        const ready = () => {
+          if (p !== pc) return;
+          clearTimeout(timeout);
+          if (visual) document.querySelector("section").hidden = true;
+          connected = true;
+          chatStatus("Conectado");
+        };
+        if (visual) frames(c, ready);
         else chat(c);
         c.onopen = () => {
           if (p !== pc) return;
-          connected = true;
-          chatStatus("Conectado");
+          if (!visual) return ready();
+          chatStatus("Aguardando a primeira imagem");
+          timeout = setTimeout(() => retry(), 15000);
         };
         if (c.readyState === "open") c.onopen();
       };
@@ -283,7 +300,7 @@ async function connect(room, grant) {
     const p = pc,
       s = session;
     try {
-      if (m.type === "left") return clear();
+      if (m.type === "left") return visual ? retry(true) : clear();
       if (m.type === "ice-candidate") {
         if (!p.remoteDescription) s.pending.push(m.candidate);
         else await p.addIceCandidate(m.candidate);
@@ -327,7 +344,6 @@ function enter(value, form) {
         ? "Convite inválido ou incompleto. Confira se o link inclui tudo depois de #."
         : "Convite inválido. Cole o código de uso único.",
     );
-  if (visual) document.querySelector("section").hidden = true;
   if (form) form.hidden = true;
   chatStatus("Conectando");
   connect(match[1], match[2]);
@@ -337,7 +353,7 @@ if (singleUse) {
   const field = document.querySelector("#invite");
   if (visual) {
     const openLink = () => {
-      if (form.hidden) return;
+      if (form.hidden) return location.reload();
       document.querySelector("section").hidden = false;
       if (location.hash) enter(location.hash.slice(1), form);
       else chatStatus("Aguardando convite");
