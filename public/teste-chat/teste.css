@@ -11,3 +11,4 @@ p { color: #c5c5d0 }
 [role=status] { margin-bottom: 0 }
 main { display: flex; flex-direction: column; justify-content: safe end; max-height: 50vh; overflow: auto }
 main:empty { display: none }
+body:has(#overlay) section { position: fixed; inset: 0; height: fit-content; max-height: 100%; overflow: auto; margin: auto }
