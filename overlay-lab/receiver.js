@@ -2,8 +2,10 @@ const {
   signal,
   ticket: ticketUrl,
   invite,
+  overlay,
 } = document.querySelector('script[data-signal]').dataset
-const singleUse = invite !== undefined
+const visual = overlay !== undefined
+const singleUse = invite !== undefined || visual
 const ticketed = singleUse || !!ticketUrl
 const overlayId = location.pathname.split('/')[2]
 const token = location.hash.slice(1)
@@ -11,7 +13,52 @@ const root = document.querySelector('main')
 let delay = 500,
   historyRows = [],
   frame
+const canvas = visual && document.querySelector('canvas')
+const ctx = canvas && canvas.getContext('2d')
+function frames(channel) {
+  channel.binaryType = 'arraybuffer'
+  let parts = [],
+    size = 0,
+    decoding = false
+  channel.onmessage = async ({ data }) => {
+    if (
+      !(data instanceof ArrayBuffer) ||
+      (size += data.byteLength) > 4194304 ||
+      parts.length > 256
+    )
+      return channel.close()
+    if (data.byteLength) {
+      parts.push(data)
+      return
+    }
+    const blob = new Blob(parts, { type: 'image/png' })
+    parts = []
+    size = 0
+    if (decoding) return
+    decoding = true
+    try {
+      const header = new DataView(await blob.slice(0, 24).arrayBuffer())
+      if (
+        header.getUint32(0) !== 0x89504e47 ||
+        header.getUint32(16) !== canvas.width ||
+        header.getUint32(20) !== canvas.height
+      )
+        throw Error()
+      const image = await createImageBitmap(blob)
+      if (channel.onmessage && channel.readyState === 'open') {
+        ctx.clearRect(0, 0, canvas.width, canvas.height)
+        ctx.drawImage(image, 0, 0)
+      }
+      image.close()
+    } catch {
+      channel.close()
+    } finally {
+      decoding = false
+    }
+  }
+}
 function display(rows) {
+  if (visual) return ctx.clearRect(0, 0, canvas.width, canvas.height)
   historyRows = rows.slice(-60)
   if (frame) return
   frame = requestAnimationFrame(() => {
@@ -77,6 +124,10 @@ function chat(channel) {
   }
 }
 function chatStatus(state) {
+  if (visual) {
+    document.title = 'Overlay WebRTC · ' + state
+    return
+  }
   if (singleUse) document.querySelector('[role=status]').textContent = state
   if (ticketed) document.title = 'Chat WebRTC · ' + state
 }
@@ -144,7 +195,7 @@ async function connect(room, grant) {
     clear()
     ws.close()
     if (singleUse) {
-      document.querySelector('form').hidden = false
+      if (!visual) document.querySelector('form').hidden = false
       chatStatus('Sessão encerrada ou convite expirado. Gere outro convite.')
     } else if (permanent) chatStatus('Conexão encerrada')
     else reconnect()
@@ -196,7 +247,7 @@ async function connect(room, grant) {
       p.ondatachannel = ({ channel: c }) => {
         if (
           p !== pc ||
-          c.label !== 'ss-overlay-v1' ||
+          c.label !== (visual ? 'ss-png-v1' : 'ss-overlay-v1') ||
           !c.ordered ||
           c.maxRetransmits != null ||
           c.maxPacketLifeTime != null ||
@@ -208,7 +259,8 @@ async function connect(room, grant) {
         c.onclose = () => {
           if (p === pc) retry()
         }
-        chat(c)
+        if (visual) frames(c)
+        else chat(c)
         c.onopen = () => {
           if (p === pc) chatStatus('Conectado')
         }
@@ -247,24 +299,28 @@ async function connect(room, grant) {
     }
   }
 }
-if (singleUse) {
+function enter(value, form) {
+  const match =
+    /^([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}):([a-f0-9]{64}\.[a-f0-9]{64})$/.exec(
+      value,
+    )
+  if (location.origin !== 'https://live.streamerspace.com.br')
+    return chatStatus('Abra o teste em live.streamerspace.com.br.')
+  if (!match) return chatStatus('Convite inválido. Cole o código de uso único.')
+  if (form) form.hidden = true
+  chatStatus('Conectando')
+  connect(match[1], match[2])
+}
+if (visual) enter(token)
+else if (singleUse) {
   const form = document.querySelector('form')
   const field = document.querySelector('#invite')
   form.onsubmit = (event) => {
     event.preventDefault()
     if (form.hidden) return
-    const match =
-      /^([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}):([a-f0-9]{64}\.[a-f0-9]{64})$/.exec(
-        field.value.trim(),
-      )
+    const value = field.value.trim()
     field.value = ''
-    if (location.origin !== 'https://live.streamerspace.com.br')
-      return chatStatus('Abra o teste em live.streamerspace.com.br.')
-    if (!match)
-      return chatStatus('Convite inválido. Cole o código de uso único.')
-    form.hidden = true
-    chatStatus('Conectando')
-    connect(match[1], match[2])
+    enter(value, form)
   }
 } else if (/^[\w-]{43}$/.test(token)) connect()
 else chatStatus('Link incompleto ou inválido')

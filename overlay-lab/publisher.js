@@ -1,4 +1,4 @@
-window.publish = (signal, overlayId, token) => {
+window.publish = (signal, overlayId, token, visual = false) => {
   const ws = signal.startsWith('https:')
       ? openHttpSignal(signal)
       : new WebSocket(signal, token.ticket ? ['ss-v1', token.ticket] : []),
@@ -41,11 +41,11 @@ window.publish = (signal, overlayId, token) => {
     if (type === 'revoked') return close()
     if (type === 'peer') {
       const p = new RTCPeerConnection({ iceServers })
-      const c = p.createDataChannel('ss-overlay-v1')
+      const c = p.createDataChannel(visual ? 'ss-png-v1' : 'ss-overlay-v1')
       peers.set(peerId, { p, c, sessionId, pending: [] })
-      c.onopen = () => snapshot(c)
+      if (!visual) c.onopen = () => snapshot(c)
       c.onmessage = (e) => {
-        if (JSON.parse(e.data).type === 'resync') snapshot(c)
+        if (!visual && JSON.parse(e.data).type === 'resync') snapshot(c)
       }
       p.onicecandidate = ({ candidate }) => {
         if (candidate && peers.has(peerId))
@@ -72,6 +72,15 @@ window.publish = (signal, overlayId, token) => {
   return {
     peers,
     close,
+    frame(bytes) {
+      if (!visual || bytes.length > 4194304) return
+      for (const { c } of peers.values()) {
+        if (c.readyState !== 'open' || c.bufferedAmount) continue
+        for (let i = 0; i < bytes.length; i += 16384)
+          c.send(bytes.subarray(i, i + 16384))
+        c.send(new Uint8Array())
+      }
+    },
     deleteLast() {
       rows.pop()
       for (const { c } of peers.values())

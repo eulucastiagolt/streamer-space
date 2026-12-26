@@ -23,16 +23,31 @@ export async function convite(url) {
 }
 
 if (import.meta.main) {
-  const url = execFileSync('wl-paste', ['--no-newline'], {
-    encoding: 'utf8',
-    maxBuffer: 1024,
-  })
+  const url = pasted()
   const code = await convite(url)
+  copy(code)
+}
+
+export function pasted() {
+  try {
+    return execFileSync('wl-paste', ['--no-newline'], {
+      encoding: 'utf8',
+      maxBuffer: 1024,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim()
+  } catch {
+    throw Error('Copie o link da fonte no aplicativo.')
+  }
+}
+
+export function copy(code) {
   execFileSync('wl-copy', ['--paste-once'], {
     input: code,
     stdio: ['pipe', 'ignore', 'ignore'],
   })
   console.log(
-    'Convite copiado. Cole em https://live.streamerspace.com.br/teste-chat/ em até 60 segundos.',
+    code.startsWith('https://')
+      ? 'Link copiado. Cole na fonte de navegador em até 60 segundos.'
+      : 'Convite copiado. Cole em https://live.streamerspace.com.br/teste-chat/ em até 60 segundos.',
   )
 }
