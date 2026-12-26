@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Teste de chat · Streamer Space</title>
+  <link rel="stylesheet" href="./teste.css">
+  <script type="module" data-signal="wss://streamer-space-signaling.lucas02007.workers.dev/rooms/" data-invite src="./receiver.js"></script>
+</head>
+<body>
+  <section>
+    <small>STREAMER SPACE · TESTE WEBRTC</small>
+    <h1>Receber chat</h1>
+    <form autocomplete="off">
+      <label for="invite">Convite de uso único</label>
+      <input type="password" id="invite" required maxlength="166" autocomplete="off" aria-describedby="help">
+      <p id="help">Cole o convite em até 60 segundos. A sessão dura até 15 minutos. Mantenha o aplicativo aberto no outro computador.</p>
+      <button type="submit">Conectar</button>
+    </form>
+    <p role="status">Aguardando convite</p>
+  </section>
+  <main role="log" aria-label="Mensagens do chat"></main>
+</body>
+</html>

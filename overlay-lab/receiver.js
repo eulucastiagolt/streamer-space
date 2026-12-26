@@ -1,4 +1,10 @@
-const signal = document.querySelector('script[data-signal]').dataset.signal
+const {
+  signal,
+  ticket: ticketUrl,
+  invite,
+} = document.querySelector('script[data-signal]').dataset
+const singleUse = invite !== undefined
+const ticketed = singleUse || !!ticketUrl
 const overlayId = location.pathname.split('/')[2]
 const token = location.hash.slice(1)
 const root = document.querySelector('main')
@@ -17,6 +23,7 @@ function display(rows) {
         return line
       }),
     )
+    if (singleUse) root.scrollTop = root.scrollHeight
   })
 }
 function chat(channel) {
@@ -69,12 +76,49 @@ function chat(channel) {
     }
   }
 }
-function connect() {
-  const ws = signal.startsWith('https:')
-    ? openHttpSignal(signal, (url, options) =>
-        fetch(url, { ...options, keepalive: true }),
-      )
-    : new WebSocket(signal)
+function chatStatus(state) {
+  if (singleUse) document.querySelector('[role=status]').textContent = state
+  if (ticketed) document.title = 'Chat WebRTC · ' + state
+}
+function reconnect() {
+  chatStatus('Reconectando')
+  setTimeout(connect, delay)
+  delay = Math.min(delay * 2, 15000)
+}
+async function connect(room, grant) {
+  let ws
+  if (singleUse) {
+    ws = new WebSocket(signal + room + '/signal', ['ss-v1', grant])
+  } else if (ticketUrl) {
+    try {
+      const response = await fetch(ticketUrl, {
+        method: 'POST',
+        credentials: 'omit',
+        redirect: 'error',
+        cache: 'no-store',
+        headers: { Authorization: 'Bearer ' + token },
+        signal: AbortSignal.timeout(10000),
+      })
+      if ([400, 401, 403, 404].includes(response.status)) {
+        chatStatus('Acesso recusado')
+        return display([])
+      }
+      if (!response.ok) return reconnect()
+      const { ticket } = await response.json()
+      if (!/^[a-f0-9]{64}\.[a-f0-9]{64}$/.test(ticket)) {
+        chatStatus('Resposta inválida')
+        return display([])
+      }
+      ws = new WebSocket(signal, ['ss-v1', ticket])
+    } catch {
+      return reconnect()
+    }
+  } else
+    ws = signal.startsWith('https:')
+      ? openHttpSignal(signal, (url, options) =>
+          fetch(url, { ...options, keepalive: true }),
+        )
+      : new WebSocket(signal)
   let pc,
     session,
     iceServers,
@@ -87,6 +131,7 @@ function connect() {
     session = null
     pc?.close()
     pc = null
+    chatStatus('Aguardando aplicativo')
     display([])
   }
   const leave = () => retry(true)
@@ -98,23 +143,34 @@ function connect() {
     clearInterval(timer)
     clear()
     ws.close()
-    if (!permanent) {
-      setTimeout(connect, delay)
-      delay = Math.min(delay * 2, 15000)
-    }
+    if (singleUse) {
+      document.querySelector('form').hidden = false
+      chatStatus('Sessão encerrada ou convite expirado. Gere outro convite.')
+    } else if (permanent) chatStatus('Conexão encerrada')
+    else reconnect()
   }
   const send = (m) => ws.send(JSON.stringify(m))
+  const started = Date.now()
   const timer = setInterval(() => {
-    if (Date.now() - lease > 35000) return retry()
+    if (
+      Date.now() - lease > 35000 ||
+      (ticketUrl && Date.now() - started >= 840000)
+    )
+      return retry()
     if (ws.readyState === 1) send({ type: 'heartbeat' })
   }, 5000)
-  ws.onopen = () => send({ type: 'auth', role: 'receiver', overlayId, token })
-  ws.onclose = (e) => retry([4001, 4003].includes(e.code))
+  ws.onopen = () => {
+    if (!ticketed) send({ type: 'auth', role: 'receiver', overlayId, token })
+    else if (ws.protocol !== 'ss-v1') retry(true)
+  }
+  ws.onclose = (e) =>
+    retry((ticketed ? [4002, 4003, 1009] : [4001, 4003]).includes(e.code))
   ws.onmessage = async ({ data }) => {
     if (done) return
     const m = JSON.parse(data)
     if (m.type === 'ready') {
-      iceServers = m.iceServers
+      chatStatus('Aguardando aplicativo')
+      iceServers = ticketed ? [] : m.iceServers
       return
     }
     if (m.type === 'lease') {
@@ -124,10 +180,11 @@ function connect() {
     if (m.type === 'revoked') return retry(true)
     if (m.type === 'peer') {
       clear()
+      chatStatus('Conectando ao aplicativo')
       const { peerId, sessionId } = m
       const pending = []
       const p = (pc = new RTCPeerConnection({ iceServers }))
-      session = { sessionId, pending }
+      session = { peerId, sessionId, pending }
       timeout = setTimeout(() => retry(), 25000)
       p.onicecandidate = ({ candidate }) => {
         if (p === pc && candidate)
@@ -152,10 +209,19 @@ function connect() {
           if (p === pc) retry()
         }
         chat(c)
+        c.onopen = () => {
+          if (p === pc) chatStatus('Conectado')
+        }
+        if (c.readyState === 'open') c.onopen()
       }
       return
     }
-    if (!session || session.sessionId !== m.sessionId) return
+    if (
+      !session ||
+      session.sessionId !== m.sessionId ||
+      (ticketed && session.peerId !== m.peerId)
+    )
+      return
     const p = pc,
       s = session
     try {
@@ -181,4 +247,24 @@ function connect() {
     }
   }
 }
-if (/^[\w-]{43}$/.test(token)) connect()
+if (singleUse) {
+  const form = document.querySelector('form')
+  const field = document.querySelector('#invite')
+  form.onsubmit = (event) => {
+    event.preventDefault()
+    if (form.hidden) return
+    const match =
+      /^([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}):([a-f0-9]{64}\.[a-f0-9]{64})$/.exec(
+        field.value.trim(),
+      )
+    field.value = ''
+    if (location.origin !== 'https://live.streamerspace.com.br')
+      return chatStatus('Abra o teste em live.streamerspace.com.br.')
+    if (!match)
+      return chatStatus('Convite inválido. Cole o código de uso único.')
+    form.hidden = true
+    chatStatus('Conectando')
+    connect(match[1], match[2])
+  }
+} else if (/^[\w-]{43}$/.test(token)) connect()
+else chatStatus('Link incompleto ou inválido')

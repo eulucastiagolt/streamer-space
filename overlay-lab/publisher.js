@@ -1,7 +1,7 @@
 window.publish = (signal, overlayId, token) => {
   const ws = signal.startsWith('https:')
       ? openHttpSignal(signal)
-      : new WebSocket(signal),
+      : new WebSocket(signal, token.ticket ? ['ss-v1', token.ticket] : []),
     peers = new Map(),
     streamId = crypto.randomUUID()
   let iceServers,
@@ -25,7 +25,9 @@ window.publish = (signal, overlayId, token) => {
     if (ws.readyState === 1) send({ type: 'heartbeat' })
   }, 5000)
   ws.onclose = close
-  ws.onopen = () => send({ type: 'auth', role: 'publisher', overlayId, token })
+  if (!token.ticket)
+    ws.onopen = () =>
+      send({ type: 'auth', role: 'publisher', overlayId, token })
   ws.onmessage = async ({ data }) => {
     const { type, peerId, sessionId, ...m } = JSON.parse(data)
     if (type === 'ready') {
@@ -70,6 +72,11 @@ window.publish = (signal, overlayId, token) => {
   return {
     peers,
     close,
+    deleteLast() {
+      rows.pop()
+      for (const { c } of peers.values())
+        if (c.readyState === 'open') snapshot(c)
+    },
     post(text, skip = false) {
       const message = {
         id: String(++seq),
