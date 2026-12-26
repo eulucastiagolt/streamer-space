@@ -131,10 +131,14 @@ test(
     await call(422, Array(101).fill(item));
     await call(422, ['a'.repeat(33000)]);
     const { date } = await call(200);
+    const locked = {date,usdMicrosPerCoin:3900,historyLocked:true};
+    for (const entries of [[{...item,date}],[],[{...item,date}]]) assert.deepEqual(await call(200,entries),locked);
+    await db.exec(`CREATE TABLE ss_affiliates(account_id text,pro_until timestamptz);
+      INSERT INTO ss_affiliates VALUES('${a}',now()+interval '1 day')`);
     assert.deepEqual(await call(200, [{ ...item, date }]), {
       date, usdMicrosPerCoin: 3900, dayCents: 284, monthCents: 284, yearCents: 284, dayCoins: 100, monthCoins: 100, yearCoins: 100,
     });
-    for (let i = 4; i < 30; i++) await call(200);
+    for (let i = 7; i < 30; i++) await call(200);
     await call(429);
   },
 );

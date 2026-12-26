@@ -12,7 +12,13 @@ Content-Type: application/json
 {"username":"canal","revision":2,"entries":[{"sessionId":"live-abc","date":"2026-12-21","coins":100,"usdBrlMicros":5680000}]}
 ```
 
-Resposta para uma conta com apenas essa entrada em 21/12/2026
+A partir do desktop 1.159.23, o HTTP 200 confirma a fila inclusive quando o histórico está bloqueado. No Grátis, com ou sem entradas, a resposta é restrita.
+
+```json
+{"date":"2026-12-21","usdMicrosPerCoin":3900,"historyLocked":true}
+```
+
+Resposta para uma conta Pro paga ou em teste com apenas essa entrada em 21/12/2026
 
 ```json
 {"date":"2026-12-21","usdMicrosPerCoin":3900,"dayCents":222,"monthCents":222,"yearCents":222,"dayCoins":100,"monthCoins":100,"yearCoins":100}
@@ -28,7 +34,7 @@ Envie entries vazio para consultar. Limites de 100 entradas, 32 KiB, 30 solicita
 
 ## Publicação e reversão
 
-Aplique 036 após 035 e antes do código novo. Para reverter, restaure o código anterior e execute o rollback 036. A coluna fica arquivada até a reaplicação da migração. O valor por diamante compatível com o código antigo continua preenchido.
+Aplique 036 após 035 e antes do código novo. Para reverter o câmbio, preserve a proteção do histórico da versão 1.159.23 e execute o rollback 036 somente com código compatível. A coluna fica arquivada até a reaplicação da migração. O valor por diamante compatível com o código antigo continua preenchido.
 
 ## Validação local
 

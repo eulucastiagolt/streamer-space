@@ -1,0 +1,116 @@
+---
+import AdminShell from '../../components/AdminShell.astro';
+import SiteLayout from '../../layouts/SiteLayout.astro';
+import { currentWebAccount } from '../../lib/streamer-web-login';
+import { deviceAttemptAllowed, deviceDb } from '../../lib/device-sessions';
+import { recentLogin } from '../../lib/recent-login';
+import { isAdmin } from '../../lib/partnerships';
+import { formToken, protectedForm, privacyHeaders } from '../../lib/privacy';
+import { campaignPattern, campaignsAvailable } from '../../lib/pro-trials';
+import { desktopOrigin, desktopNotFound } from '../../lib/desktop-origin';
+
+export const prerender = false;
+privacyHeaders(Astro.response.headers);
+const admin = await currentWebAccount(Astro.session);
+if (!desktopOrigin(Astro.url) || !admin || !await isAdmin(admin)) return desktopNotFound();
+const recent = recentLogin(admin);
+const scope = 'admin-trial-'+admin.id;
+const sql = deviceDb();
+const enabled = campaignsAvailable(Astro.url,import.meta.env.DEV);
+const path = '/admin/testes/';
+const audiences = {all:'Todas as contas',legacy:'Contas anteriores à ativação',new:'Novas contas'};
+const states = {published:'Publicada',paused:'Pausada',closed:'Encerrada'};
+let error = false;
+if (Astro.request.method === 'POST') {
+  if (!recent) return Astro.redirect(path,303);
+  const form = await protectedForm(Astro,scope);
+  if (!form) return new Response(null,{status:403});
+  if (!await deviceAttemptAllowed(scope,20)) return new Response(null,{status:429});
+  try {
+    const id = form.get('id') ?? '';
+    const action = form.get('action');
+    if (action === 'revoke') {
+      const rows = await sql`UPDATE ss_pro_trials SET revoked_at=now(),revoked_by=${admin.id}
+        WHERE id=${id} AND source='signup' AND revoked_at IS NULL AND ends_at>now() RETURNING id`;
+      if (!rows.length) throw Error();
+    } else {
+      if (action !== 'create' && action !== 'edit') throw Error();
+      const name = form.get('name')?.trim() ?? '';
+      const days = Number(form.get('days'));
+      const audience = form.get('audience') ?? '';
+      const state = form.get('state') ?? '';
+      const start = new Date(form.get('start')+'Z');
+      const end = new Date(form.get('end')+'Z');
+      if (!campaignPattern.test(id) || !name || name.length>100 || !Number.isInteger(days) || days<1 || days>730 ||
+          !Object.hasOwn(audiences,audience) || !Object.hasOwn(states,state) || !(end>start) ||
+          (state === 'published' && !enabled)) throw Error();
+      const rows = action === 'create'
+        ? await sql`INSERT INTO ss_pro_campaigns VALUES(${id},${name},${days},${start},${end},${audience},${state},${admin.id}) RETURNING id`
+        : await sql`UPDATE ss_pro_campaigns SET name=${name},starts_at=${start},ends_at=${end},audience=${audience},
+          state=${state},admin_id=${admin.id} WHERE id=${id} AND days=${days} AND state<>'closed' RETURNING id`;
+      if (!rows.length) throw Error();
+    }
+    return Astro.redirect(path+'?salvo=1',303);
+  } catch {
+    error = true;
+    Astro.response.status = 422;
+  }
+}
+const csrf = await formToken(Astro.session,scope);
+const campaigns = !recent ? [] : await sql`SELECT c.*,count(t.id) FILTER(WHERE t.confirmed_at IS NOT NULL)::int redeemed
+  FROM ss_pro_campaigns c LEFT JOIN ss_pro_trials t ON t.source=c.id GROUP BY c.id ORDER BY c.ends_at DESC`;
+const records = !recent ? [] : await sql`SELECT id,source,account_id,started_at,ends_at,revoked_at,revoked_by,ends_at>now() active
+  FROM ss_pro_trials WHERE ends_at>started_at ORDER BY started_at DESC LIMIT 100`;
+const utc = (v:string) => v ? new Date(v).toISOString().slice(0,16) : '';
+---
+<SiteLayout title="Testes do Pro · Streamer Space" description="Administração de testes" signedIn accountName={admin.name} accountPhoto={admin.photo}>
+  <AdminShell trials name={admin.name} photo={admin.photo} accountId={admin.id}>
+    {!recent ? <form method="post" action="/api/auth/login">
+      <input type="hidden" name="returnTo" value={path}/>
+      <button>Confirmar acesso com o Google</button>
+    </form> : <>
+    {!enabled && <p role="status">Publicação desativada. Confira a configuração de assinaturas e do webhook da Stripe. Você pode salvar campanhas pausadas.</p>}
+    {error ? <p role="alert">Confira o ID, a duração e a janela. IDs são únicos e campanhas encerradas são definitivas.</p> :
+      Astro.url.searchParams.has('salvo') && <p role="status">Alterações salvas.</p>}
+    {[null,...campaigns].map(c => <details open={!c}>
+      <summary>{c ? c.name+' · '+states[c.state as keyof typeof states]+' · '+c.redeemed+' resgates' : 'Criar campanha'}</summary>
+      {c && <p><a href={'/conta/?secao=faturamento&campanha='+c.id}>/conta/?secao=faturamento&campanha={c.id}</a> · Última alteração por {c.admin_id}</p>}
+      <form method="post">
+        <input type="hidden" name="csrf" value={csrf}/>
+        <fieldset disabled={c?.state==='closed'}>
+          <label>ID permanente<input required name="id" pattern="[a-z0-9_\-]{1,128}" value={c?.id} readonly={!!c}/></label>
+          <label>Nome<input required name="name" maxlength="100" value={c?.name}/></label>
+          <label>Dias gratuitos<input required name="days" type="number" min="1" max="730" value={c?.days ?? 7} readonly={!!c}/></label>
+          <label>Início (UTC)<input required name="start" type="datetime-local" value={utc(c?.starts_at)}/></label>
+          <label>Fim (UTC)<input required name="end" type="datetime-local" value={utc(c?.ends_at)}/></label>
+          <label>Público<select name="audience">{Object.entries(audiences).map(([key,label])=><option value={key} selected={c?.audience===key}>{label}</option>)}</select></label>
+          <label>Situação<select name="state">{Object.entries(states).map(([key,label])=><option value={key} selected={(c?.state??'paused')===key} disabled={!enabled && key==='published'}>{label}</option>)}</select></label>
+          <button name="action" value={c?'edit':'create'}>Salvar campanha</button>
+        </fieldset>
+      </form>
+    </details>)}
+    <h2>Últimas 100 concessões</h2>
+    {records.map(row => <details>
+      <summary>{row.source} · {row.revoked_at?'Revogado':row.active?'Ativo':'Finalizado'} · {row.account_id}</summary>
+      <p><time>{new Date(row.started_at).toISOString()}</time> até <time>{new Date(row.ends_at).toISOString()}</time></p>
+      {row.revoked_at && <p>Revogado por {row.revoked_by}</p>}
+      {row.source==='signup' && row.active && !row.revoked_at && <form method="post">
+        <input type="hidden" name="csrf" value={csrf}/><input type="hidden" name="id" value={row.id}/>
+        <button name="action" value="revoke">Revogar teste de cadastro</button>
+      </form>}
+    </details>)}
+    </>}
+  </AdminShell>
+</SiteLayout>
+<script>
+  for (const time of document.querySelectorAll('details time')) time.textContent = new Date(time.textContent!).toLocaleString('pt-BR');
+</script>
+<style>
+  details { margin:1rem 0; background:var(--panel); border:var(--card-border); padding:1rem; border-radius:var(--card-radius); overflow-wrap:anywhere; }
+  summary,button { cursor:pointer; font-weight:700; }
+  fieldset { padding:1rem 0; border:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:1rem; align-items:end; }
+  label { display:grid; gap:.3rem; }
+  input,select,button { min-width:0; color:var(--text); background:var(--surface); border:var(--card-border); border-radius:6px; padding:.5rem; font:inherit; }
+  button { background:var(--accent); color:var(--background); }
+  a { color:var(--accent); }
+</style>

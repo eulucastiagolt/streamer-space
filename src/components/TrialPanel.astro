@@ -1,0 +1,93 @@
+---
+import { formToken } from '../lib/privacy';
+import { proPlans, type ProPlan } from '../lib/pro-plans';
+import { campaignPattern, campaignsAvailable, previewTrial, type TrialState, type BillingState } from '../lib/pro-trials';
+import { stripeBilling } from '../lib/billing';
+
+type Props = { account: {id:string;email?:string}; trials:TrialState; state?:BillingState; free:boolean; campaign:string|null };
+const { account, trials, state, free, campaign } = Astro.props;
+const csrf = await formToken(Astro.session,'trial-'+account.id);
+const params = Astro.url.searchParams;
+const setup = params.get('autorizacao');
+const selected = params.get('plano');
+const trial = trials.trial;
+const recurring = state?.recurring;
+const available = campaignsAvailable(Astro.url,import.meta.env.DEV);
+const allowed = free && available && state && !state.blocked && !state.open;
+const offer = allowed && campaign && campaignPattern.test(campaign)
+  ? (await previewTrial(account.id,campaign).catch(() => null))?.offer
+  : allowed && !campaign ? trials.offer : undefined;
+const plans: ProPlan[] = ['monthly','annual'];
+const prices = offer ? await Promise.all(plans.filter(plan => !setup || selected === plan).map(async plan => {
+  const stripe = stripeBilling(Astro.url,import.meta.env.DEV);
+  const price = await stripe.verifiedPrice(plan);
+  return {plan,price,amount:(proPlans[plan].price/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})};
+})).catch(() => []) : [];
+const iso = (ms:number) => new Date(ms).toISOString();
+const message = params.get('teste');
+const estimated = offer ? iso(Date.now()+offer.days*86400000) : '';
+---
+{message && <p role="status">{message === 'enviado' ? 'Confira o código enviado ao seu e-mail. Ele vale por 10 minutos.' : message === 'verificado' ? 'E-mail confirmado.' : 'Não foi possível confirmar. Confira a conta, a vigência e a situação da assinatura antes de tentar novamente.'}</p>}
+{(state?.campaignPending || params.get('resultado') === 'assinatura-confirmada' && recurring && trial?.source === recurring.campaign) && <p role="status">{state?.campaignPending ? 'Aguardando confirmação da Stripe.' : 'Assinatura confirmada.'} Após a confirmação, use “Atualizar conta” no aplicativo.</p>}
+{trials.enabled && !trials.verified && <section>
+  <h3>Confirme seu e-mail para participar dos testes</h3>
+  <p>Use a conta Google vinculada a {account.email}. O plano Grátis continua disponível.</p>
+  <form action="/api/account/trial" method="post">
+    <input type="hidden" name="csrf" value={csrf}/>
+    <input type="hidden" name="campaign" value={campaign}/>
+    <button type="submit" name="action" value="send">Enviar código</button>
+    <label>Código <input name="code" autocomplete="one-time-code" inputmode="numeric" maxlength="8" /></label>
+    <button type="submit" name="action" value="verify">Confirmar e-mail</button>
+  </form>
+</section>}
+{trial && trial.endMs>Date.now() && <section>
+  <h3 id={!state?.active ? 'plan-title' : undefined}>Teste Pro · {trial.name}</h3>
+  <p>Até <time data-local-date datetime={iso(trial.endMs)}>{iso(trial.endMs)}</time> · <span data-balance={trial.endMs-Date.now()}>{Math.ceil((trial.endMs-Date.now())/60000)} min restantes</span></p>
+  <p>{trial.source === 'signup' ? 'Sem cobrança ou renovação automática.' : !recurring ? 'Consulte a situação da renovação em Plano e faturamento.' : recurring.cancelsAtPeriodEnd ? 'Renovação cancelada. Não haverá primeira cobrança.' : 'A assinatura será renovada automaticamente se você não cancelar.'}</p>
+</section>}
+{campaign && <div>
+  <p>Conta conectada · {account.email}</p>
+  <form method="post" action="/api/auth/login">
+    <input type="hidden" name="returnTo" value={'/conta/faturamento/?campanha='+encodeURIComponent(campaign)}/>
+    <button type="submit">Trocar de conta Google</button>
+  </form>
+  {!offer && <p role="status">Oferta indisponível para esta conta neste momento. Confira se você está no Grátis e se a campanha está vigente.</p>}
+</div>}
+{offer && <section>
+  <h3>{offer.name} · Teste o Pro por {offer.days} dias</h3>
+  <p>Oferta para {account.email} até <time data-local-date datetime={iso(offer.endMs)}>{iso(offer.endMs)}</time>.</p>
+  <p>Hoje você paga R$ 0,00. A primeira cobrança está prevista para <time data-local-date datetime={estimated}>{estimated}</time>, {offer.days} dias após a confirmação. Cancele em Plano e faturamento antes do fim do teste para evitar a cobrança.</p>
+  {!setup && <p>Autorize um cartão na Stripe e volte aqui para confirmar a assinatura.</p>}
+  {!prices.length && <p role="alert">Não foi possível conferir o preço. Reabra a oferta.</p>}
+  {prices.map(({plan,price,amount}) => <form method="post" action="/api/account/trial">
+    <input type="hidden" name="csrf" value={csrf}/>
+    <input type="hidden" name="campaign" value={offer.id}/>
+    <input type="hidden" name="plan" value={plan}/>
+    <input type="hidden" name="price" value={price}/>
+    <input type="hidden" name="setup" value={setup}/>
+    <strong>{proPlans[plan].name} · {amount} por {plan === 'annual' ? 'ano' : 'mês'} após o teste</strong>
+    {setup && <label><input type="checkbox" required name="consent" value="yes"/> Autorizo a cobrança recorrente desse valor e a renovação automática até o cancelamento.</label>}
+    <button type="submit" name="action" value={setup ? 'confirm' : 'setup'}>{setup ? 'Confirmar assinatura recorrente' : 'Autorizar cartão na Stripe'}</button>
+  </form>)}
+</section>}
+<script>
+  for (const time of document.querySelectorAll<HTMLTimeElement>('time[data-local-date]')) {
+    time.textContent = new Date(time.dateTime).toLocaleString('pt-BR',{dateStyle:'long',timeStyle:'medium'});
+  }
+  for (const balance of document.querySelectorAll<HTMLElement>('[data-balance]')) {
+    const end = performance.now()+Number(balance.dataset.balance);
+    function tick() {
+      const mins = Math.ceil((end-performance.now())/60000);
+      balance.textContent = mins>0 ? Math.floor(mins/60)+' h '+mins%60+' min restantes' : 'Teste encerrado';
+      if (mins>0) setTimeout(tick,Math.min(60000,end-performance.now()));
+    }
+    tick();
+  }
+</script>
+<style>
+  section { background:var(--panel); border:var(--card-border); border-radius:var(--card-radius); padding:1.25rem; }
+  form { display:grid; justify-items:start; gap:.8rem; margin-block:1rem; }
+  button,input { color:var(--text); background:var(--surface); border:var(--card-border); border-radius:8px; padding:.65rem; font:inherit; }
+  button { background:var(--accent); color:var(--background); cursor:pointer; font-weight:700; }
+  input[type=checkbox] { accent-color:var(--accent); }
+</style>

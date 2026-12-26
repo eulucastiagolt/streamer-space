@@ -19,7 +19,7 @@ const both = (name: string) => [name, 'Sim', 'Sim'];
 const exclusive = (name: string) => [name, 'Não', 'Sim'];
 const groups = [
   { name: 'Painel e OBS', rows: [
-    both('Painel ao vivo'), both('TikTok LIVE'), both('Simulação de eventos'), both('Integração com OBS'),
+    both('Painel ao vivo'), both('TikTok LIVE'), both('Ganhos da live atual'), exclusive('Histórico de ganhos do TikTok por dia, mês e ano'), both('Simulação de eventos'), both('Integração com OBS'),
     ['Telas cadastradas e ativas', free.screens, 'Ilimitadas'],
     ['Contadores de presentes', free.giftCounters, 'Vários'],
     ['Presets salvos (trocar de perfil ou importar não renova a cota)', free.presetsPerAccount + ' por conta, para uso no perfil atual', 'Ilimitados em qualquer perfil'],

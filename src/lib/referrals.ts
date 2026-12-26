@@ -78,10 +78,17 @@ export async function creditReferral(id: string, checkout: string, campaign: str
 }
 
 export async function redeemDays(id: string) {
-  const [row] = await deviceDb()`WITH claimed AS (
+  const sql = deviceDb();
+  const [, [row]] = await sql.transaction([
+    sql`SELECT pg_advisory_xact_lock(hashtextextended(${id},0))`,
+    sql`WITH claimed AS (
     UPDATE ss_referrals r SET redeemed_at=now() FROM ss_referral_campaigns c
-    WHERE affiliate=${id} AND c.id=r.campaign AND redeemed_at IS NULL RETURNING c.days
+    WHERE affiliate=${id} AND c.id=r.campaign AND redeemed_at IS NULL
+      AND NOT EXISTS(SELECT FROM ss_pro_trials WHERE account_id=${id} AND revoked_at IS NULL
+        AND (ends_at>clock_timestamp() OR checkout_id IS NOT NULL AND subscription_id IS NULL))
+    RETURNING c.days
   ) UPDATE ss_affiliates SET pro_until=greatest(now(),pro_until)+(SELECT sum(days) FROM claimed)*interval '1 day'
-    WHERE account_id=${id} AND EXISTS (SELECT FROM claimed) RETURNING pro_until`;
+    WHERE account_id=${id} AND EXISTS (SELECT FROM claimed) RETURNING pro_until`,
+  ]);
   return !!row;
 }

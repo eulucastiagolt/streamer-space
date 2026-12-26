@@ -2,8 +2,8 @@
 import Icon from './Icon.astro';
 import { privacyStaff } from '../lib/privacy';
 import { createLabels, adminPath, adminSections, adminEmailPath, adminEmailSections, type AdminEmailSection, type AdminSection } from '../lib/admin-routes';
-const { seo = false, affiliates = false, agencies = false, emailSection, apis = false, privacy = false, listing = true, compactMenu = false, section = 'resumo', name, photo, accountId } = Astro.props as {
-  seo?: boolean; affiliates?: boolean; agencies?: boolean; emailSection?: AdminEmailSection; apis?: boolean; privacy?: boolean; listing?: boolean; section?: AdminSection;
+const { trials = false, seo = false, affiliates = false, agencies = false, emailSection, apis = false, privacy = false, listing = true, compactMenu = false, section = 'resumo', name, photo, accountId } = Astro.props as {
+  trials?: boolean; seo?: boolean; affiliates?: boolean; agencies?: boolean; emailSection?: AdminEmailSection; apis?: boolean; privacy?: boolean; listing?: boolean; section?: AdminSection;
   compactMenu?: boolean; name?: string; photo?: string; accountId?: string;
 };
 
@@ -19,8 +19,8 @@ const shortcuts = items.flatMap(([key])=>{
   const href = key==='agencias' ? '/admin/agencias/' : adminPath(key);
   return label ? [{ key, label, href: href+'cadastro/' }] : [];
 });
-const current = seo ? 'seo' : affiliates ? 'afiliados' : privacy ? 'privacidade' : apis ? 'apis' : emailSection ? 'emails' : agencies ? 'agencias' : section;
-const title = seo ? 'SEO e métricas' : affiliates ? 'Indicações' : privacy ? 'Atendimento de privacidade' : current === 'apis' ? 'APIs e cotas' : emailSection ? adminEmailSections[emailSection] : agencies ? 'Agências' : section === 'resumo' ? 'Painel' : adminSections[section];
+const current = trials ? 'testes' : seo ? 'seo' : affiliates ? 'afiliados' : privacy ? 'privacidade' : apis ? 'apis' : emailSection ? 'emails' : agencies ? 'agencias' : section;
+const title = trials ? 'Testes do Pro' : seo ? 'SEO e métricas' : affiliates ? 'Indicações' : privacy ? 'Atendimento de privacidade' : current === 'apis' ? 'APIs e cotas' : emailSection ? adminEmailSections[emailSection] : agencies ? 'Agências' : section === 'resumo' ? 'Painel' : adminSections[section];
 ---
 <div data-form-account={accountId} class:list={['admin', { 'compact-menu': compactMenu }]}>
   <div class="toolbar">
@@ -51,6 +51,7 @@ const title = seo ? 'SEO e métricas' : affiliates ? 'Indicações' : privacy ? 
           <a href={shortcut.href} aria-current={Astro.url.pathname===shortcut.href?'page':undefined}>{shortcut.label}</a>
         </div>}</div>
       })}
+      <div class="branch"><a href="/admin/testes/" aria-current={trials ? 'page' : undefined} aria-label="Testes do Pro" title="Testes do Pro"><svg aria-hidden="true"><use href="/dashicons/dashicons.svg#tickets-alt"/></svg><span>Testes do Pro</span></a></div>
       {accountId && privacyStaff(accountId) && <div class="branch"><a href="/admin/privacidade/" aria-current={privacy ? 'page' : undefined} aria-label="Privacidade" title="Privacidade"><svg aria-hidden="true"><use href="/dashicons/dashicons.svg#lock"/></svg><span>Privacidade</span></a></div>}
     {compactMenu && <div class="branch"><a href="/faq/"><Icon name="help" size={18}/><span>Ajuda</span></a></div>}
     </nav>

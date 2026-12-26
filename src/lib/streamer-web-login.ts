@@ -1,3 +1,4 @@
+import { signupTrial } from './pro-trials.ts';
 import { googlePhoto } from './google-photo.ts';
 import './local-env';
 import { captureReferral, referralCookie } from './referrals.ts';
@@ -154,7 +155,7 @@ export const callback: APIRoute = async ({ session, url, cookies }) => {
     const authenticatedAt = Date.now();
     session.set(key, { authenticatedAt, base, issuer, origin, cookie } satisfies WebLogin, { ttl: webSessionMaxAge });
     const welcome = emailNotificationsAvailable(url);
-    if (welcome || cookies?.has(referralCookie)) {
+    if (welcome || cookies?.has(referralCookie) || process.env.STREAMER_ACCOUNTS_DATABASE_URL) {
       const exchanged = await response.json().catch(() => null);
       const identity = exchanged?.user ? exchanged : await neon(origin, 'get-session', undefined, cookie)
         .then(result => result.ok ? result.json() : null).catch(() => null);
@@ -163,6 +164,9 @@ export const callback: APIRoute = async ({ session, url, cookies }) => {
       const startedAt = transaction.until - challengeLifetimeSeconds * 1000;
       if (cookies?.has(referralCookie) && typeof user?.id === 'string' && user.id && user.id === identity.session?.userId) {
         await captureReferral(cookies, accountId(issuer, user.id)).catch(() => console.warn('[affiliates] Vínculo pendente'));
+      }
+      if (createdAt >= startedAt && user?.emailVerified === true && typeof user.id === 'string' && user.id && user.id === identity.session?.userId && Date.parse(identity.session.expiresAt) > Date.now()) {
+        await signupTrial(accountId(issuer,user.id),url).catch(() => console.warn('[trial] Verificação pendente'));
       }
       if (welcome && typeof user?.id === 'string' && user.id && user.id === identity.session?.userId &&
           typeof user.email === 'string' && user.emailVerified === true &&

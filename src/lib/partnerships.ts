@@ -222,6 +222,8 @@ export async function change(user: User, data: FormData) {
       AND ((to_jsonb(c)->>'recipient_account_id') IS NULL OR (to_jsonb(c)->>'recipient_account_id')=${actor})
       AND (c.email IS NULL OR c.email=${email||null})
       AND (SELECT count(*) FROM ss_grants WHERE pass=c.id)<c.max_uses
+      AND NOT EXISTS (SELECT 1 FROM ss_pro_trials WHERE account_id=${actor} AND revoked_at IS NULL
+        AND (ends_at>clock_timestamp() OR checkout_id IS NOT NULL AND subscription_id IS NULL))
       AND NOT EXISTS (SELECT 1 FROM ss_grants WHERE account_id=${actor}
         AND revoked_at IS NULL AND (ends_at IS NULL OR ends_at>now()))
       AND (c.partner IS NULL OR (SELECT count(*) FROM ss_grants g JOIN ss_passes x ON x.id=g.pass WHERE x.partner=p.id

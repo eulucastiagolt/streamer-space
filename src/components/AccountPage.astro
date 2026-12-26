@@ -1,4 +1,6 @@
 ---
+import TrialPanel from './TrialPanel.astro';
+import { signupTrial, desktopPlan, campaignPattern, type TrialState } from '../lib/pro-trials';
 import { earningsDetail, syncEarnings } from '../lib/tiktok-earnings';
 import { readLive } from '../lib/tiktok-live';
 import { planRules } from '../lib/plan-rules';
@@ -31,10 +33,6 @@ type Props = Awaited<ReturnType<typeof loadAccountPage>> & (
 ) & { subscriptionCoupon?: string; subscriptionDiscount?: SubscriptionDiscount };
 const { section: tab, account, profile, loginUnavailable, profileCsrf, subscriptionCoupon, subscriptionDiscount } = Astro.props;
 const live = account && tab === 'perfil' ? await readLive(account.id).catch(() => null) : null;
-const report = account && live?.username
-  ? await syncEarnings(account.id, { ...live, entries: [] }).catch(() => null)
-  : null;
-const earnings = report && 'dayCents' in report.body ? report.body : null;
 const feedback = {
   'tiktok-salvo': 'Perfil da live atualizado.',
   'tiktok-409': 'O perfil mudou em outro dispositivo. Confira o @ atual e tente novamente.',
@@ -74,14 +72,23 @@ const grant = account ? await (async () => {
   await syncAgencyIdentity(account.id, account.emailVerified ? account.email : undefined);
   return benefit(account.id);
 })().catch(() => undefined) : null;
-const planName = grant?.name === 'Indicações' ? 'Pro por indicação' : grant?.name === 'Convite' ? 'Pro por convite' : grant ? 'Pro parceiro' : active ? proPlans[active].name : unavailable || grant === undefined ? 'indisponível' : freePlan.name;
+const trials: TrialState = account ? await signupTrial(account.id,Astro.url).catch(() => ({status:503})) : {status:200};
+const access = desktopPlan(!!grant,trials,state);
+const trialActive = access.plan === 'pro_trial';
+const campaign = tab === 'faturamento' ? Astro.url.searchParams.get('campanha') : null;
+const campaignPath = campaign && campaignPattern.test(campaign) ? '/conta/faturamento/?campanha=' + campaign : '';
+const report = access.plan !== 'free' && account && live?.username
+  ? await syncEarnings(account.id, { ...live, entries: [] }).catch(() => null)
+  : null;
+const earnings = report && 'dayCents' in report.body && desktopPlan(!!grant,trials,state).plan !== 'free' ? report.body : null;
+const planName = trialActive ? 'Pro em teste' : grant?.name === 'Indicações' ? 'Pro por indicação' : grant?.name === 'Convite' ? 'Pro por convite' : grant ? 'Pro parceiro' : active ? proPlans[active].name : unavailable || grant === undefined ? 'indisponível' : freePlan.name;
 const periodEnd = state?.plans.find(item => item.plan === active)?.active?.currentPeriodEnd;
 const periodDate = periodEnd && Number.isFinite(Date.parse(periodEnd))
   ? new Date(periodEnd).toLocaleDateString('pt-BR', { timeZone: periodEnd.length === 10 ? 'UTC' : 'America/Sao_Paulo' })
   : null;
 const managedPlan = state?.plans.find(item => item.manageable)?.plan;
 const offers = active ? [active] : managedPlan ? [managedPlan] : grant ? [] : (['monthly', 'annual'] as const);
-const checkoutAvailable = !!(canSubscribe && !active && state && !state.blocked && (!state.open || state.open.url) && offers.length);
+const checkoutAvailable = !!(!campaign && canSubscribe && !active && state && !state.blocked && (!state.open || state.open.url) && offers.length);
 const canEnterReferral = checkoutAvailable && referral && !referral.code && !referral.checkout && !state?.open;
 const referralDraft = Astro.url.searchParams.get('indicacao') ?? '';
 ---
@@ -140,7 +147,7 @@ const referralDraft = Astro.url.searchParams.get('indicacao') ?? '';
                     <input type="hidden" name="revision" value={live.revision} />
                     <input type="hidden" name="confirmEarningsReset" value="false" data-current-live={live.username} />
                     <label>Usuário do TikTok<input name="username" value={live.username ? '@' + live.username : ''} placeholder="@canal" maxlength="65" autocapitalize="none" required /></label>
-                    <p>{active || grant ? 'Trocas ilimitadas no Pro.' : live.nextChangeAt ?
+                    <p>{active || grant || trialActive ? 'Trocas ilimitadas no Pro.' : live.nextChangeAt ?
                       <>Próxima troca gratuita em <time data-live-date datetime={new Date(live.nextChangeAt * 1000).toISOString()}>{new Date(live.nextChangeAt * 1000).toUTCString()}</time>.</>
                       : 'No Grátis, a primeira troca é imediata. Depois, uma a cada 30 dias.'}</p>
                     <button class="account-signup" type="submit">Salvar usuário do TikTok</button>
@@ -150,7 +157,7 @@ const referralDraft = Astro.url.searchParams.get('indicacao') ?? '';
               {live?.username && (
                 <section class="account-section" aria-labelledby="earnings-title">
                   <h3 id="earnings-title">Ganhos estimados do TikTok</h3>
-                  {earnings ? (
+                  {access.plan === 'free' ? <p>O histórico diário, mensal e anual está disponível no Pro. Seus ganhos continuam salvos.</p> : earnings ? (
                     <>
                       <dl class="earnings">
                         <div><dt>Hoje</dt><dd>{money(earnings.dayCents)}<small>{earningsDetail(earnings.dayCoins)}</small></dd></div>
@@ -176,7 +183,8 @@ const referralDraft = Astro.url.searchParams.get('indicacao') ?? '';
                 </> : <p role="alert">Não foi possível consultar os benefícios.</p>}
                 {grant && Astro.url.searchParams.get('beneficio')==='ok' && <p role="status">Benefício ativado.</p>}
               </div>}
-              {!grant && grant !== undefined && !active && !unavailable && <div class="current-plan">
+              <TrialPanel account={account} trials={trials} state={state} free={access.plan === 'free' && grant !== undefined && !unavailable} campaign={campaign} />
+              {!trialActive && !grant && grant !== undefined && !active && !unavailable && <div class="current-plan">
                 <span class="plan-icon"><Icon name="monitor" size={23} /></span>
                 <div>
                   <h3 id="plan-title">Plano atual</h3>
@@ -231,7 +239,8 @@ const referralDraft = Astro.url.searchParams.get('indicacao') ?? '';
                   const annual = plan === 'annual';
                   const offer = proPlans[plan];
                   const item = state?.plans.find(item => item.plan === plan);
-                  const subscription = sandbox ? item?.active : item?.manageable;
+                  const subscription = item?.manageable;
+                  const immediate = sandbox && subscription && !('campaign' in subscription);
                   const pending = state?.open?.plan === plan;
                   const discount = checkoutAvailable ? subscriptionDiscount : undefined;
                   return (
@@ -248,14 +257,14 @@ const referralDraft = Astro.url.searchParams.get('indicacao') ?? '';
                       {discount && <div class="discounted-price" data-discounted-price>
                         <SubscriptionPrice plan={plan} discount={discount} />
                       </div>}
-                      {active && periodDate && <p>Fim do período atual em <time datetime={periodEnd}>{periodDate}</time></p>}
+                      {active && periodDate && <p>Fim do período atual em <time data-local-date datetime={periodEnd}>{periodDate}</time></p>}
                       {subscription?.cancelsAtPeriodEnd && <p>Renovação cancelada.</p>}
                       {subscription && !subscription.cancelsAtPeriodEnd && (
                         <div class="cancel-plan">
                           <button type="button" class="account-login" aria-haspopup="dialog" aria-controls="cancel-dialog">{sandbox ? 'Cancelar assinatura' : 'Cancelar renovação'}</button>
                           <dialog id="cancel-dialog" aria-labelledby="cancel-title" aria-describedby="cancel-description">
                             <h2 id="cancel-title">Cancelar o {offer.name}?</h2>
-                            <p id="cancel-description">{sandbox ? 'Sua conta voltará ao plano Grátis imediatamente.' : 'Seu acesso Pro continua até o fim do período pago.'}</p>
+                            <p id="cancel-description">{immediate ? 'Sua conta voltará ao plano Grátis imediatamente.' : 'Seu acesso continua até o fim do teste ou do período já pago. A próxima cobrança será cancelada.'}</p>
                             <form action={home + 'api/account/cancel-subscription'} method="post" data-session-form>
                               <input type="hidden" name="plan" value={plan} />
                               <input type="hidden" name="subscription" value={subscription.id} />
@@ -306,9 +315,12 @@ const referralDraft = Astro.url.searchParams.get('indicacao') ?? '';
         </div>}
         {Astro.cookies.has(referralCookie) ? <p>Você recebeu uma indicação. Guardamos o código neste navegador por 90 dias. Entre com o Google para vinculá-lo à sua conta.</p> :
           <p>Entre para editar seu perfil, gerenciar seus dados e acompanhar seu plano.</p>}
-        <button class="account-signup" type="button" data-login aria-haspopup="dialog" aria-controls="login-dialog">
+        {campaignPath ? <form method="post" action="/api/auth/login">
+          <input type="hidden" name="returnTo" value={campaignPath} />
+          <button class="account-signup" type="submit">Entrar com o Google para ver a oferta</button>
+        </form> : <button class="account-signup" type="button" data-login aria-haspopup="dialog" aria-controls="login-dialog">
           Entrar ou criar conta <span aria-hidden="true">→</span>
-        </button>
+        </button>}
       </div>
     )}
     </div>

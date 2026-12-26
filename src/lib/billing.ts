@@ -1,3 +1,4 @@
+import { campaignBilling, lockedAccount } from './trial-orders.ts';
 import { linkReferral, prepareReferral, creditReferral } from './referrals.ts';
 import { createHash } from 'node:crypto';
 import { checkoutOrigin, proPlans, type ProPlan } from './pro-plans.ts';
@@ -98,6 +99,7 @@ function checkoutUrl(value: string | null) {
   return value;
 }
 
+export class StripeRejected extends Error {}
 export class ConnectNotEnabled extends Error {}
 
 export function stripeBilling(url: URL, dev: boolean, env = process.env) {
@@ -121,6 +123,7 @@ export function stripeBilling(url: URL, dev: boolean, env = process.env) {
         const body = await response.json().catch(() => null);
         if (body?.error?.message?.includes("signed up for Connect")) throw new ConnectNotEnabled();
       }
+      if (path === 'subscriptions' && method === 'POST' && [400,402].includes(response.status)) throw new StripeRejected('Assinatura recusada pela Stripe');
       throw Error('Falha na consulta à Stripe');
     }
     return response.json();
@@ -188,10 +191,15 @@ export function stripeBilling(url: URL, dev: boolean, env = process.env) {
     return customer.id;
   }
 
-  async function createCheckout(plan: ProPlan, reference: string, back: string, customer?: string, previous?: string, replace?: string, campaign?: string, promotion?: string, commission?: { partner:string; bps:number; recurring:boolean }) {
+  async function verifiedPrice(plan: ProPlan) {
     const id = prices[plan];
     const price = await request<Price>('prices/' + encodeURIComponent(id));
     if (!price.active || !matchesPrice(price, plan, id, live)) throw Error('Preço da Stripe inválido');
+    return id;
+  }
+
+  async function createCheckout(plan: ProPlan, reference: string, back: string, customer?: string, previous?: string, replace?: string, campaign?: string, promotion?: string, commission?: { partner:string; bps:number; recurring:boolean }) {
+    const id = await verifiedPrice(plan);
     if (replace) {
       const expired = await request<Session>('checkout/sessions/' + encodeURIComponent(replace) + '/expire',
         'POST', undefined, 'expire-' + replace);
@@ -229,18 +237,18 @@ export function stripeBilling(url: URL, dev: boolean, env = process.env) {
     return { url: checkoutUrl(session.url), id: session.id };
   }
 
-  async function cancelSubscription(id: string) {
+  async function cancelSubscription(id: string, scheduled = live) {
     const path = 'subscriptions/' + encodeURIComponent(id);
-    const result = live
+    const result = scheduled
       ? await request<Subscription>(path, 'POST', new URLSearchParams({ cancel_at_period_end: 'true' }))
       : await request<Subscription>(path, 'DELETE');
     if (result.id !== id || result.livemode !== live ||
-        (live ? !result.cancel_at_period_end && result.status !== 'canceled' : result.status !== 'canceled')) {
+        (scheduled ? !result.cancel_at_period_end && result.status !== 'canceled' : result.status !== 'canceled')) {
       throw Error('Cancelamento não confirmado');
     }
   }
 
-  return { live, prices, request, sessions, createCustomer, createCheckout, cancelSubscription };
+  return { live, prices, verifiedPrice, request, sessions, createCustomer, createCheckout, cancelSubscription };
 }
 
 export function billing(url: URL, dev: boolean, account: string, env = process.env) {
@@ -258,7 +266,13 @@ export function billing(url: URL, dev: boolean, account: string, env = process.e
         && env.STREAMER_ACCOUNTS_DATABASE_URL) {
       await creditReferral(account, first.session.id, campaign, env).catch(() => console.warn('[affiliates] Crédito pendente'));
     }
+    const trial = await campaignBilling(stripe,account);
+    const recurring = trial?.subscription;
     const planStates = plans.map(plan => {
+      if (recurring && trial.plan === plan && !['canceled','incomplete_expired'].includes(recurring.status)) {
+        const active = recurring.paid && Date.parse(recurring.currentPeriodEnd) > Date.now() ? recurring : undefined;
+        return { plan, active, manageable: recurring };
+      }
       const active = checkouts.find(row => row.plan === plan && row.session.payment_status === 'paid' &&
         row.subscription?.status === 'active' &&
         (!stripe.live || Date.parse(row.subscription.currentPeriodEnd) > Date.now()))?.subscription;
@@ -270,7 +284,9 @@ export function billing(url: URL, dev: boolean, account: string, env = process.e
     const blocked = checkouts.some(({ session, subscription }) => session.status === 'complete' &&
       (!subscription || !['canceled', 'incomplete_expired'].includes(subscription.status)));
     return {
-      previouslyPaid: !!paid.length,
+      previouslyPaid: !!paid.length || !!recurring?.paid,
+      campaignPending: !!trial?.pending,
+      recurring,
       active: planStates.find(item => item.active)?.plan,
       plans: planStates,
       open: open && {
@@ -279,7 +295,7 @@ export function billing(url: URL, dev: boolean, account: string, env = process.e
         promotion: open.session.metadata?.ss_promotion,
         url: open.session.success_url === back ? checkoutUrl(open.session.url) : undefined,
       },
-      blocked,
+      blocked: blocked || !!trial?.pending || !!recurring && !['canceled','incomplete_expired'].includes(recurring.status),
       previous: checkouts[0]?.session.id,
       latestCheckout: checkouts[0] && {
         id: checkouts[0].session.id,
@@ -326,7 +342,9 @@ export function billing(url: URL, dev: boolean, account: string, env = process.e
       if (current.plan !== plan) throw Error('Já existe um checkout em preparação');
       return current.request;
     }
-    const request = start(plan, code, coupon).finally(() => pending.delete(requestKey));
+    const prepare = () => start(plan, code, coupon);
+    const request = (env.STREAMER_ACCOUNTS_DATABASE_URL && (env.STREAMER_AUTH_ISSUER || env.STREAMER_WEB_AUTH_ISSUER)
+      ? lockedAccount(account,prepare) : prepare()).finally(() => pending.delete(requestKey));
     pending.set(requestKey, { plan, code, coupon, request });
     return request;
   }
@@ -337,10 +355,11 @@ export function billing(url: URL, dev: boolean, account: string, env = process.e
 
   async function cancel(plan: ProPlan, expectedId: string) {
     const item = (await status()).plans.find(item => item.plan === plan);
-    const subscription = stripe.live ? item?.manageable : item?.active;
+    const scheduled = stripe.live || !!(item?.manageable && 'campaign' in item.manageable);
+    const subscription = scheduled ? item?.manageable : item?.active;
     if (!subscription || subscription.id !== expectedId) throw Error('Assinatura indisponível');
-    if (stripe.live && subscription.cancelsAtPeriodEnd) return false;
-    await stripe.cancelSubscription(subscription.id);
+    if (scheduled && subscription.cancelsAtPeriodEnd) return false;
+    await stripe.cancelSubscription(subscription.id,scheduled);
     return true;
   }
 
