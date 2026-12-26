@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { transmit } from './visual.mjs'
 
-test('Faixa em movimento preserva transparência e proporção', async (t) => {
+test('Faixa em movimento preserva transparência e tamanho nativo', async (t) => {
   const browser = await chromium.launch({
     executablePath: '/usr/lib/chromium/chromium',
   })
@@ -19,12 +19,19 @@ test('Faixa em movimento preserva transparência e proporção', async (t) => {
   )
   await page.addStyleTag({ path: '../../public/local-overlay/overlay.css' })
   await page.addStyleTag({ path: '../../public/teste-overlay/fonte.css' })
-  assert.equal(
-    await page
-      .locator('canvas')
-      .evaluate((el) => getComputedStyle(el).objectFit),
-    'contain',
-  )
+  for (const [width, height] of [
+    [500, 763],
+    [1599, 769],
+    [1280, 80],
+  ]) {
+    await page.setViewportSize({ width, height })
+    assert.deepEqual(await page.locator('canvas').boundingBox(), {
+      x: 0,
+      y: 0,
+      width: 1280,
+      height: 720,
+    })
+  }
   await page.evaluate(() => {
     window.app = {
       peers: new Set([1]),
