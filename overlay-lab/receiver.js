@@ -3,10 +3,12 @@ const {
   ticket: ticketUrl,
   invite,
   overlay,
+  source,
 } = document.querySelector("script[data-signal]").dataset;
 const visual = overlay !== undefined;
-const singleUse = invite !== undefined || visual;
-const ticketed = singleUse || !!ticketUrl;
+const reusable = visual && source !== undefined;
+const singleUse = invite !== undefined || (visual && !reusable);
+const ticketed = singleUse || reusable || !!ticketUrl;
 const overlayId = location.pathname.split("/")[2];
 const token = location.hash.slice(1);
 const root = document.querySelector("main");
@@ -130,44 +132,50 @@ function chat(channel) {
 function chatStatus(state) {
   if (visual) {
     document.title = "Overlay WebRTC · " + state;
-    document.querySelector("[role=status]").textContent = state;
+    if (singleUse) document.querySelector("[role=status]").textContent = state;
     return;
   }
   if (singleUse) document.querySelector("[role=status]").textContent = state;
   if (ticketed) document.title = "Chat WebRTC · " + state;
 }
-function reconnect() {
+function reconnect(room, grant) {
   chatStatus("Reconectando");
-  setTimeout(connect, delay);
+  setTimeout(connect, delay, room, grant);
   delay = Math.min(delay * 2, 15000);
 }
 async function connect(room, grant) {
   let ws;
   if (singleUse) {
     ws = new WebSocket(signal + room + "/signal", ["ss-v1", grant]);
-  } else if (ticketUrl) {
+  } else if (ticketUrl || reusable) {
+    const exchange = reusable
+      ? signal.replace(/^wss:/, "https:") + "exchange"
+      : ticketUrl;
     try {
-      const response = await fetch(ticketUrl, {
+      const response = await fetch(exchange, {
         method: "POST",
         credentials: "omit",
         redirect: "error",
         cache: "no-store",
-        headers: { Authorization: "Bearer " + token },
+        headers: { Authorization: "Bearer " + (reusable ? grant : token) },
         signal: AbortSignal.timeout(10000),
       });
       if ([400, 401, 403, 404].includes(response.status)) {
         chatStatus("Acesso recusado");
         return display([]);
       }
-      if (!response.ok) return reconnect();
-      const { ticket } = await response.json();
+      if (!response.ok) return reconnect(room, grant);
+      const { ticket, id } = await response.json();
+      if (reusable && !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id))
+        return chatStatus("Resposta inválida");
+      const endpoint = reusable ? signal + id + "/signal" : signal;
       if (!/^[a-f0-9]{64}\.[a-f0-9]{64}$/.test(ticket)) {
         chatStatus("Resposta inválida");
         return display([]);
       }
-      ws = new WebSocket(signal, ["ss-v1", ticket]);
+      ws = new WebSocket(endpoint, ["ss-v1", ticket]);
     } catch {
-      return reconnect();
+      return reconnect(room, grant);
     }
   } else
     ws = signal.startsWith("https:")
@@ -180,12 +188,15 @@ async function connect(room, grant) {
     iceServers,
     timeout,
     lease = Date.now(),
+    disposeTicker,
     reachedPeer = false,
     connected = false,
     done = false;
   function clear() {
     clearTimeout(timeout);
     if (session?.channel) session.channel.onmessage = null;
+    disposeTicker?.();
+    disposeTicker = null;
     session = null;
     pc?.close();
     pc = null;
@@ -210,7 +221,7 @@ async function connect(room, grant) {
           : "Sessão encerrada ou convite expirado. Gere outro convite.",
       );
     } else if (permanent) chatStatus("Conexão encerrada");
-    else reconnect();
+    else reconnect(room, grant);
   }
   const send = (m) => ws.send(JSON.stringify(m));
   const started = Date.now();
@@ -258,9 +269,10 @@ async function connect(room, grant) {
         if (p === pc && p.connectionState === "failed") retry();
       };
       p.ondatachannel = ({ channel: c }) => {
+        const ticker = visual && c.label === "ss-ticker-v1";
         if (
           p !== pc ||
-          c.label !== (visual ? "ss-png-v1" : "ss-overlay-v1") ||
+          (!ticker && c.label !== (visual ? "ss-png-v1" : "ss-overlay-v1")) ||
           !c.ordered ||
           c.maxRetransmits != null ||
           c.maxPacketLifeTime != null ||
@@ -275,13 +287,30 @@ async function connect(room, grant) {
         const ready = () => {
           if (p !== pc) return;
           clearTimeout(timeout);
-          if (visual) document.querySelector("section").hidden = true;
+          if (visual && singleUse)
+            document.querySelector("section").hidden = true;
           connected = true;
+          delay = 500;
           chatStatus("Conectado");
         };
-        if (visual) frames(c, ready);
+        if (ticker) {
+          c.onmessage = async ({ data }) => {
+            try {
+              if (typeof data !== "string" || data.length > 60000)
+                throw Error();
+              const { mountTicker } = await import("/teste-overlay/ticker.js");
+              if (p !== pc || c.readyState !== "open") return;
+              disposeTicker?.();
+              disposeTicker = mountTicker(canvas, JSON.parse(data));
+              ready();
+            } catch {
+              c.close();
+            }
+          };
+        } else if (visual) frames(c, ready);
         else chat(c);
         c.onopen = () => {
+          c.onopen = null;
           if (p !== pc) return;
           if (!visual) return ready();
           chatStatus("Aguardando a primeira imagem");
@@ -348,7 +377,12 @@ function enter(value, form) {
   chatStatus("Conectando");
   connect(match[1], match[2]);
 }
-if (singleUse) {
+if (reusable) {
+  const path = /^\/([a-zA-Z0-9_-]{22})\/?$/.exec(location.pathname);
+  if (location.origin === "https://widgets.streamerspace.com.br" && path)
+    connect(undefined, path[1]);
+  else chatStatus("Link inválido");
+} else if (singleUse) {
   const form = document.querySelector("form");
   const field = document.querySelector("#invite");
   if (visual) {

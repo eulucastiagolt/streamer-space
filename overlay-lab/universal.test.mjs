@@ -29,7 +29,7 @@ test('duas fontes universais e reconexão isolada', async t => {
     if (url.origin !== live) return route.abort()
     if (process.env.PUBLISHED) return route.continue()
     if (url.pathname.startsWith('/local/')) return route.fulfill({path:'../public/local-overlay/index.html',headers:{
-      'content-security-policy':readFileSync('../public/_headers','utf8').split('Content-Security-Policy: ')[2].trim()
+      'content-security-policy':readFileSync('../public/_headers','utf8').split('Content-Security-Policy: ')[2].split('\n')[0].trim()
     }})
     return route.fulfill({path:'../public'+url.pathname})
   })

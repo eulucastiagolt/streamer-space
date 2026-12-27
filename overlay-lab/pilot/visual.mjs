@@ -60,6 +60,52 @@ export async function mount(page, link) {
       .catch(() => {
         throw Error('A fonte não abriu no app. Verifique o link e a conta.')
       })
+  const frame = page.frames().find((f) => {
+    const url = new URL(f.url())
+    return (
+      url.origin === 'http://127.0.0.1:38741' &&
+      /^\/overlay\/[^/]+\/ticker\/?$/.test(url.pathname)
+    )
+  })
+  if (frame) {
+    await frame
+      .locator('#canvas > [data-content]')
+      .first()
+      .waitFor({ state: 'attached', timeout: 10000 })
+      .catch(() => {
+        throw Error('Faixa de texto indisponível.')
+      })
+    return frame
+  }
+}
+
+export async function transmitTicker(frame, publisher, signal) {
+  let previous
+  while (!signal.aborted) {
+    const data = await frame.evaluate(() => {
+      const element = document.querySelector('#canvas > [data-content]')
+      if (!element) return JSON.stringify({ message: '' })
+      const layer = JSON.parse(element.dataset.content)
+      if (layer.kind !== 'ticker') throw Error()
+      const settings = {}
+      for (const [key, value] of Object.entries(layer.widgetSettings ?? {})) {
+        if (
+          /^(message(?:[2-9]|1[0-9]|20)?|accent|color|background|fill|radius|font|size|bold|italic|badge|badgeColor|shadow|direction|separator|gap|speed)$/.test(
+            key,
+          ) &&
+          ['string', 'number', 'boolean'].includes(typeof value)
+        )
+          settings[key] = String(value)
+      }
+      return JSON.stringify(settings)
+    })
+    if (Buffer.byteLength(data) > 60000) throw Error('Faixa muito longa.')
+    if (data !== previous) {
+      await publisher.evaluate((data) => app.ticker(data), data)
+      previous = data
+    }
+    await wait(250)
+  }
 }
 
 export async function transmit(source, publisher, signal) {

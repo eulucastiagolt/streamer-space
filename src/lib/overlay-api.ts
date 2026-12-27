@@ -6,7 +6,23 @@ import {
 } from 'node:crypto'
 import { z } from 'zod'
 import { desktopIdentity } from './desktop-jwt.ts'
-import { deviceDb, deviceHash } from './device-sessions.ts'
+import {
+  canonical,
+  drain,
+  issue,
+  pilot,
+  pilotSlot,
+  productionWidgets,
+  widgetSlot,
+  staging,
+  reply,
+  secret,
+} from './overlay-worker.ts'
+import {
+  deviceAttemptAllowed,
+  deviceDb,
+  deviceHash,
+} from './device-sessions.ts'
 
 export const live = 'https://live.streamerspace.com.br'
 export function enabled(url: URL) {
@@ -15,20 +31,6 @@ export function enabled(url: URL) {
     process.env.OVERLAY_HTTPS === 'true' &&
     /^[a-f0-9]{64}$/.test(process.env.OVERLAY_KEY || '')
   )
-}
-function reply(status: number, data?: unknown) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      'Cache-Control': 'no-store',
-      'Content-Type': 'application/json',
-    },
-  })
-}
-function secret(link: { id: string; nonce: string }) {
-  return createHmac('sha256', Buffer.from(process.env.OVERLAY_KEY!, 'hex'))
-    .update(link.id + ':' + link.nonce)
-    .digest('base64url')
 }
 function iceServers() {
   const { STUN_URL, TURN_URL, TURN_SECRET } = process.env
@@ -257,13 +259,54 @@ export async function overlayApi(request: Request) {
   )?.[1]
   if (!token) return reply(401)
   try {
+    const pathname = url.pathname.replace(/\/$/, '')
+    const versioned = pathname.startsWith('/api/v1/overlays/links')
+    const production = productionWidgets()
+    const path =
+      staging() || production
+        ? pathname.replace(/^\/api\/v1\/overlays(?=\/links(?:\/|$))/, '')
+        : pathname
+    const method = request.method
+    const ticket = /^\/api\/v1\/overlays\/([^/]+)\/(publisher|receiver)$/.exec(
+      path,
+    )
+    if (ticket && !staging() && !production) return reply(404)
     const sql = deviceDb()
+    if (staging() || (production && (ticket || versioned))) {
+      const origin = request.headers.get('origin')
+      if (origin !== null && origin !== live) return reply(403)
+      if (ticket) {
+        const [, id, role] = ticket
+        if (
+          !canonical.test(id) ||
+          method !== 'POST' ||
+          (request.body && request.headers.get('content-length') !== '0')
+        )
+          return reply(400)
+        if (
+          role === 'receiver' &&
+          (origin !== live || !/^[\w-]{43}$/.test(token))
+        )
+          return reply(403)
+        const user = role === 'publisher' ? await desktopIdentity(token) : null
+        if (role === 'publisher' && !user) return reply(401)
+        if (!(await deviceAttemptAllowed('overlay:' + id + ':' + role, 60)))
+          return reply(429)
+        return await issue(id, user, token)
+      }
+      if (!path.startsWith('/links')) return reply(404)
+    }
     if (url.pathname === '/api/v1/overlays/signal')
       return await signal(request, token, sql)
     const user = await desktopIdentity(token)
     if (!user) return reply(401)
-    const path = url.pathname.replace(/\/$/, '')
-    const method = request.method
+    if (staging()) {
+      if (!(await pilot(user.id))) return reply(403)
+    }
+    if (staging() || production) {
+      if (!(await deviceAttemptAllowed('links:' + user.id, 30)))
+        return reply(429)
+    }
     if (path === '/links' && method === 'GET')
       return reply(
         200,
@@ -271,6 +314,15 @@ export async function overlayApi(request: Request) {
       )
     const slot = /^\/links\/by-slot\/([a-z0-9_-]{1,64})$/.exec(path)?.[1]
     const id = /^\/links\/([a-f0-9-]{36})\/credential$/.exec(path)?.[1]
+    if (
+      production &&
+      slot &&
+      versioned &&
+      (!slot.startsWith('html-') || !widgetSlot.test(slot))
+    )
+      return reply(403)
+    if (staging() && slot && slot !== pilotSlot && !widgetSlot.test(slot))
+      return reply(403)
     const nonce = randomBytes(32).toString('hex')
     let link,
       status = 200
@@ -289,16 +341,27 @@ export async function overlayApi(request: Request) {
       ['DELETE', 'POST'].includes(method)
     ) {
       ;[link] =
-        await sql`UPDATE ss_overlays SET nonce=${method === 'DELETE' ? null : nonce},room='[]',expires_at=NULL,revision=revision+1 WHERE account_id=${user.id} AND id=${id} RETURNING id,slot,nonce`
+        await sql`UPDATE ss_overlays SET nonce=${method === 'DELETE' ? null : nonce},room='[]',expires_at=NULL,revision=revision+1 WHERE account_id=${user.id} AND id=${id} AND (${!staging()} OR slot=${pilotSlot} OR slot ~ ${widgetSlot.source}) RETURNING id,slot,nonce`
     }
     if (!link) return reply(404)
+    if (id && (staging() || (production && link.slot.startsWith('html-'))))
+      await drain(link.id)
     if (method === 'DELETE') return reply(204)
+    if (
+      (staging() || (production && link.slot.startsWith('html-'))) &&
+      widgetSlot.test(link.slot)
+    )
+      return reply(status, {
+        id: link.id,
+        slot: link.slot,
+        active: !!link.nonce,
+      })
     return reply(status, {
       id: link.id,
       slot: link.slot,
       url: link.nonce
         ? live +
-          '/p2p/' +
+          (staging() ? '/o/' : '/p2p/') +
           link.id +
           '#' +
           secret(link as { id: string; nonce: string })

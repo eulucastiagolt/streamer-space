@@ -1,10 +1,18 @@
-window.publish = (signal, overlayId, token, visual = false) => {
+window.publish = (
+  signal,
+  overlayId,
+  token,
+  visual = false,
+  reusable = false,
+) => {
   const ws = signal.startsWith('https:')
       ? openHttpSignal(signal)
       : new WebSocket(signal, token.ticket ? ['ss-v1', token.ticket] : []),
     peers = new Map(),
     streamId = crypto.randomUUID()
-  let iceServers,
+  let source,
+    ticker,
+    iceServers,
     seq = 0,
     rows = [],
     lease = Date.now()
@@ -32,6 +40,11 @@ window.publish = (signal, overlayId, token, visual = false) => {
     const { type, peerId, sessionId, ...m } = JSON.parse(data)
     if (type === 'ready') {
       iceServers = m.iceServers
+      if (reusable) send({ type: 'source' })
+      return
+    }
+    if (visual && type === 'source') {
+      source = m.source
       return
     }
     if (type === 'lease') {
@@ -41,8 +54,21 @@ window.publish = (signal, overlayId, token, visual = false) => {
     if (type === 'revoked') return close()
     if (type === 'peer') {
       const p = new RTCPeerConnection({ iceServers })
-      const c = p.createDataChannel(visual ? 'ss-png-v1' : 'ss-overlay-v1')
+      const c = p.createDataChannel(
+        visual === 'html'
+          ? 'ss-html-v1'
+          : visual === 'ticker'
+            ? 'ss-ticker-v1'
+            : visual
+              ? 'ss-png-v1'
+              : 'ss-overlay-v1',
+      )
       peers.set(peerId, { p, c, sessionId, pending: [] })
+      if (visual === 'html') c.onopen = () => window.startHtml(c)
+      if (visual === 'ticker')
+        c.onopen = () => {
+          if (ticker) c.send(ticker)
+        }
       if (!visual) c.onopen = () => snapshot(c)
       c.onmessage = (e) => {
         if (!visual && JSON.parse(e.data).type === 'resync') snapshot(c)
@@ -71,7 +97,17 @@ window.publish = (signal, overlayId, token, visual = false) => {
   }
   return {
     peers,
+    get source() {
+      return source
+    },
     close,
+    ticker(data) {
+      if (visual !== 'ticker') return
+      ticker = data
+      for (const { c } of peers.values()) {
+        if (c.readyState === 'open') c.send(data)
+      }
+    },
     frame(bytes) {
       if (!visual || bytes.length > 4194304) return
       for (const { c } of peers.values()) {
