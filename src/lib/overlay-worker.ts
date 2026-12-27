@@ -32,7 +32,8 @@ export function staging() {
 
 export function productionWidgets() {
   return (
-    process.env.CONTEXT === 'production' &&
+    (process.env.CONTEXT === 'production' ||
+      (!process.env.CONTEXT && process.env.OVERLAY_WORKER === 'production')) &&
     /^[a-f0-9]{64}$/.test(process.env.OVERLAY_PRODUCTION_ISSUER || '')
   )
 }

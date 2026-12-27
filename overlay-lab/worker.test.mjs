@@ -543,6 +543,8 @@ test('negociação HTML por capacidade, cota e rollback', async (t) => {
 
 test('produção entrega source antes do publicador e preserva o modo antigo', async (t) => {
   const { A, api } = await setup(t, true)
+  delete process.env.CONTEXT
+  process.env.OVERLAY_WORKER = 'production'
   process.env.OVERLAY_HTML_WS = 'yes'
   t.after(() => { delete process.env.OVERLAY_HTML_WS })
   const transport = 'ss-html-ws-v1'
