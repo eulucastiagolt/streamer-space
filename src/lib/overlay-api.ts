@@ -13,6 +13,7 @@ import {
   pilot,
   pilotSlot,
   productionWidgets,
+  relayLink,
   widgetSlot,
   staging,
   reply,
@@ -266,6 +267,10 @@ export async function overlayApi(request: Request) {
       staging() || production
         ? pathname.replace(/^\/api\/v1\/overlays(?=\/links(?:\/|$))/, '')
         : pathname
+    const relay =
+      process.env.OVERLAY_HTML_WS === 'yes' &&
+      (production || (staging() && !!process.env.OVERLAY_HTML_ISSUER)) &&
+      request.headers.get('X-Overlay-Transport') === 'ss-html-ws-v1'
     const method = request.method
     const ticket = /^\/api\/v1\/overlays\/([^/]+)\/(publisher|receiver)$/.exec(
       path,
@@ -292,7 +297,7 @@ export async function overlayApi(request: Request) {
         if (role === 'publisher' && !user) return reply(401)
         if (!(await deviceAttemptAllowed('overlay:' + id + ':' + role, 60)))
           return reply(429)
-        return await issue(id, user, token)
+        return await issue(id, user, token, relay)
       }
       if (!path.startsWith('/links')) return reply(404)
     }
@@ -355,6 +360,12 @@ export async function overlayApi(request: Request) {
         id: link.id,
         slot: link.slot,
         active: !!link.nonce,
+        ...(relay &&
+        method === 'PUT' &&
+        link.slot.startsWith('html-') &&
+        link.nonce
+          ? await relayLink(link.id, user.id, link.nonce)
+          : {}),
       })
     return reply(status, {
       id: link.id,

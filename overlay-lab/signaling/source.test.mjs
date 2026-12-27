@@ -10,7 +10,7 @@ import { transmit } from '../pilot/visual.mjs'
 const pilot = process.env.HTML_PILOT === 'yes'
 const host = pilot
   ? 'streamer-space-html-pilot.lucas02007.workers.dev'
-  : 'streamer-space-signaling.lucas02007.workers.dev'
+  : 'live.streamerspace.com.br'
 const origin = 'https://live.streamerspace.com.br'
 const widgets = pilot
   ? 'https://' + host
@@ -20,17 +20,14 @@ const base = '/rooms/' + id + '/'
 const local = !pilot && process.env.PUBLIC_TEST !== 'yes'
 const key = local
   ? 'only-local-simulation'
-  : readFileSync(
-      pilot
-        ? new URL('../pilot/.env.pilot/html-issuer', import.meta.url)
-        : process.env.HOME + '/.config/streamer-space-signaling/issuer',
-      'utf8',
-    ).trim()
+  : pilot
+    ? readFileSync(new URL('../pilot/.env.pilot/html-issuer', import.meta.url), 'utf8').trim()
+    : JSON.parse(readFileSync(process.env.HOME + '/.config/streamer-space-signaling/production.json', 'utf8')).ISSUER_KEY
 const admin = (action) =>
   new Promise((resolve, reject) => {
     const req = https.request(
       {
-        hostname: local ? '127.0.0.1' : host,
+        hostname: local ? '127.0.0.1' : pilot ? host : 'streamer-space-signaling.lucas02007.workers.dev',
         port: local ? 18845 : 443,
         path: base + action,
         method: 'POST',

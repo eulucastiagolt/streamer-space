@@ -1,5 +1,7 @@
+import { relay, transport, frameLimit } from './relay.mjs'
 import { DurableObject } from 'cloudflare:workers'
 
+const dailyConnections = 70
 const reject = (status = 403) => new Response(null, { status })
 const send = (ws, data) => ws.send(JSON.stringify(data))
 const widgets = (env) =>
@@ -41,6 +43,13 @@ function sourceId() {
 export default {
   async fetch(req, env) {
     const url = new URL(req.url)
+    if (url.origin === origin) {
+      if (url.pathname.startsWith('/api/v1/overlays/')) {
+        if (!url.pathname.endsWith('/ws')) return fetch(req)
+      } else if (url.pathname !== '/rooms/exchange' && !url.pathname.endsWith('/signal')) {
+        return reject(404)
+      }
+    }
     if (url.protocol !== 'https:' || url.search) return reject()
     if (url.pathname === '/health' && req.method === 'GET') {
       return Response.json({
@@ -77,27 +86,40 @@ export default {
         headers: { ...headers, 'Content-Type': 'application/json' },
       })
     }
+    const path =
+      env.HTML_WS === 'yes'
+        ? url.pathname.replace(
+            /^\/api\/v1\/overlays\/([a-f0-9-]+)\/ws$/,
+            '/rooms/$1/ws',
+          )
+        : url.pathname
     const match =
-      /^\/rooms\/([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\/(publisher|widget|receiver|signal|revoke)$/.exec(
-        url.pathname,
+      /^\/rooms\/([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\/(publisher|widget|receiver|signal|revoke|relay|ws|usage|source)$/.exec(
+        path,
       )
     if (!match || !env.ISSUER_KEY) return reject(404)
     const [, id, action] = match
-    if (action === 'signal') {
+    const bearer = action === 'ws'
+    if (['ws', 'relay', 'usage', 'source'].includes(action) && env.HTML_WS !== 'yes')
+      return reject(404)
+    if (bearer || action === 'signal') {
+      const credential = bearer
+        ? /^Bearer ([a-f0-9]{64})\.([a-f0-9]{64})$/.exec(
+            req.headers.get('Authorization'),
+          )
+        : /^ss-v1,\s*([a-f0-9]{64})\.([a-f0-9]{64})$/.exec(
+            req.headers.get('Sec-WebSocket-Protocol'),
+          )
       if (
         req.method !== 'GET' ||
         req.headers.get('Upgrade')?.toLowerCase() !== 'websocket' ||
-        ![origin, widgets(env)].includes(req.headers.get('Origin')) ||
-        !/^ss-v1,\s*[a-f0-9]{64}\.[a-f0-9]{64}$/.test(
-          req.headers.get('Sec-WebSocket-Protocol'),
-        )
+        (bearer
+          ? req.headers.has('Origin')
+          : ![origin, widgets(env)].includes(req.headers.get('Origin'))) ||
+        !credential
       )
         return reject()
-      const [code, mac] = req.headers
-        .get('Sec-WebSocket-Protocol')
-        .split(',')[1]
-        .trim()
-        .split('.')
+      const [, code, mac] = credential
       const enc = new TextEncoder()
       if (
         !crypto.subtle.timingSafeEqual(
@@ -118,6 +140,8 @@ export default {
       )
         return reject()
     }
+    if (action === 'usage')
+      return Response.json(await env.ROOM.getByName('ws-budget').budget(false))
     return env.ROOM.getByName(id).fetch(req)
   },
 }
@@ -131,6 +155,54 @@ export class Room extends DurableObject {
         '{"type":"heartbeat"}',
         '{"type":"lease"}',
       ),
+    )
+  }
+
+  budget(reserve) {
+    const day = new Date().toISOString().slice(0, 10)
+    this.sql.exec(
+      'CREATE TABLE IF NOT EXISTS usage(day TEXT PRIMARY KEY, sessions INTEGER)',
+    )
+    if (reserve)
+      this.sql.exec(
+        'INSERT INTO usage VALUES(?,1) ON CONFLICT(day) DO UPDATE SET sessions=sessions+1 WHERE sessions<?',
+        day,
+        dailyConnections,
+      )
+    const accepted =
+      reserve && this.sql.exec('SELECT changes() n').one().n === 1
+    const sessions =
+      this.sql.exec('SELECT sessions FROM usage WHERE day=?', day).toArray()[0]
+        ?.sessions || 0
+    const allowed = reserve ? accepted : sessions < dailyConnections
+    if (reserve) return { allowed }
+    this.sql.exec(
+      'CREATE TABLE IF NOT EXISTS totals(day TEXT PRIMARY KEY, frames INTEGER, seconds INTEGER)',
+    )
+    const totals = this.sql
+      .exec('SELECT frames,seconds FROM totals WHERE day=?', day)
+      .toArray()[0] ?? { frames: 0, seconds: 0 }
+    return {
+      day,
+      sessions,
+      allowed,
+      transport,
+      reservedFrames: sessions * frameLimit,
+      ...totals,
+    }
+  }
+
+  record(started, frames) {
+    const day = new Date(started).toISOString().slice(0, 10)
+    const seconds = Math.ceil((Date.now() - started) / 1000)
+    this.sql.exec(
+      'CREATE TABLE IF NOT EXISTS totals(day TEXT PRIMARY KEY, frames INTEGER, seconds INTEGER)',
+    )
+    this.sql.exec(
+      'INSERT INTO totals VALUES(?,?,?) ON CONFLICT(day) DO UPDATE SET frames=frames+excluded.frames,seconds=seconds+excluded.seconds',
+      day,
+      frames,
+      seconds,
     )
   }
 
@@ -158,8 +230,13 @@ export class Room extends DurableObject {
     this.sql.exec(
       'CREATE TABLE IF NOT EXISTS tickets(code TEXT PRIMARY KEY, role TEXT, expires INTEGER)',
     )
-    const [, , id, action] = new URL(req.url).pathname.split('/')
-    if (action === 'widget' || action === 'revoke')
+    const [id, action] = new URL(req.url).pathname.split('/').slice(-2)
+    if (
+      action === 'widget' ||
+      action === 'revoke' ||
+      (['source', 'relay', 'ws', 'signal', 'exchange'].includes(action) &&
+        this.env.HTML_WS === 'yes')
+    )
       return this.ctx.blockConcurrencyWhile(() => this.handle(req, id, action))
     return this.handle(req, id, action)
   }
@@ -168,7 +245,7 @@ export class Room extends DurableObject {
     if (action === 'revoke') {
       this.sql.exec('DELETE FROM tickets')
       for (const ws of this.sockets()) {
-        send(ws, { type: 'revoked' })
+        if (!ws.deserializeAttachment().relay) send(ws, { type: 'revoked' })
         ws.close(4003, 'revoked')
       }
       const source = await this.ctx.storage.get('widget')
@@ -181,15 +258,18 @@ export class Room extends DurableObject {
     const now = Date.now()
     this.sql.exec('DELETE FROM tickets WHERE expires <= ?', now)
     let role = action
-    if (action === 'widget') {
+    if (['source', 'widget', 'relay'].includes(action)) {
       let source = await this.ctx.storage.get('widget')
       if (!source) {
         source = sourceId()
         await this.ctx.storage.put('widget', source)
       }
       await this.env.ROOM.getByName('widget:' + source).register(id, null)
-      role = 'widget:' + source
+      if (action === 'source')
+        return Response.json({ source }, { headers: { 'Cache-Control': 'no-store' } })
+      role = action + ':' + source
     }
+    let relayed = false
     if (action === 'exchange') {
       const publisher = this.sockets().find(
         (ws) => ws.deserializeAttachment().role === 'publisher',
@@ -210,9 +290,15 @@ export class Room extends DurableObject {
         Object.assign(state, { window: now, issued: 0 })
       if (++state.issued > 16) return reject(429)
       publisher.serializeAttachment(state)
+      relayed = state.relay
       role = 'source:' + state.peerId
     }
-    if (action !== 'signal') {
+    if (
+      (relayed || action === 'relay') &&
+      !(await this.env.ROOM.getByName('ws-budget').budget(false)).allowed
+    )
+      return reject(429)
+    if (action !== 'signal' && action !== 'ws') {
       if (this.sql.exec('SELECT count(*) n FROM tickets').one().n >= 24)
         return reject(429)
       const ticket = key()
@@ -227,22 +313,27 @@ export class Room extends DurableObject {
       return Response.json(
         {
           ...(action === 'exchange' ? { id } : {}),
+          ...(relayed ? { transport } : {}),
           ticket: ticket + '.' + mac,
           expiresIn: 60,
         },
         { headers: { 'Cache-Control': 'no-store' } },
       )
     }
-    const ticket = req.headers
-      .get('Sec-WebSocket-Protocol')
-      .split(',')[1]
-      .trim()
-      .split('.')[0]
+    const ticket =
+      action === 'ws'
+        ? req.headers.get('Authorization').slice(7, 71)
+        : req.headers
+            .get('Sec-WebSocket-Protocol')
+            .split(',')[1]
+            .trim()
+            .split('.')[0]
     const grant = this.sql
       .exec('DELETE FROM tickets WHERE code=? RETURNING role', ticket)
       .toArray()[0]
     if (
       !grant ||
+      (action === 'ws') !== grant.role.startsWith('relay:') ||
       (req.headers.get('Origin') === widgets(this.env)) !==
         grant.role.startsWith('source:')
     )
@@ -261,11 +352,22 @@ export class Room extends DurableObject {
       if (!owner) return reject()
       grant.role = 'receiver'
     }
-    const widget = grant.role.startsWith('widget:')
-    const source = widget ? grant.role.slice(7) : null
+    const streaming = action === 'ws' || !!owner?.relay
+    const widget = action === 'ws' || grant.role.startsWith('widget:')
+    const source = widget ? grant.role.split(':')[1] : null
     if (widget) grant.role = 'publisher'
     const publisher = grant.role === 'publisher'
-    if (
+    if (streaming) {
+      if (
+        !publisher &&
+        peers.filter((p) => p.deserializeAttachment().role === 'receiver')
+          .length >= 16
+      )
+        return reject(429)
+      if (!(await this.env.ROOM.getByName('ws-budget').budget(true)).allowed)
+        return reject(429)
+      if (publisher) for (const old of peers) old.close(4009, 'replaced')
+    } else if (
       peers.filter((ws) => ws.deserializeAttachment().role === grant.role)
         .length >= (publisher ? 1 : 8)
     )
@@ -274,6 +376,10 @@ export class Room extends DurableObject {
     this.ctx.acceptWebSocket(ws)
     ws.serializeAttachment({
       role: grant.role,
+      relay: streaming,
+      started: now,
+      frames: 0,
+      bytes: 0,
       id,
       ...(widget
         ? { source, sourceUntil: now + 900000, issued: 0, window: now, widget }
@@ -284,6 +390,26 @@ export class Room extends DurableObject {
       count: 0,
       since: now,
     })
+    if (streaming) {
+      if (publisher) send(ws, { type: 'ready', source })
+      else {
+        const parent = peers.find(
+          (p) => open(p) && p.deserializeAttachment().peerId === owner.peerId,
+        )
+        if (!parent) ws.close(4001)
+        else
+          send(parent, {
+            type: 'open',
+            peer: ws.deserializeAttachment().peerId,
+          })
+      }
+      await this.schedule()
+      return new Response(null, {
+        status: 101,
+        webSocket: client,
+        headers: publisher ? {} : { 'Sec-WebSocket-Protocol': 'ss-v1' },
+      })
+    }
     send(ws, { type: 'ready', iceServers: [] })
     for (const other of peers) {
       if (other.deserializeAttachment().role === grant.role) continue
@@ -327,8 +453,9 @@ export class Room extends DurableObject {
 
   async webSocketMessage(ws, data) {
     if (!open(ws)) return
-    if (typeof data !== 'string' || data.length > 32768) return ws.close(1009)
     const state = ws.deserializeAttachment()
+    if (state.relay) return relay(ws, state, data, this.sockets())
+    if (typeof data !== 'string' || data.length > 32768) return ws.close(1009)
     const now = Date.now()
     if (now >= state.expires) return ws.close(4001)
     if (now - state.since > 10000)
@@ -399,6 +526,12 @@ export class Room extends DurableObject {
     for (const other of this.sockets()) {
       const dest = other.deserializeAttachment()
       if (dest.role === state.role) continue
+      if (state.relay) {
+        if (dest.sourceOwner === state.peerId) other.close(4001)
+        if (state.sourceOwner === dest.peerId)
+          send(other, { type: 'closed', peer: state.peerId })
+        continue
+      }
       if (dest.sourceOwner === state.peerId) {
         other.close(state.widget ? 4001 : 4003, 'ended')
         continue
@@ -411,5 +544,10 @@ export class Room extends DurableObject {
           sessionId: receiver.sessionId,
         })
     }
+    if (state.relay && state.started)
+      return this.env.ROOM.getByName('ws-budget').record(
+        state.started,
+        state.frames,
+      )
   }
 }

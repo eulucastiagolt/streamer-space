@@ -500,3 +500,77 @@ test('produção HTML sem tabelas de piloto, renovação e revogação', async (
   await db.exec('DELETE FROM ss_device_sessions')
   assert.equal((await api('POST', publisher)).status, 401)
 })
+
+test('negociação HTML por capacidade, cota e rollback', async (t) => {
+  const { A } = await setup(t)
+  process.env.OVERLAY_HTML_ISSUER = 'test'
+  process.env.OVERLAY_HTML_WS = 'yes'
+  t.after(() => {
+    delete process.env.OVERLAY_HTML_WS
+    delete process.env.OVERLAY_HTML_ISSUER
+  })
+  const transport = 'ss-html-ws-v1'
+  const path = live + '/api/v1/overlays/links/by-slot/html-' + randomUUID()
+  const put = async () => {
+    const result = await overlayApi(new Request(path, {
+      method: 'PUT',
+      headers: { authorization: 'Bearer ' + A, 'X-Overlay-Transport': transport },
+    }))
+    assert.ok(result.ok)
+    return result.json()
+  }
+  let available = true
+  let calls = 0
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    if (url.endsWith('/source')) return new Response(null, { status: 404 })
+    calls++
+    assert.ok(url.endsWith('/usage'))
+    if (available === null) throw Error()
+    return Response.json({ allowed: available, transport })
+  })
+  const active = await put()
+  assert.equal(active.transport, transport)
+  assert.equal(active.source, undefined)
+  for (available of [false, null]) {
+    const link = await put()
+    assert.equal(link.id, active.id)
+    assert.equal(link.transport, undefined)
+  }
+  process.env.OVERLAY_HTML_WS = 'no'
+  assert.equal((await put()).transport, undefined)
+  assert.equal(calls, 3)
+})
+
+test('produção entrega source antes do publicador e preserva o modo antigo', async (t) => {
+  const { A, api } = await setup(t, true)
+  process.env.OVERLAY_HTML_WS = 'yes'
+  t.after(() => { delete process.env.OVERLAY_HTML_WS })
+  const transport = 'ss-html-ws-v1'
+  const source = 'x'.repeat(22)
+  const base = '/api/v1/overlays/'
+  const path = base + 'links/by-slot/html-' + randomUUID()
+  const request = (method, route) => overlayApi(new Request(live + route, {
+    method,
+    headers: { authorization: 'Bearer ' + A, 'X-Overlay-Transport': transport },
+  }))
+  const actions = []
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.ok(url.startsWith(worker + '/rooms/'))
+    assert.equal(options.headers.Authorization, 'Bearer ' + 'd'.repeat(64))
+    const action = url.split('/').at(-1)
+    actions.push(action)
+    if (action === 'usage') return Response.json({ allowed: true, transport })
+    if (action === 'source') return Response.json({ source })
+    return Response.json({ ticket: 'a'.repeat(64) + '.' + 'b'.repeat(64), expiresIn: 60 })
+  })
+  const link = await (await request('PUT', path)).json()
+  assert.equal(link.source, source)
+  assert.equal(link.transport, transport)
+  assert.deepEqual(await (await request('PUT', path)).json(), link)
+  assert.equal((await (await api('PUT', path)).json()).source, undefined)
+  const publisher = base + link.id + '/publisher'
+  assert.equal((await request('POST', publisher)).status, 200)
+  process.env.OVERLAY_HTML_WS = 'no'
+  assert.equal((await api('POST', publisher)).status, 200)
+  assert.deepEqual(actions, ['usage', 'source', 'usage', 'source', 'relay', 'widget'])
+})

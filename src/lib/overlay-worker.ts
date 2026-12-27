@@ -52,7 +52,7 @@ export async function pilot(id: string) {
 
 async function post(
   id: string,
-  action: 'widget' | 'publisher' | 'receiver' | 'revoke',
+  action: 'source' | 'usage' | 'relay' | 'widget' | 'publisher' | 'receiver' | 'revoke',
   html = false,
 ) {
   const production = productionWidgets()
@@ -79,6 +79,31 @@ async function post(
       signal: AbortSignal.timeout(5000),
     },
   )
+}
+
+export async function relayLink(id: string, account: string, nonce: string) {
+  const transport = 'ss-html-ws-v1'
+  try {
+    const response = await post(id, 'usage', true)
+    if (!response.ok) return {}
+    const usage = await response.json()
+    if (usage.transport !== transport || usage.allowed !== true) return {}
+  } catch {
+    return {}
+  }
+  let source
+  try {
+    const response = await post(id, 'source', true)
+    if (response.ok) source = (await response.json()).source
+  } catch {
+    return { transport }
+  }
+  if (typeof source !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(source))
+    return { transport }
+  const [current] = await deviceDb()`SELECT id FROM ss_overlays
+    WHERE id=${id} AND account_id=${account} AND nonce=${nonce}
+    AND NOT EXISTS (SELECT FROM ss_overlay_revocations WHERE id=${id})`
+  return current ? { transport, source } : {}
 }
 
 export async function drain(id: string) {
@@ -114,6 +139,7 @@ export async function issue(
   id: string,
   user: { id: string; sessionId: string } | null,
   token: string,
+  relay = false,
 ) {
   const client = new Client({
     connectionString: process.env.STREAMER_ACCOUNTS_DATABASE_URL,
@@ -160,10 +186,12 @@ export async function issue(
     }
     if (user && !access.session_active) return reply(401)
     if (access.pending) return reply(503)
+    const html = link.slot.startsWith('html-')
+    const widget = html && relay ? 'relay' : 'widget'
     const response = await post(
       link.id,
-      link.slot !== pilotSlot ? 'widget' : user ? 'publisher' : 'receiver',
-      link.slot.startsWith('html-'),
+      link.slot === pilotSlot ? (user ? 'publisher' : 'receiver') : widget,
+      html,
     )
     if (response.status !== 200)
       return reply(response.status === 429 ? 429 : 503)

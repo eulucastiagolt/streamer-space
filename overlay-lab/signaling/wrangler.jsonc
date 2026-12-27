@@ -2,6 +2,8 @@
   "name":"streamer-space-signaling",
   "main":"worker.mjs",
   "compatibility_date":"2026-12-01",
+  "vars":{"HTML_WS":"yes"},
+  "routes":[{"pattern":"https://live.streamerspace.com.br/rooms/*","zone_name":"streamerspace.com.br"},{"pattern":"https://live.streamerspace.com.br/api/v1/overlays/*","zone_name":"streamerspace.com.br"}],
   "workers_dev":true,
   "preview_urls":false,
   "observability":{"enabled":false},
