@@ -42,7 +42,10 @@ export async function previewTrial(id: string, campaign: string): Promise<TrialS
 }
 
 export async function signupTrial(id: string, url: URL, sessionId?: string) {
-  const state = await trialState(id, sessionId);
+  return activateSignupTrial(id, url, await trialState(id, sessionId), sessionId);
+}
+
+export async function activateSignupTrial(id: string, url: URL, state: TrialState, sessionId?: string) {
   const dev = import.meta.env?.DEV === true;
   if (!state.pending || !desktopOrigin(url, dev) || !billingAvailable(url, dev)) return state;
   if (!(await deviceAttemptAllowed('trial:' + id, 12))) return state;
