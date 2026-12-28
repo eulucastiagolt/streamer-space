@@ -139,7 +139,8 @@ export function stripeBilling(url: URL, dev: boolean, env = process.env) {
     if (!id || subtotal === null || total === null || total < 0 || total > subtotal ||
         (!session.metadata?.ss_promotion && total !== subtotal)) return;
     return plans.find(plan => (id === prices[plan] && subtotal === proPlans[plan].price) ||
-      (id === legacy[plan] && subtotal === legacyAmounts[plan]));
+      (subtotal === legacyAmounts[plan] && (id === legacy[plan] ||
+        (!live && !legacy[plan] && session.status === 'complete' && id === prices[plan]))));
   }
 
   function readSubscription(session: Session, plan: ProPlan) {
@@ -148,8 +149,8 @@ export function stripeBilling(url: URL, dev: boolean, env = process.env) {
         !/^sub_[a-zA-Z0-9]+$/.test(sub.id) || sub.items?.has_more !== false || sub.items.data.length !== 1) return;
     const [item] = sub.items.data;
     const id = session.metadata!.streamer_price;
-    const amount = id === prices[plan] ? proPlans[plan].price : legacyAmounts[plan];
-    if (item.quantity !== 1 || !matchesPrice(item.price, plan, id, live, amount)) return;
+    const amount = session.amount_subtotal ?? session.amount_total;
+    if (amount === null || item.quantity !== 1 || !matchesPrice(item.price, plan, id, live, amount)) return;
     return {
       id: sub.id,
       amount,

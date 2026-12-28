@@ -1,3 +1,4 @@
+import { diagnose } from '../../../../lib/account-diagnostic';
 import { readLive } from '../../../../lib/tiktok-live';
 import { planRules } from '../../../../lib/plan-rules';
 import type { APIRoute } from 'astro';
@@ -10,30 +11,6 @@ import { campaignsAvailable, desktopPlan, activateSignupTrial, trialState } from
 import '../../../../lib/local-env';
 
 export const prerender = false;
-
-function diagnose(stage: string, error: unknown) {
-  const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
-  const message = error instanceof Error ? error.message : '';
-  const reason =
-    typeof code === 'string' && /^(?:[0-9]{2}[A-Z0-9]{3}|P0001|ECONNRESET|ETIMEDOUT|ENOTFOUND)$/.test(code)
-      ? code
-      : ([
-          'Checkout incompatível',
-          'Falha na consulta à Stripe',
-          'Assinatura inválida',
-          'Conta inválida',
-          'Resposta inválida da Stripe',
-          'Conflito na confirmação',
-        ].find((value) => value === message) ??
-        (error instanceof TypeError
-          ? 'TypeError'
-          : error instanceof SyntaxError
-            ? 'SyntaxError'
-            : error instanceof Error && error.name === 'TimeoutError'
-              ? 'TimeoutError'
-              : 'unexpected'));
-  console.error('[account/me]', { stage, reason });
-}
 
 export const GET: APIRoute = async ({ request, url }) => {
   const headers = { 'Cache-Control': 'private, no-store' };

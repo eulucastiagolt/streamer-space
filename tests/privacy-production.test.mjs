@@ -160,14 +160,17 @@ test('privacidade pela função Netlify e SQL local, sem envio a provedores reai
       }
       assert.equal(init.method, 'GET');
       assert.equal(url.pathname, '/v1/checkout/sessions');
-      assert.equal(url.searchParams.get('customer'), 'cus_FixtureA');
+      const legacy = url.searchParams.get('customer') === 'cus_FixtureB';
+      if (!legacy) assert.equal(url.searchParams.get('customer'), 'cus_FixtureA');
+      const amount = legacy ? 2990 : 4990;
+      const price = legacy ? 'price_oldmonthly' : 'price_fixturemonthly';
       return Response.json({ has_more: false, data: [{
-        id: 'cs_live_fixture', livemode: true, mode: 'subscription', client_reference_id: billingReference(idA),
-        customer: 'cus_FixtureA', currency: 'brl', amount_total: 4990, status: 'complete', payment_status: 'paid',
-        metadata: { streamer_price: 'price_fixturemonthly' },
+        id: 'cs_live_fixture', livemode: true, mode: 'subscription', client_reference_id: billingReference(legacy ? idB : idA),
+        customer: legacy ? 'cus_FixtureB' : 'cus_FixtureA', currency: 'brl', amount_total: amount, status: 'complete', payment_status: 'paid',
+        metadata: { streamer_price: price },
         subscription: { id: 'sub_FixtureA', livemode: true, status: 'active', cancel_at_period_end: false,
           items: { has_more: false, data: [{ quantity: 1, current_period_end: Math.floor(Date.now()/1000) + 86400,
-            price: { id: 'price_fixturemonthly', livemode: true, currency: 'brl', unit_amount: 4990,
+            price: { id: price, livemode: true, currency: 'brl', unit_amount: amount,
               recurring: { interval: 'month', interval_count: 1 } } }] } },
       }] });
     }
@@ -476,6 +479,11 @@ test('privacidade pela função Netlify e SQL local, sem envio a provedores reai
   const redeemed = await send(couponEndpoint, b, { action: 'applyCoupon', coupon: benefitCode });
   assert.equal(redeemed.headers.get('location'), billingPath + '?beneficio=ok');
   assert.equal((await db.query('SELECT count(*)::int AS count FROM ss_grants WHERE account_id=$1', [idB])).rows[0].count, 1);
+
+  process.env.STRIPE_LIVE_LEGACY_MONTHLY_PRICE_ID = 'price_oldmonthly';
+  const combined = await (await send(billingPath, b)).text();
+  assert.ok(combined.includes('A assinatura permanece separada deste benefício.'));
+  assert.ok(!combined.includes('Não foi possível consultar cobranças'));
 
   const rollback = await readFile(new URL('../db/rollback/019-privacy-requests.sql', import.meta.url), 'utf8');
   await assert.rejects(db.exec(rollback), /Preserve as solicitações/);

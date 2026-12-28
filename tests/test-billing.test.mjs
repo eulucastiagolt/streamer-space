@@ -302,3 +302,22 @@ test('identifica quando o Stripe Connect ainda não foi habilitado pela platafor
   await assert.rejects(stripe.request('accounts','POST'),ConnectNotEnabled);
   await assert.rejects(stripe.request('account_links','POST'),/Falha na consulta/);
 });
+
+test('sandbox reconhece assinatura antiga concluída sem aceitar preço divergente ou novo checkout antigo', async t => {
+  const client = billing(url, true, 'user', env);
+  for (const [plan, configured, amount] of [['monthly', monthly, 2990], ['annual', price, 29900]]) {
+    const old = { ...configured, unit_amount: amount };
+    const item = { ...subscription.items.data[0], price: old };
+    const row = { ...session, status: 'complete', payment_status: 'paid', amount_total: amount,
+      metadata: { streamer_price: old.id }, subscription: { ...subscription, items: { has_more: false, data: [item] } } };
+    const request = t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [row], has_more: false }));
+    const state = await client.status();
+    assert.equal(state.active, plan);
+    assert.equal(state.plans.find(entry => entry.plan === plan).active.amount, amount);
+    item.price = configured;
+    assert.equal((await client.status()).active, undefined);
+    row.status = 'open';
+    await assert.rejects(client.status(), /Checkout incompatível/);
+    request.mock.restore();
+  }
+});

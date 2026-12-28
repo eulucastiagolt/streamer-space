@@ -1,4 +1,5 @@
 ---
+import { diagnose } from '../lib/account-diagnostic';
 import TrialPanel from './TrialPanel.astro';
 import { signupTrial, desktopPlan, campaignPattern, type TrialState } from '../lib/pro-trials';
 import { earningsDetail, syncEarnings } from '../lib/tiktok-earnings';
@@ -58,8 +59,8 @@ let state: Awaited<ReturnType<ReturnType<typeof billing>['status']>> | undefined
 if (billingEnabled && account) {
   try {
     state = await billing(Astro.url, import.meta.env.DEV, account.id).status();
-  } catch {
-    // A falha de consulta não deve liberar o Pro nem iniciar outra cobrança.
+  } catch (error) {
+    diagnose('billing.status', error, 'account/page');
   }
 }
 const referral = account && tab==='faturamento' && !state?.previouslyPaid
@@ -204,7 +205,9 @@ const referralDraft = Astro.url.searchParams.get('indicacao') ?? '';
               {Astro.url.searchParams.get('erro') === 'cupom' && <p role="alert">Cupom de assinatura indisponível. Confira o código ou deixe o campo em branco.</p>}
               {Astro.url.searchParams.get('erro') === 'indicacao' && <p role="alert">Indicação indisponível. Confira o código ou deixe o campo em branco.</p>}
               {Astro.url.searchParams.get('beneficio') === 'erro' && <p role="alert">Cupom indisponível. Confira o código e as condições de resgate.</p>}
-              {unavailable && <p role="alert">Não foi possível confirmar a assinatura. Atualize a situação em instantes.</p>}
+              {unavailable && (grant
+                ? <p role="status">Seu benefício Pro está ativo. Não foi possível consultar cobranças separadas. <a href={home + 'conta/faturamento/'}>Tentar novamente</a></p>
+                : <p role="alert">Não foi possível confirmar a assinatura. Atualize a situação em instantes.</p>)}
               {state?.blocked && !active && <p role="status">Já existe uma assinatura em aberto. Confira a situação na Stripe.</p>}
               {state?.open && !state.open.url && <p role="status">Retome o checkout no endereço em que ele foi aberto.</p>}
               {(checkoutAvailable || (partnerships && grant === null)) && (
