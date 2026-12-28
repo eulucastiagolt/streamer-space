@@ -1,12 +1,10 @@
 ---
-import { formToken } from '../lib/privacy';
 import { proPlans, type ProPlan } from '../lib/pro-plans';
 import { campaignPattern, campaignsAvailable, previewTrial, type TrialState, type BillingState } from '../lib/pro-trials';
 import { stripeBilling } from '../lib/billing';
 
-type Props = { account: {id:string;email?:string}; trials:TrialState; state?:BillingState; free:boolean; campaign:string|null };
-const { account, trials, state, free, campaign } = Astro.props;
-const csrf = await formToken(Astro.session,'trial-'+account.id);
+type Props = { csrf: string; account: {id:string;email?:string}; trials:TrialState; state?:BillingState; free:boolean; campaign:string|null };
+const { csrf, account, trials, state, free, campaign } = Astro.props;
 const params = Astro.url.searchParams;
 const setup = params.get('autorizacao');
 const selected = params.get('plano');

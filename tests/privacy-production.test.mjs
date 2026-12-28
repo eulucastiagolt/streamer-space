@@ -46,7 +46,7 @@ test('privacidade pela função Netlify e SQL local, sem envio a provedores reai
     '006-benefits.sql', '009-desktop.sql', '010-stripe-customers.sql', '012-desktop-sessions.sql',
     '013-admins.sql', '014-google-tts.sql', '015-email-studio.sql', '017-device-names.sql',
     '018-api-account-usage.sql', '019-privacy-requests.sql', '020-email-notifications.sql', '021-email-template-delete.sql',
-    '024-referrals.sql', '028-tiktok-live.sql',
+    '024-referrals.sql', '028-tiktok-live.sql', '032-partner-program.sql', '033-end-partner-program.sql', '038-pro-trials.sql',
   ]) {
     await db.exec(await readFile(new URL('../db/migrations/' + filename, import.meta.url), 'utf8'));
   }
@@ -75,8 +75,10 @@ test('privacidade pela função Netlify e SQL local, sem envio a provedores reai
       emailVerified: id !== 'tester-unverified', createdAt: createdAt.get(id) ?? '2020-01-01T00:00:00.000Z' },
     session: { userId: id, expiresAt: new Date(Date.now() + 3600000).toISOString() },
   });
+  let showTrial = false;
   const sqlResult = async (connection, { query, params }) => {
     const result = await connection.query(query, params);
+    if (showTrial && query.includes('ss_trial_state')) result.rows[0].result = { status: 200, enabled: true, verified: false };
     return {
       fields: result.fields.map(({ name, dataTypeID }) => ({ name, dataTypeID })),
       rows: result.rows.map(row => result.fields.map(({ name }) => {
@@ -192,6 +194,10 @@ test('privacidade pela função Netlify e SQL local, sem envio a provedores reai
   const packaged = await mkdtemp(join(tmpdir(), 'streamer-netlify-'));
   t.after(() => rm(packaged, { recursive: true, force: true }));
   await cp(new URL('../.netlify/v1/functions/ssr/', import.meta.url), packaged, { recursive: true });
+  const { Client } = await import(pathToFileURL(join(packaged, 'node_modules/@neondatabase/serverless/index.mjs')).href);
+  t.mock.method(Client.prototype, 'connect', async () => {});
+  t.mock.method(Client.prototype, 'end', async () => {});
+  t.mock.method(Client.prototype, 'query', async (q, p) => db.query(q, p));
   const { default: handler } = await import(pathToFileURL(join(packaged, 'ssr.mjs')).href);
   assert.equal((await handler(new Request(site + '/conta/confirmar/'), { ip: '192.0.2.25' })).status, 200);
   assert.equal((await handler(new Request(site + '/api/auth/me'), { ip: '192.0.2.25' })).status, 200);
@@ -210,6 +216,21 @@ test('privacidade pela função Netlify e SQL local, sem envio a provedores reai
   }
   let a = await login('tester-a');
   const b = await login('tester-b');
+  showTrial = true;
+  const trialToken = async cookie => {
+    const response = await send('/conta/faturamento/', cookie);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.ok(html.includes('</html>'));
+    const token = html.match(/action="\/api\/account\/trial"[^>]*>\s*<input[^>]*name="csrf" value="([^"]+)"/)?.[1];
+    assert.match(token, /^[A-Za-z0-9_-]{43}$/);
+    return token;
+  };
+  const csrfB = await trialToken(b);
+  assert.equal(await trialToken(b), csrfB);
+  assert.notEqual(await trialToken(a), csrfB);
+  assert.equal((await send('/api/account/trial', a, { csrf: csrfB })).status, 403);
+  showTrial = false;
   const eventPage = await send('/admin/emails/eventos/', a);
   assert.equal(eventPage.status, 200);
   assert.match(await eventPage.text(), /\/admin\/emails\/templates\/\?evento=account\.welcome/);

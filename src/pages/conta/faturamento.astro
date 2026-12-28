@@ -1,6 +1,7 @@
 ---
 import AccountPage from '../../components/AccountPage.astro';
 
+import { formToken } from '../../lib/privacy';
 import { loadAccountPage } from '../../lib/account-page';
 import { loadSubscriptionOffer } from '../../lib/subscription-offer';
 
@@ -10,5 +11,6 @@ const [data, { code, discount }] = await Promise.all([
   loadAccountPage(Astro, section),
   loadSubscriptionOffer(Astro, import.meta.env.DEV),
 ]);
+const trialCsrf = data.account ? await formToken(Astro.session, 'trial-' + data.account.id) : '';
 ---
-<AccountPage section={section} {...data} subscriptionCoupon={code} subscriptionDiscount={discount} />
+<AccountPage section={section} {...data} trialCsrf={trialCsrf} subscriptionCoupon={code} subscriptionDiscount={discount} />

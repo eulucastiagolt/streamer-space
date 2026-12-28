@@ -28,10 +28,11 @@ const tabIcons = { perfil: 'users', seguranca: 'settings', dispositivos: 'monito
 const tabs = { perfil: 'Perfil', seguranca: 'Privacidade e segurança', dispositivos: 'Dispositivos', afiliados: 'Indicações', parceiros: 'Programa de parceiros', faturamento: 'Plano e faturamento' } as const;
 type Tab = keyof typeof tabs;
 type Props = Awaited<ReturnType<typeof loadAccountPage>> & (
-  | { section: 'perfil'; profileCsrf: string }
-  | { section: Exclude<Tab, 'perfil'>; profileCsrf?: never }
+  | { section: 'perfil'; profileCsrf: string; trialCsrf?: never }
+  | { section: 'faturamento'; trialCsrf: string; profileCsrf?: never }
+  | { section: Exclude<Tab, 'perfil' | 'faturamento'>; profileCsrf?: never; trialCsrf?: never }
 ) & { subscriptionCoupon?: string; subscriptionDiscount?: SubscriptionDiscount };
-const { section: tab, account, profile, loginUnavailable, profileCsrf, subscriptionCoupon, subscriptionDiscount } = Astro.props;
+const { section: tab, account, profile, loginUnavailable, profileCsrf, trialCsrf, subscriptionCoupon, subscriptionDiscount } = Astro.props;
 const live = account && tab === 'perfil' ? await readLive(account.id).catch(() => null) : null;
 const feedback = {
   'tiktok-salvo': 'Perfil da live atualizado.',
@@ -183,7 +184,7 @@ const referralDraft = Astro.url.searchParams.get('indicacao') ?? '';
                 </> : <p role="alert">Não foi possível consultar os benefícios.</p>}
                 {grant && Astro.url.searchParams.get('beneficio')==='ok' && <p role="status">Benefício ativado.</p>}
               </div>}
-              <TrialPanel account={account} trials={trials} state={state} free={access.plan === 'free' && grant !== undefined && !unavailable} campaign={campaign} />
+              <TrialPanel csrf={trialCsrf} account={account} trials={trials} state={state} free={access.plan === 'free' && grant !== undefined && !unavailable} campaign={campaign} />
               {!trialActive && !grant && grant !== undefined && !active && !unavailable && <div class="current-plan">
                 <span class="plan-icon"><Icon name="monitor" size={23} /></span>
                 <div>
