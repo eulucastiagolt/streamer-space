@@ -1,6 +1,6 @@
 # Chat P2P v1 para o desktop 1.150.0
 
-Use a URL devolvida pela API sem reconstruir o caminho. /o/ permanece reservado ao chat local. Ver [ativação e custos](overlays-homologacao.md).
+Use a URL devolvida pela API sem reconstruir o caminho. /o/ atende o chat local no deploy normal e o [Worker apenas na homologação isolada](overlays-worker.md). Ver [ativação e custos](overlays-homologacao.md).
 
 - Origem de chatLinks em `https://live.streamerspace.com.br`, sem barra final.
 - Sinalização em `https://live.streamerspace.com.br/api/v1/overlays/signal`.

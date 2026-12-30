@@ -1,4 +1,4 @@
-import { mount, transmit } from './visual.mjs'
+import { mount, transmit, transmitTicker } from './visual.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -7,11 +7,13 @@ import { api, login } from './client.mjs'
 import { convite } from './convite.mjs'
 const live = 'https://live.streamerspace.com.br'
 const pageUrl = live + '/teste-chat/'
-for (const visual of [false, true])
+for (const visual of [false, true, 'ticker'])
   test(
-    visual
-      ? 'Overlay transparente, atualização e revogação'
-      : 'Convite em duas fontes e bloqueio de reutilização',
+    visual === 'ticker'
+      ? 'Faixa HTML nativa, atualização e revogação'
+      : visual
+        ? 'Overlay transparente, atualização e revogação'
+        : 'Convite em duas fontes e bloqueio de reutilização',
     { timeout: 65000 },
     async (t) => {
       const token = await login('1')
@@ -54,19 +56,28 @@ for (const visual of [false, true])
       )
       if (visual) {
         const source = await browser.newPage()
+        if (visual === 'ticker')
+          await source.route(
+            'http://127.0.0.1:38741/overlay/test/ticker',
+            (r) =>
+              r.fulfill({
+                contentType: 'text/html',
+                body: `<div id="canvas"><div data-content='{"kind":"ticker","widgetSettings":{"message":"Teste","size":"32","secret":"omit"}}'></div></div>`,
+              }),
+          )
         await source.route('http://127.0.0.1:38741/local-overlay-v1', (r) =>
           r.fulfill({
             contentType: 'text/html',
             body: `<body style="margin:0"><script>
         addEventListener('message',e=>{
           if(e.data.credential!=='x'.repeat(43)) return
-          document.body.innerHTML='<iframe style="border:none" srcdoc="<body style=background:red>"></iframe>'
+          document.body.innerHTML='<iframe style="border:none" ${visual === 'ticker' ? 'src="/overlay/test/ticker"' : 'srcdoc="<body style=background:red>"'}></iframe>'
         })
         parent.postMessage({type:'ss-local-v1',state:'ready'},'https://live.streamerspace.com.br')
       </script>`,
           }),
         )
-        await mount(
+        const ticker = await mount(
           source,
           live + '/local/' + crypto.randomUUID() + '#' + 'x'.repeat(43),
         )
@@ -89,6 +100,50 @@ for (const visual of [false, true])
           .goto(live + '/teste-overlay/#' + (await convite(url)))
           .catch(() => assert.fail('Fonte inacessível'))
         const signal = new AbortController()
+        if (visual === 'ticker') {
+          assert.ok(ticker)
+          const running = transmitTicker(ticker, pub, signal.signal)
+          try {
+            const strip = page.locator('#ticker')
+            await strip.waitFor()
+            assert.equal(await page.locator('canvas').count(), 0)
+            for (const width of [500, 1599, 1280]) {
+              await page.setViewportSize({ width, height: 760 })
+              assert.deepEqual(await strip.boundingBox(), {
+                x: 0,
+                y: 0,
+                width,
+                height: 80,
+              })
+              assert.equal(
+                await strip.evaluate((el) => getComputedStyle(el).fontSize),
+                '32px',
+              )
+              await page.waitForFunction(() =>
+                document.getAnimations().some((a) => a.playState === 'running'),
+              )
+            }
+            await ticker.evaluate(
+              () =>
+                (document.querySelector('[data-content]').dataset.content =
+                  JSON.stringify({
+                    kind: 'ticker',
+                    widgetSettings: {
+                      message: '<b>Atualizada</b>',
+                      direction: 'fixed',
+                    },
+                  })),
+            )
+            await strip.getByText('<b>Atualizada</b>').waitFor()
+            assert.equal(await strip.locator('b').count(), 0)
+            assert.equal((await api('DELETE', path, token)).status, 204)
+            await strip.waitFor({ state: 'detached' })
+          } finally {
+            signal.abort()
+            await running
+          }
+          return
+        }
         const running = transmit(source, pub, signal.signal)
         const pixel = async (rgba) =>
           page.waitForFunction((expected) => {

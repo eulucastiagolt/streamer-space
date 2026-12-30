@@ -1,0 +1,40 @@
+{
+  "name": "streamer-space-html-pilot",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {
+    "enabled": false
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "ROOM",
+        "class_name": "Room"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "Room"
+      ]
+    }
+  ],
+  "vars": {
+    "HTML_WS": "yes",
+    "WIDGETS_ORIGIN": "https://streamer-space-html-pilot.lucas02007.workers.dev"
+  },
+  "assets": {
+    "directory": "../../../../Bun/streamer-space-overlays/.wrangler/html-assets",
+    "not_found_handling": "single-page-application",
+    "html_handling": "none",
+    "run_worker_first": [
+      "/rooms/*",
+      "/api/v1/overlays/*",
+      "/health"
+    ]
+  }
+}

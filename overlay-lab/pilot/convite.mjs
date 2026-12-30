@@ -46,8 +46,10 @@ export function copy(code) {
     stdio: ['pipe', 'ignore', 'ignore'],
   })
   console.log(
-    code.startsWith('https://')
-      ? 'Link copiado. Cole na fonte de navegador em até 60 segundos.'
-      : 'Convite copiado. Cole em https://live.streamerspace.com.br/teste-chat/ em até 60 segundos.',
+    code.startsWith('https://widgets.streamerspace.com.br/')
+      ? 'Link copiado. Válido enquanto este teste estiver ativo.'
+      : code.startsWith('https://')
+        ? 'Link copiado. Cole na fonte de navegador em até 60 segundos.'
+        : 'Convite copiado. Cole em https://live.streamerspace.com.br/teste-chat/ em até 60 segundos.',
   )
 }

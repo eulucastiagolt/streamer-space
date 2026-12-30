@@ -4,9 +4,46 @@ import { convite, copy, pasted } from './convite.mjs'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
-import { mount, transmit } from './visual.mjs'
+import { mount, transmit, transmitTicker } from './visual.mjs'
 import { once } from 'node:events'
-const visual = process.argv.includes('--overlay')
+import { execFileSync } from 'node:child_process'
+import { setTimeout as wait } from 'node:timers/promises'
+
+async function pilotReady() {
+  try {
+    const response = await fetch('http://127.0.0.1:14321/conta/desktop/', {
+      redirect: 'error',
+      signal: AbortSignal.timeout(3000),
+    })
+    if (!response.ok || !(await response.text()).includes('Vincular desktop de teste'))
+      throw Error('A porta 14321 não respondeu com a página do piloto.')
+    return true
+  } catch (error) {
+    if (['ECONNREFUSED', 'ECONNRESET', 'UND_ERR_SOCKET', 'EPIPE'].includes(error.cause?.code)) return false
+    throw error
+  }
+}
+
+if (!(await pilotReady())) {
+  console.log('Iniciando os serviços locais do piloto…')
+  try {
+    execFileSync('docker', ['compose', 'start'], {
+      cwd: import.meta.dirname,
+      stdio: 'inherit',
+    })
+  } catch {
+    console.error('Confira se o Docker está aberto e execute docker compose start na pasta do piloto.')
+    process.exit(1)
+  }
+  for (let i = 0; i < 30 && !(await pilotReady()); i++) await wait(500)
+  if (!(await pilotReady())) {
+    console.error('Piloto indisponível na porta 14321. Confira docker compose ps.')
+    process.exit(1)
+  }
+}
+
+const reusable = process.argv.includes('--fonte')
+const visual = reusable || process.argv.includes('--overlay')
 const input = createInterface({ input: process.stdin, terminal: false })
 if (visual) {
   console.log(
@@ -28,7 +65,8 @@ const browser = await chromium.launch({
 })
 try {
   const source = visual && (await browser.newPage({ serviceWorkers: 'block' }))
-  if (visual) await mount(source, sourceLink)
+  const ticker = visual && (await mount(source, sourceLink))
+  if (ticker) console.log('Faixa de texto em HTML nativo.')
   const rotated = await api('POST', path, token)
   if (rotated.status !== 200) throw Error('Não foi possível iniciar o teste.')
   rotatedHere = true
@@ -48,7 +86,7 @@ try {
   )
   if (grant.status !== 200) throw Error('Publicador indisponível.')
   await page.evaluate(
-    ([id, g, visual]) => {
+    ([id, g, visual, reusable]) => {
       window.app = publish(
         'wss://streamer-space-signaling.lucas02007.workers.dev/rooms/' +
           id +
@@ -56,17 +94,21 @@ try {
         id,
         g,
         visual,
+        reusable,
       )
       if (visual) return
       let i = 0
       setInterval(() => app.post('Mensagem de teste ' + ++i), 2000)
     },
-    [id, JSON.parse(grant.body), visual],
+    [id, JSON.parse(grant.body), ticker ? 'ticker' : visual, reusable],
   )
   const controller = new AbortController()
   const running =
     visual &&
-    transmit(source, page, controller.signal).catch(() => {
+    (ticker
+      ? transmitTicker(ticker, page, controller.signal)
+      : transmit(source, page, controller.signal)
+    ).catch(() => {
       console.error('Falha ao transmitir a overlay.')
       input.close()
     })
@@ -76,11 +118,19 @@ try {
   const timer = setTimeout(stop, 14 * 60 * 1000)
   try {
     console.log(
-      visual
-        ? 'Use uma fonte de navegador 1280 × 720. Enter gera outro link. Digite sair para encerrar. Limite de 14 minutos.'
-        : 'Abra https://live.streamerspace.com.br/teste-chat/ no Windows.\nEnter gera outro convite. Digite sair para encerrar. O teste termina em 14 minutos.',
+      reusable
+        ? 'Use o mesmo link no OBS e no LIVE Studio. Enter copia novamente. Digite sair para encerrar. Limite de 14 minutos.'
+        : visual
+          ? 'Use uma fonte de navegador 1280 × 720. Enter gera outro link. Digite sair para encerrar. Limite de 14 minutos.'
+          : 'Abra https://live.streamerspace.com.br/teste-chat/ no Windows.\nEnter gera outro convite. Digite sair para encerrar. O teste termina em 14 minutos.',
     )
     const issue = async () => {
+      if (reusable) {
+        await page.waitForFunction(() => !!app.source, null, { timeout: 10000 })
+        const key = await page.evaluate(() => app.source)
+        if (!/^[A-Za-z0-9_-]{22}$/.test(key)) throw Error('Fonte inválida.')
+        return copy('https://widgets.streamerspace.com.br/' + key)
+      }
       const code = await convite(url)
       copy(visual ? origin + '/teste-overlay/#' + code : code)
     }

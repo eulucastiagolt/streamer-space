@@ -37,10 +37,11 @@ export async function login(account) {
   assert.equal(me.status, 200)
   return accessToken
 }
-export function api(method, path, token, origin) {
+export function api(method, path, token, origin, transport) {
   const headers = {}
   if (token) headers.authorization = 'Bearer ' + token
   if (origin) headers.origin = origin
+  if (transport) headers['X-Overlay-Transport'] = transport
   return new Promise((resolve, reject) => {
     const req = https.request(
       live + path,

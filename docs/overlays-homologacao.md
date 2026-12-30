@@ -1,5 +1,7 @@
 # Homologação HTTPS de overlays
 
+Veja o [piloto WebRTC com Cloudflare](overlays-worker.md) para o contrato de tickets de uso único. As instruções abaixo descrevem o transporte HTTPS anterior.
+
 O site Astro atende a página, o gerenciamento dos links e a sinalização por POST no domínio live. O desktop processa os eventos e publica pelo DataChannel. O OBS ou LIVE Studio renderiza o chat. Nenhum servidor WSS adicional é necessário nesse modo. O laboratório WSS usa SQLite isolado e não é fonte de dados da homologação.
 
 ## Ativação controlada

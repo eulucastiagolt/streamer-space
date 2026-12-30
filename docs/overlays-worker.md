@@ -1,0 +1,32 @@
+# Chat e faixas HTML com o Worker de homologação
+
+Para a faixa do desktop 1.161.0, siga o [contrato de widgets](widgets-desktop.md). O chat usa uma sala independente.
+
+Para o desktop 1.160.0 use o [roteiro local com PostgreSQL, TLS e dois computadores](overlays-piloto-local.md). A instalação abaixo descreve o ambiente remoto opcional.
+
+A integração é opcional e exclusiva de um ambiente isolado. O deploy normal conserva o chat local em `/o/`, as fontes em `/local/` e o transporte anterior em `/p2p/`. O commit 322132a havia movido o receptor HTTPS para evitar a disputa com a regra de `public/_redirects`. Apenas o build de homologação retira a regra estática e a CSP local de `/o/` da saída gerada. Os dois modos usam UUID e fragmento com o mesmo formato. Nunca apontar as fontes locais existentes para esse ambiente.
+
+## Implantação
+
+1. Usar banco de teste exclusivo com contas, sessões do desktop, Neon Auth e migração 037. Aplicar somente nele [overlay-worker.sql](../db/homologacao/overlay-worker.sql). Essa migração fica fora de accounts:migrate. Inserir em ss_overlay_pilots o account_id de teste e o subject UUID correspondente de neon_auth."user". O backend verifica o vínculo com o emissor e os aliases configurados. A permissão cobre chat-principal, ticker e widget-<uuid> no ambiente isolado. Os planos permanecem iguais.
+2. Configurar no servidor STREAMER_ACCOUNTS_DATABASE_URL, STREAMER_WEB_AUTH_ISSUER, STREAMER_DEVICE_JWT_SECRET e OVERLAY_KEY de teste com 32 bytes aleatórios em hexadecimal minúsculo. Importar o conteúdo sem quebra final de ~/.config/streamer-space-signaling/issuer no cofre privado do runtime como OVERLAY_STAGING_ISSUER. Nunca usar essa chave em produção, no build, no navegador ou em argumentos de linha de comando. Confirmar configured=true em [health](https://streamer-space-signaling.lucas02007.workers.dev/health). Manter desativada a captura de Authorization, Sec-WebSocket-Protocol, fragmentos, corpos de resposta e frames nos logs e traces.
+3. Implantar primeiro o backend isolado com OVERLAY_HTTPS=true e OVERLAY_WORKER=staging no runtime, fora de CONTEXT=production. Restringir acesso na borda. Validar autenticação e revogação antes de abrir fontes. Agendar `node scripts/overlay-revocations.mjs` a cada minuto no mesmo ambiente privado durante o piloto e monitorar seu código de saída. O agendamento não é instalado no site de produção. O processo verifica contas bloqueadas, excluídas ou sem permissão e tenta até oito revogações pendentes por execução. Uma falha mantém a sala bloqueada para novos tickets. Sem o processo, não há garantia de fechamento de salas ativas após mudanças externas.
+4. Só depois gerar a página com `OVERLAY_WORKER=staging npm run build` e a mesma configuração de runtime. Usar a origem exata https://live.streamerspace.com.br em ambiente isolado com TLS válido. Um endereço de preview diferente não passa na validação do Worker. Preservar DNS, Netlify e tráfego público. Se não houver isolamento, usar o teste interceptado abaixo. Não usar os links de homologação na página local.
+5. Integrar o desktop somente após verificar a página. Validar o Origin real da ponte nativa. Não ampliar as origens aceitas.
+
+## Contrato do chat no desktop
+
+Usar [as operações de links](overlays-p2p-desktop.md) com o JWT de dispositivo e slot chat-principal. O PUT devolve https://live.streamerspace.com.br/o/{uuid}#credencial. Usar a URL completa na fonte. Não registrar o fragmento nem copiá-lo para a query.
+
+- Para cada conexão, enviar POST sem corpo para `https://live.streamerspace.com.br/api/v1/overlays/{uuid}/publisher` com `Authorization: Bearer <accessToken>`. Usar o UUID minúsculo retornado pelo site. A referência da sessão precisa continuar ativa. Em 401 renovar o JWT, em 403 parar e em 429 ou 503 aplicar espera progressiva. O limite é 60 pedidos por sala e papel por minuto.
+- A fonte usa POST em `/api/v1/overlays/{uuid}/receiver` com a credencial individual no mesmo cabeçalho e origem exata do site. Ambos recebem apenas `{"ticket":"…","expiresIn":60}` com no-store. O ticket é de uso único. Nunca enviar o JWT ou a credencial permanente à Cloudflare.
+- Abrir `wss://streamer-space-signaling.lucas02007.workers.dev/rooms/{uuid}/signal` com os subprotocolos `['ss-v1', ticket]`. Exigir ss-v1, omitir auth. Um publicador e até oito fontes. Preservar ready com iceServers vazio, peer, offer, answer, ice-candidate e left com peerId e sessionId. Enviar exatamente `{"type":"heartbeat"}` a cada cinco segundos. Sem lease por 35 segundos, fechar os pares e renegociar. Renovar no minuto 14 da sessão de 15 minutos.
+- Em 4001 obter outro ticket. Em revoked ou 4003 encerrar, limpar e parar. Em 4002 ou 1009 parar e corrigir o protocolo ou tamanho. Chat, snapshots, exclusão e resync trafegam somente no DataChannel ordenado e confiável ss-overlay-v1. Sem TURN ou garantia de conexão direta. A sinalização não comprova que as máquinas estejam na mesma LAN.
+
+## Verificação e reversão
+
+Rodar `npm test --prefix overlay-lab` com Node 22 e Chromium. Para incluir a sala temporária real, usar `TEST_OVERLAY_WORKER=yes ISSUER_FILE="$HOME/.config/streamer-space-signaling/issuer" npm test --prefix overlay-lab`. O teste intercepta HTTPS no Chromium com as rotas reais do projeto, PGlite e um publicador de laboratório. Só o Worker e o WSS são externos. A concorrência é simulada com transações serializadas. Repetir com conexões independentes no Neon isolado antes de liberar.
+
+Medir antes e depois no painel da Cloudflare as requisições, duração e operações SQLite dos Durable Objects. Registrar também créditos Netlify e CU-h do Neon incluindo a verificação periódica, que pode manter o banco acordado. O contador local mede pedidos de tickets e não representa consumo faturado. Encerrar se não houver margem gratuita. Validar OBS e LIVE Studio em dois computadores, persistência do fragmento, renovação real, reinício e redes sem caminho direto.
+
+Para retirar uma conta, apagar sua linha de ss_overlay_pilots. A alteração invalida a credencial e enfileira o fechamento. Para reverter o piloto, desligar OVERLAY_HTTPS no servidor, manter o segredo apenas no processo de limpeza e executar `node scripts/overlay-revocations.mjs --all` até ss_overlay_revocations ficar vazia. Remover as fontes de teste, parar o agendamento, retirar as variáveis de homologação e reconstruir sem OVERLAY_WORKER. Não apagar o banco antes de confirmar as revogações.
