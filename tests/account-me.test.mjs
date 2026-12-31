@@ -38,6 +38,8 @@ test(
     const paid = 'a'.repeat(64);
     const free = 'b'.repeat(64);
     const trial = 'c'.repeat(64);
+    const legacyTrial = 'e'.repeat(64);
+    const trialEnd = Date.now() + 72 * 3600000;
     const fresh = 'd'.repeat(64);
     const row = (name, value, type = 25) =>
       Response.json({ fields: [{ name, dataTypeID: type }], rows: [[value]] });
@@ -90,9 +92,9 @@ test(
           return Response.json({ message: 'private@example.test', code: '42501' }, { status: 400 });
         const state = {
           status: sessions.get(params[6]) === params[0] && failure !== 'revoked' ? 200 : 401,
-          legacy: params[0] === free,
+          legacy: params[0] === free || params[0] === legacyTrial,
         };
-        if (params[0] === trial) state.trial = { endMs: Date.now() + 60000 };
+        if (params[0] === trial || params[0] === legacyTrial) state.trial = { source: 'signup', endMs: trialEnd };
         if (params[0] === fresh) state.pending = true;
         return row('result', JSON.stringify(state), 3802);
       }
@@ -102,6 +104,7 @@ test(
       const sid = randomUUID();
       sessions.set(sid, id);
       const token = await issueDesktopToken(id, key, sid);
+      const started = Date.now();
       const response = await send('http://127.0.0.1:' + server.address().port + url.pathname, {
         headers: { Authorization: 'Bearer ' + token },
       });
@@ -110,6 +113,12 @@ test(
       if (status === 200) {
         assert.equal(body.account.id, id);
         assert.equal(body.account.plan, plan);
+        assert.equal(body.account.trialSource, plan === 'pro_trial' ? 'signup' : undefined);
+        if (plan === 'pro_trial') {
+          assert.ok(body.account.trialRemainingMs >= trialEnd - Date.now());
+          assert.ok(body.account.trialRemainingMs <= trialEnd - started);
+          assert.deepEqual(body.account.planRules, (await import('../src/lib/plan-rules.ts')).planRules.pro);
+        }
         assert.equal(!!body.account.planRules, !!plan);
       } else assert.equal(body.error.code, status === 401 ? 'authentication_required' : 'auth_unavailable');
       assert.ok(!JSON.stringify(logs.mock.calls.map((c) => c.arguments)).includes(token));
@@ -117,6 +126,7 @@ test(
     await check(free, 'free');
     await check(paid, 'pro');
     await check(trial, 'pro_trial');
+    await check(legacyTrial, 'pro_trial');
     await check(fresh, 'free');
     failure = 'activation';
     await check(fresh, 'free');

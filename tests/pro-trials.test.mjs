@@ -7,7 +7,7 @@ import { accountId } from '../src/lib/streamer-account.ts';
 import { campaignPeriod } from '../src/lib/trial-orders.ts';
 
 test('Saldo, expiração, oferta e precedência da assinatura', () => {
-  const trial = { trial: { endMs: 2000 } };
+  const trial = { trial: { source: 'campaign', endMs: 2000 } };
   const paid = {
     plans: [{ active: { currentPeriodEnd: new Date(5000).toISOString(), cancelsAtPeriodEnd: true } }],
   };
@@ -134,6 +134,17 @@ test(
     await db.query('update neon_auth."user" set "emailVerified"=true where id=$1', [person.uid]);
     const signup = await state(person, 'web');
     assert.equal(signup.trial.source, 'signup');
+    for (const result of [a, signup]) assert.equal(desktopPlan(false, result).trialSource, 'signup');
+    assert.equal(
+      (await db.query(
+        `select count(*)::int as grants from ss_pro_trials
+         where account_id in ($1, $2) and source='signup'
+           and ends_at-started_at=interval '72 hours'
+           and checkout_id is null and subscription_id is null`,
+        [old.id, person.id],
+      )).rows[0].grants,
+      2,
+    );
     await db.query('update neon_auth."user" set email=$1 where id=$2', ['b@test.com', person.uid]);
     assert.deepEqual((await state(person, 'web')).trial, signup.trial);
     await db.query('delete from neon_auth."user" where id=$1', [person.uid]);

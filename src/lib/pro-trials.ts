@@ -73,7 +73,11 @@ export function desktopPlan(grant: boolean, state: TrialState, billingState?: Bi
   } else if (paid) return { plan: 'pro' as const };
   if (grant) return { plan: 'pro' as const };
   if (state.trial && state.trial.endMs > now)
-    return { plan: 'pro_trial' as const, trialRemainingMs: state.trial.endMs - now };
+    return {
+      plan: 'pro_trial' as const,
+      trialRemainingMs: state.trial.endMs - now,
+      ...(state.trial.source === 'signup' && { trialSource: 'signup' as const }),
+    };
   const offer = state.offer;
   if (billingState && !billingState.blocked && !billingState.open && offer && offer.endMs > now)
     return {
