@@ -40,12 +40,26 @@ test(
     const trial = 'c'.repeat(64);
     const legacyTrial = 'e'.repeat(64);
     const trialEnd = Date.now() + 72 * 3600000;
+    const end = Math.floor(Date.now() / 1000) + 3600;
     const fresh = 'd'.repeat(64);
-    const row = (name, value, type = 25) =>
-      Response.json({ fields: [{ name, dataTypeID: type }], rows: [[value]] });
+    const row = (name, value, type = 25) => Response.json({ fields: [{ name, dataTypeID: type }], rows: [[value]] });
     t.mock.method(globalThis, 'fetch', async (input, options) => {
       if (String(input).startsWith('https://api.stripe.com/')) {
         if (failure === 'stripe') return new Response(null, { status: 502 });
+        if (String(input).endsWith('/invoices/create_preview')) {
+          assert.equal(options.body.get('subscription'), 'sub_test');
+          assert.equal(options.body.get('customer'), 'cus_test');
+          if (failure === 'preview') return new Response(null, { status: 502 });
+          return Response.json({
+            customer: failure === 'other' ? 'cus_other' : 'cus_test',
+            livemode: true,
+            parent: { subscription_details: { subscription: 'sub_test' } },
+            collection_method: 'charge_automatically',
+            next_payment_attempt: failure === 'unknown' ? null : end + 60,
+            currency: 'brl',
+            amount_due: 3900,
+          });
+        }
         const price = {
           id: 'price_month',
           livemode: true,
@@ -71,9 +85,11 @@ test(
                 id: 'sub_test',
                 livemode: true,
                 status: 'active',
+                cancel_at_period_end: failure === 'cancel',
+                collection_method: 'charge_automatically',
                 items: {
                   has_more: false,
-                  data: [{ quantity: 1, price, current_period_end: Math.floor(Date.now() / 1000) + 3600 }],
+                  data: [{ quantity: 1, price, current_period_end: end }],
                 },
               },
             },
@@ -88,8 +104,7 @@ test(
       if (query.includes('ss_device_limits') && failure === 'activation')
         return Response.json({ message: 'private@example.test', code: '40001' }, { status: 400 });
       if (query.includes('ss_trial_state')) {
-        if (failure === 'db')
-          return Response.json({ message: 'private@example.test', code: '42501' }, { status: 400 });
+        if (failure === 'db') return Response.json({ message: 'private@example.test', code: '42501' }, { status: 400 });
         const state = {
           status: sessions.get(params[6]) === params[0] && failure !== 'revoked' ? 200 : 401,
           legacy: params[0] === free || params[0] === legacyTrial,
@@ -109,16 +124,27 @@ test(
         headers: { Authorization: 'Bearer ' + token },
       });
       assert.equal(response.status, status);
+      assert.equal(response.headers.get('cache-control'), 'private, no-store');
       const body = await response.json();
       if (status === 200) {
         assert.equal(body.account.id, id);
         assert.equal(body.account.plan, plan);
         assert.equal(body.account.trialSource, plan === 'pro_trial' ? 'signup' : undefined);
-        if (plan === 'pro_trial') {
+        if (plan === 'pro') {
+          assert.deepEqual(body.account.billingSummary, {
+            interval: 'month',
+            accessEndsAt: end * 1000,
+            autoRenew: failure !== 'cancel',
+            ...(failure !== 'cancel' && { nextRenewalAt: end * 1000 }),
+            ...(!failure && { nextChargeAt: (end + 60) * 1000, nextChargeBrlCents: 3900 }),
+          });
+        } else if (plan === 'pro_trial') {
+          assert.deepEqual(body.account.billingSummary, { accessEndsAt: trialEnd });
           assert.ok(body.account.trialRemainingMs >= trialEnd - Date.now());
           assert.ok(body.account.trialRemainingMs <= trialEnd - started);
           assert.deepEqual(body.account.planRules, (await import('../src/lib/plan-rules.ts')).planRules.pro);
         }
+        if (!plan || plan === 'free') assert.equal(body.account.billingSummary, undefined);
         assert.equal(!!body.account.planRules, !!plan);
       } else assert.equal(body.error.code, status === 401 ? 'authentication_required' : 'auth_unavailable');
       assert.ok(!JSON.stringify(logs.mock.calls.map((c) => c.arguments)).includes(token));
@@ -134,6 +160,7 @@ test(
       await check(paid, undefined);
       await check(free, 'free');
     }
+    for (failure of ['other', 'preview', 'unknown', 'cancel']) await check(paid, 'pro');
     failure = 'revoked';
     await check(paid, undefined, 401);
     failure = 'db';

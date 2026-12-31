@@ -28,6 +28,10 @@ export type CampaignSubscription = {
   trial_start: number;
   trial_end: number;
   cancel_at_period_end: boolean;
+  cancel_at?: number | null;
+  collection_method?: string;
+  pause_collection?: unknown;
+  schedule?: unknown;
   canceled_at: number | null;
   items: {
     has_more: boolean;
@@ -114,6 +118,8 @@ export function campaignPeriod(order: Order, sub: CampaignSubscription) {
     promotion: undefined,
     currentPeriodEnd: new Date((paid ? item.current_period_end : sub.trial_end) * 1000).toISOString(),
     cancelsAtPeriodEnd: sub.cancel_at_period_end,
+    cancelAt: sub.cancel_at,
+    automatic: sub.collection_method === 'charge_automatically' && !sub.pause_collection && !sub.schedule,
     campaign: order.source,
     paid,
   };

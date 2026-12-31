@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createHmac, randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
-import { desktopPlan } from '../src/lib/pro-trials.ts';
+import { desktopPlan, desktopBillingSummary } from '../src/lib/pro-trials.ts';
 import { accountId } from '../src/lib/streamer-account.ts';
 import { campaignPeriod } from '../src/lib/trial-orders.ts';
 
@@ -432,3 +432,31 @@ test(
     assert.equal(desktopPlan(false, {}, paid, period.end * 1000).plan, 'free');
   },
 );
+
+test('Resumo anual, campanha com e sem renovação e acesso expirado', async () => {
+  const endMs = Date.now() + 3600000;
+  const trial = { source: 'campaign', endMs };
+  const subscription = {
+    campaign: trial.source,
+    status: 'trialing',
+    currentPeriodEnd: new Date(endMs).toISOString(),
+    cancelsAtPeriodEnd: false,
+    automatic: true,
+  };
+  const state = { plans: [], recurring: subscription, recurringPlan: 'annual' };
+  const summary = { accessEndsAt: endMs, interval: 'year', autoRenew: true, nextRenewalAt: endMs };
+  assert.deepEqual(await desktopBillingSummary('pro_trial', trial, state), summary);
+  subscription.cancelsAtPeriodEnd = true;
+  assert.deepEqual(await desktopBillingSummary('pro_trial', trial, state), {
+    accessEndsAt: endMs,
+    interval: 'year',
+    autoRenew: false,
+  });
+  assert.deepEqual(await desktopBillingSummary('pro_trial', trial), { accessEndsAt: endMs });
+  subscription.status = 'active';
+  subscription.cancelsAtPeriodEnd = false;
+  state.plans.push({ plan: 'annual', active: subscription });
+  assert.deepEqual(await desktopBillingSummary('pro', undefined, state), summary);
+  subscription.currentPeriodEnd = new Date(0).toISOString();
+  assert.equal(await desktopBillingSummary('pro', undefined, state), undefined);
+});

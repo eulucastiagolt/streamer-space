@@ -1,5 +1,6 @@
 import { campaignSecret, lockedAccount } from './trial-orders.ts';
-import { billing, billingAvailable, sellingPro } from './billing.ts';
+import { proPlans } from './pro-plans.ts';
+import { billing, billingAvailable, sellingPro, upcomingCharge } from './billing.ts';
 import { deviceAttemptAllowed, deviceDb } from './device-sessions.ts';
 import { webAccountIssuer } from './streamer-account.ts';
 import { desktopOrigin } from './desktop-origin.ts';
@@ -85,4 +86,48 @@ export function desktopPlan(grant: boolean, state: TrialState, billingState?: Bi
       proSubscriptionCampaign: { id: offer.id, days: offer.days, remainingMs: offer.endMs - now },
     };
   return { plan: 'free' as const };
+}
+
+export async function desktopBillingSummary(
+  plan: ReturnType<typeof desktopPlan>['plan'] | undefined,
+  trial: TrialState['trial'],
+  state: BillingState | undefined,
+  url: URL,
+  dev: boolean,
+) {
+  if (!plan || plan === 'free') return;
+  const testing = plan === 'pro_trial';
+  const paid = state?.plans.find((item) => item.active);
+  const recurring = state?.recurring;
+  const campaign =
+    recurring &&
+    trial &&
+    trial.source !== 'signup' &&
+    recurring.campaign === trial.source &&
+    Date.parse(recurring.currentPeriodEnd) === trial.endMs
+      ? recurring
+      : undefined;
+  const subscription = testing ? campaign : paid?.active;
+  const period = testing ? state?.recurringPlan : paid?.plan;
+  const accessEndsAt = testing ? trial?.endMs : subscription && Date.parse(subscription.currentPeriodEnd);
+  if (!accessEndsAt || accessEndsAt <= Date.now()) return;
+  if (!subscription || !period) return { accessEndsAt };
+  const summary = { accessEndsAt, interval: proPlans[period].interval };
+  if (
+    subscription.cancelsAtPeriodEnd ||
+    subscription.status === 'canceled' ||
+    (subscription.cancelAt && subscription.cancelAt * 1000 <= accessEndsAt)
+  )
+    return { ...summary, autoRenew: false };
+  if (
+    subscription.status !== (testing ? 'trialing' : 'active') ||
+    !subscription.automatic ||
+    subscription.cancelsAtPeriodEnd !== false ||
+    subscription.cancelAt
+  )
+    return summary;
+  const renewal = { ...summary, autoRenew: true, nextRenewalAt: accessEndsAt };
+  if (!state?.customer) return renewal;
+  const charge = await upcomingCharge(url, dev, state.customer, subscription.id, accessEndsAt);
+  return { ...renewal, ...charge };
 }

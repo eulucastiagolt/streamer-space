@@ -7,7 +7,13 @@ import { benefit } from '../../../../lib/partnerships';
 import { readProfile } from '../../../../lib/streamer-profile';
 import { desktopProfile } from '../../../../lib/desktop-profile';
 import { billing, billingAvailable } from '../../../../lib/billing';
-import { campaignsAvailable, desktopPlan, activateSignupTrial, trialState } from '../../../../lib/pro-trials';
+import {
+  campaignsAvailable,
+  desktopBillingSummary,
+  desktopPlan,
+  activateSignupTrial,
+  trialState,
+} from '../../../../lib/pro-trials';
 import '../../../../lib/local-env';
 
 export const prerender = false;
@@ -64,6 +70,7 @@ export const GET: APIRoute = async ({ request, url }) => {
           createdAt: identity?.createdAt ?? null,
           name: profile?.display_name || undefined,
           ...access,
+          billingSummary: await desktopBillingSummary(plan, trials.trial, state, url, import.meta.env.DEV),
           plan,
           planRules: plan ? planRules[plan === 'pro_trial' ? 'pro' : plan] : undefined,
           partnership: grant ? { plan: 'pro', expiresAt: grant.until } : null,

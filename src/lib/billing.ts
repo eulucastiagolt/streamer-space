@@ -53,6 +53,10 @@ type Subscription = {
   status: string;
   canceled_at: number | null;
   cancel_at_period_end: boolean;
+  cancel_at?: number | null;
+  collection_method?: string;
+  pause_collection?: unknown;
+  schedule?: unknown;
   items: { has_more: boolean; data: { price: Price; quantity: number; current_period_end: number }[] };
 };
 
@@ -110,7 +114,7 @@ export function stripeBilling(url: URL, dev: boolean, env = process.env) {
   async function request<T>(path: string, method = 'GET', body?: URLSearchParams | Record<string, unknown>, idempotencyKey?: string): Promise<T> {
     const v2 = path.startsWith('v2/core/');
     const response = await fetch('https://api.stripe.com/' + (v2 ? path : 'v1/' + path), {
-      method, body: body instanceof URLSearchParams ? body : JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(8000),
+      method, body: body instanceof URLSearchParams ? body : JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(path === 'invoices/create_preview' ? 2000 : 8000),
       headers: {
         Authorization: 'Bearer ' + key,
         'Stripe-Version': v2 ? '2026-12-16.endive' : '2026-11-18.endive',
@@ -159,6 +163,8 @@ export function stripeBilling(url: URL, dev: boolean, env = process.env) {
       currentPeriodEnd: date(item.current_period_end),
       canceledAt: sub.status === 'canceled' && sub.canceled_at ? date(sub.canceled_at) : undefined,
       cancelsAtPeriodEnd: sub.cancel_at_period_end,
+      cancelAt: sub.cancel_at,
+      automatic: sub.collection_method === 'charge_automatically' && !sub.pause_collection && !sub.schedule,
     };
   }
 
@@ -288,6 +294,7 @@ export function billing(url: URL, dev: boolean, account: string, env = process.e
       previouslyPaid: !!paid.length || !!recurring?.paid,
       campaignPending: !!trial?.pending,
       recurring,
+      recurringPlan: trial?.plan,
       active: planStates.find(item => item.active)?.plan,
       plans: planStates,
       open: open && {
@@ -365,4 +372,32 @@ export function billing(url: URL, dev: boolean, account: string, env = process.e
   }
 
   return { checkout, checkoutDetails, status, cancel };
+}
+
+export async function upcomingCharge(url: URL, dev: boolean, customer: string, subscriptionId: string, accessEndsAt: number) {
+  try {
+    const stripe = stripeBilling(url, dev);
+    const invoice = await stripe.request<{
+      customer: string;
+      livemode: boolean;
+      parent?: { subscription_details?: { subscription: string } };
+      next_payment_attempt: number | null;
+      amount_due: number;
+      currency: string;
+      collection_method: string;
+    }>('invoices/create_preview', 'POST', new URLSearchParams({
+      subscription: subscriptionId, customer: customer,
+    }));
+    if (invoice.customer !== customer || invoice.livemode !== stripe.live ||
+        invoice.parent?.subscription_details?.subscription !== subscriptionId ||
+        invoice.collection_method !== 'charge_automatically' || !invoice.next_payment_attempt ||
+        !Number.isSafeInteger(invoice.next_payment_attempt * 1000) || invoice.next_payment_attempt * 1000 < accessEndsAt ||
+        !Number.isSafeInteger(invoice.amount_due) || invoice.amount_due <= 0) return;
+    return {
+      nextChargeAt: invoice.next_payment_attempt * 1000,
+      nextChargeBrlCents: invoice.currency === 'brl' ? invoice.amount_due : undefined,
+    };
+  } catch {
+    return;
+  }
 }
